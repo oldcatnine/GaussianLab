@@ -652,6 +652,13 @@ Actions 43613467773 的基础环境和 58 项发行/计算检查通过，安装�
 - 低优先级：便携版保存保护对话框标题和正文为中文，但三个按钮实际为 Save、Discard、Cancel。建议按项目约定显示中文，并保留取消为默认操作。
 - 结果与后续。Windows 全量回归 194 项通过，另有一条 CuPy 的 CUDA_PATH 环境提示。异常复现见 outputs/bughunt406/reproduction.json，实机截图见同目录 scan-retry.png 与 confirm-language.png。关联 gaussian_lab/gui.py、gaussian_lab/model.py、gaussian_lab/optics.py。报告可引用导出一致性、计算后端追溯及窗口布局。提交主题 `docs: 记录 V4.0.6 异常路径测试`。优先修复前两项数据一致性问题。
 
+### 2026-11-26｜V4.0.7｜修复导出与项目一致性
+
+- 目标。修复上一轮 V4.0.6 异常路径测试确认的五项问题。沿用 GitHub 参考调研、本地复现和已有 Qt 工作区，不引入新库。
+- 改动。传播与扫描导出共用同目录暂存与备份回滚，异常时尝试恢复已有文件；个别文件恢复失败时保留备份并报告位置。打开项目期间禁止保存到同一路径，确认处理当前编辑后再从磁盘读取目标。A/B 完整结果按项目与请求后端匹配，并展示请求和执行后端。仅计算模式隐藏图表入口，仍可查看与导出数值。项目保护和配套文件确认按钮使用中文。
+- 工具与验证。使用 PowerShell、Python、Windows 文件锁、Qt/pytest、Git、PyInstaller。故障覆盖包括写暂存、移动旧文件和移动新文件三个阶段。Windows 真锁占用元数据时，原四份文件逐字节一致；解锁后整组更新。同一输入实测 A 用 CPU、B 切换后用 CUDA。Windows 全量回归 200 项通过，另有一条 CuPy CUDA_PATH 环境提示。主要文件为 gaussian_lab/gui.py、gaussian_lab/storage.py、gaussian_lab/optics.py、tests/test_gui.py 和 tests/test_storage.py。
+- 后续。提交主题 `fix: 修复导出一致性与显示模式并更新至 V4.0.7`。报告可引用文件回滚、后端可追溯和数值计算模式的验收用例。
+
 ## 5. 毕业设计报告素材映射
 
 | 报告部分 | 当前已有素材 | 后续需补证据 |

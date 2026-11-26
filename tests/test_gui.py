@@ -59,6 +59,7 @@ def app():
 @pytest.fixture
 def window(app):
     w = MainWindow(auto_compute=False, display_mode="3d")
+    w.backend_choice.setCurrentIndex(w.backend_choice.findData("cpu"))
     p = preset("单透镜聚焦")
     p.grid, p.samples = 128, 17
     w.fill_project(p)
@@ -149,16 +150,16 @@ def test_csv_sidecar_collision_requires_confirmation_before_writing(window, monk
         path.write_text("已有实验", encoding="utf-8")
     monkeypatch.setattr(window, "choose_path", lambda *_: str(csv))
 
-    def reject(_parent, _title, message, _buttons, default):
+    def reject(_title, message, _buttons, default):
         assert all(path.name in message for path in sidecars)
         assert default == QMessageBox.No
         return QMessageBox.No
 
-    monkeypatch.setattr(QMessageBox, "question", reject)
+    monkeypatch.setattr(window, "ask_question", reject)
     window.export_data()
     assert not csv.exists()
     assert all(path.read_text(encoding="utf-8") == "已有实验" for path in sidecars)
-    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Yes)
+    monkeypatch.setattr(window, "ask_question", lambda *_: QMessageBox.Yes)
     window.export_data()
     assert csv.exists() and load_project(sidecars[0]) == window.result.project
 
@@ -191,7 +192,7 @@ def test_unsaved_project_cancel_save_and_discard(window, monkeypatch, tmp_path):
     saved = tmp_path / "saved.json"
     window.waist.setValue(.75)
     window.presets.setCurrentText("光阑衍射")
-    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Cancel)
+    monkeypatch.setattr(window, "ask_question", lambda *_: QMessageBox.Cancel)
     monkeypatch.setattr(window, "choose_path", lambda *_, saving=True: "")
     window.load_preset()
     assert window.waist.value() == .75
@@ -199,7 +200,7 @@ def test_unsaved_project_cancel_save_and_discard(window, monkeypatch, tmp_path):
     monkeypatch.setattr(window, "choose_path", lambda *args: str(saved if len(args) == 3 else incoming))
     window.open_file()
     assert window.waist.value() == .75
-    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Save)
+    monkeypatch.setattr(window, "ask_question", lambda *_: QMessageBox.Save)
     monkeypatch.setattr(window, "choose_path", lambda *_: "")
     window.load_preset()
     assert window.waist.value() == .75
@@ -210,7 +211,7 @@ def test_unsaved_project_cancel_save_and_discard(window, monkeypatch, tmp_path):
     assert window.read_project().name == "光阑衍射"
     assert window.confirm_project_replacement()
     window.waist.setValue(original.waist * 1e3)
-    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Discard)
+    monkeypatch.setattr(window, "ask_question", lambda *_: QMessageBox.Discard)
     monkeypatch.setattr(window, "choose_path", lambda *_: str(incoming))
     window.open_file()
     assert window.read_project().name == "双透镜扩束"
@@ -224,9 +225,54 @@ def test_close_checks_open_table_editor(window, app, monkeypatch):
     QTest.keyClick(editor, Qt.Key_A, Qt.ControlModifier)
     QTest.keyClicks(editor, "121")
     assert float(item.text()) == 120
-    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Cancel)
+    monkeypatch.setattr(window, "ask_question", lambda *_: QMessageBox.Cancel)
     assert not window.close()
     assert float(item.text()) == 121
+
+
+def test_open_keeps_selected_file_when_save_targets_same_path(window, monkeypatch, tmp_path):
+    from gaussian_lab.model import save_project
+    target = tmp_path / "incoming.json"
+    incoming = preset("双透镜扩束")
+    save_project(incoming, target)
+    window.waist.setValue(.75)
+    messages = []
+    monkeypatch.setattr(window, "show_error", messages.append)
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(target))
+    monkeypatch.setattr(window, "ask_question", lambda *_: QMessageBox.Save)
+    window.open_file()
+    assert load_project(target) == incoming
+    assert window.read_project().waist == pytest.approx(.00075)
+    assert messages and "保存位置与正在打开的项目相同" in messages[-1]
+    assert window.read_project() != window.saved_project
+
+
+def test_unsaved_warning_has_chinese_labels_and_cancel_default(window, monkeypatch):
+    window.waist.setValue(.75)
+
+    def inspect(dialog):
+        assert dialog.button(QMessageBox.Save).text() == "保存"
+        assert dialog.button(QMessageBox.Discard).text() == "放弃修改"
+        assert dialog.button(QMessageBox.Cancel).text() == "取消"
+        assert dialog.defaultButton() is dialog.button(QMessageBox.Cancel)
+        return QMessageBox.Cancel
+
+    monkeypatch.setattr(QMessageBox, "exec", inspect)
+    assert window.confirm_project_replacement() is False
+
+
+def test_comparison_recomputes_after_backend_request_changes(window, app):
+    window.auto_preview.setChecked(False)
+    window.pin_baseline()
+    window.compare_mode.setCurrentIndex(1)
+    window.backend_choice.setCurrentIndex(window.backend_choice.findData("auto"))
+    window.compare_results()
+    wait_until(app, lambda: window.comparison is not None)
+    first, _, second, _, _ = window.comparison
+    assert first.provenance["backend"]["requested"] == "cpu"
+    assert second.provenance["backend"]["requested"] == "auto"
+    assert second.provenance["backend"]["used"] == "cpu"
+    assert "后端 AUTO → CPU" in window.compare_details.text()
 
 
 def test_compare_resumes_after_cancelling_active_scan(window, app):
@@ -675,6 +721,14 @@ def test_display_modes_release_3d_and_keep_calculation(window, app, monkeypatch)
     window.display_mode.setCurrentIndex(window.display_mode.findData("none"))
     assert window.scene is None and not window.tabs.isVisible()
     assert not window.bottom.isVisible()
+    window.workspace.setCurrentIndex(1)
+    assert not window.bottom.isVisible()
+    window.show_longitudinal()
+    assert window.longitudinal_result is None
+    window.workspace.setCurrentIndex(2)
+    assert window.bottom.isVisible() and window.bottom.currentWidget() is window.scan_table
+    assert all(not window.bottom.isTabVisible(index) for index in (0, 1, 3, 4))
+    window.workspace.setCurrentIndex(0)
     assert all(not p.figure.axes for p in (window.spot_plot, window.beam_plot, window.schematic_plot))
     window.compute()
     wait_until(app, lambda: not window.job.isRunning() and not window.dirty)

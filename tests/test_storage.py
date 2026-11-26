@@ -11,6 +11,35 @@ from gaussian_lab.memory import estimate_memory
 from gaussian_lab import storage
 
 
+@pytest.mark.parametrize("phase", ["生成文件", "备份已有文件", "提交新文件"])
+def test_export_bundle_preserves_original_group_after_write_error(tmp_path, monkeypatch, phase):
+    first, second, new = (tmp_path / name for name in ("传播.csv", "项目.json", "能量.csv"))
+    first.write_bytes(b"old data")
+    second.write_bytes(b"old project")
+    replace = Path.replace
+
+    def write_files(staged_first, staged_second, staged_new):
+        staged_first.write_bytes(b"new data")
+        staged_second.write_bytes(b"new project")
+        if phase == "生成文件":
+            raise PermissionError("模拟生成失败")
+        staged_new.write_bytes(b"new energy")
+
+    def fail_during_replace(path, destination):
+        if (phase == "备份已有文件" and path == second) or (
+            phase == "提交新文件" and path.parent.name == "new" and Path(destination) == new
+        ):
+            raise PermissionError("模拟替换失败")
+        return replace(path, destination)
+
+    monkeypatch.setattr(Path, "replace", fail_during_replace)
+    with pytest.raises(PermissionError):
+        storage.write_export_bundle((first, second, new), write_files)
+    assert first.read_bytes() == b"old data" and second.read_bytes() == b"old project"
+    assert not new.exists()
+    assert not list(tmp_path.glob(".gaussianlab-export-*"))
+
+
 @pytest.mark.parametrize("key", MODE_PRESET_KEYS)
 def test_requested_modes_and_power(key):
     modes = mode_preset(key)

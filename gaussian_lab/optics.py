@@ -18,7 +18,7 @@ import numpy as np
 from scipy.fft import fft2, ifft2, fftfreq, fftshift
 from .model import Project
 from .memory import estimate_memory
-from .storage import allocate_intensity, checkpoint_intensity
+from .storage import allocate_intensity, checkpoint_intensity, write_export_bundle
 from .backend import Backend, array_module, select_backend, invalidate_cuda
 from bisect import bisect_right
 from functools import lru_cache
@@ -541,15 +541,20 @@ def export_result(result, path, convergence_report=None):
     from .model import save_project
     rows = [{"z_m": float(z), "gaussian_w_m": float(w), "r86_m": float(r), "transmission": float(t)}
             for z, w, r, t in zip(result.z, result.gaussian_w, result.r86, result.transmission)]
-    export_csv(rows, path)
-    save_project(result.project, Path(path).with_suffix(".project.json"))
-    Path(str(path) + ".meta.json").write_text(
-        json.dumps(result_metadata(result, convergence_report), ensure_ascii=False, indent=2), encoding="utf-8")
-    rr = np.sqrt(np.add.outer(result.x**2, result.x**2))
-    image = result.intensity[result.focus_index]
-    radii, energy = radial_energy(image, rr)
-    export_csv([{"radius_m": float(r), "encircled_fraction": float(e)} for r, e in zip(radii, energy)],
-               Path(path).with_suffix(".energy.csv"))
+    path = Path(path)
+
+    def write_files(csv_path, project_path, meta_path, energy_path):
+        export_csv(rows, csv_path)
+        save_project(result.project, project_path)
+        meta_path.write_text(json.dumps(result_metadata(result, convergence_report), ensure_ascii=False, indent=2),
+                             encoding="utf-8")
+        rr = np.sqrt(np.add.outer(result.x**2, result.x**2))
+        image = result.intensity[result.focus_index]
+        radii, energy = radial_energy(image, rr)
+        export_csv([{"radius_m": float(r), "encircled_fraction": float(e)} for r, e in zip(radii, energy)], energy_path)
+
+    write_export_bundle((path, path.with_suffix(".project.json"), Path(str(path) + ".meta.json"),
+                         path.with_suffix(".energy.csv")), write_files)
 
 
 def radial_energy(intensity, radii):

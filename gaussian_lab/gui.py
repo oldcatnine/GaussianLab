@@ -23,6 +23,7 @@ from .optics import simulate, scan, convergence, export_csv, export_result, ALGO
 from .charts import PlotCanvas
 from .backend import preview_project
 from .session import ResultCache
+from .storage import write_export_bundle
 from .memory import estimate_memory, system_memory, format_memory
 
 STYLE = """
@@ -211,6 +212,7 @@ class MainWindow(QMainWindow):
         self.pending_full = False
         self.compare_revision = None
         self.full_project = None
+        self.full_backend = None
         self.loaded_values = {}
         self.closing = False
         self.result_cache = ResultCache()
@@ -621,13 +623,11 @@ class MainWindow(QMainWindow):
 
     def change_workspace(self, index):
         """共享输入和结果，只切换任务布局，不触发重新求解。"""
-        self.scene_frame.setVisible(index == 0)
-        self.bottom.setVisible(index != 0)
         self.scan_panel.setVisible(index == 2)
         self.source_panel.setVisible(index != 2)
         self.element_panel.setVisible(index != 2)
         if index == 2:
-            self.bottom.setCurrentIndex(1)
+            self.bottom.setCurrentIndex(2 if self.display_mode.currentData() == "none" else 1)
         elif index == 1 and self.bottom.currentIndex() in (1, 2):
             self.bottom.setCurrentIndex(0)
         self.update_workspace_views()
@@ -636,7 +636,10 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "main_views"):
             return
         index = self.workspace.currentIndex()
-        show_upper = index == 0 or (index == 1 and self.bottom.currentIndex() != self.compare_tab)
+        compute_only = self.display_mode.currentData() == "none"
+        show_upper = index == 0 or (index == 1 and (compute_only or self.bottom.currentIndex() != self.compare_tab))
+        self.scene_frame.setVisible(index == 0 or (index == 1 and compute_only))
+        self.bottom.setVisible(index == 2 or (index == 1 and not compute_only))
         self.upper_view.setVisible(show_upper)
         self.main_views.setVisible(show_upper)
         self.observer_bar.setVisible(index != 2)
@@ -690,7 +693,11 @@ class MainWindow(QMainWindow):
         else:
             self.scene_stack.setCurrentWidget(self.schematic_plot if mode == "2d" else self.compute_placeholder)
         self.tabs.setVisible(mode != "none")
-        self.bottom.setVisible(mode != "none" and self.workspace.currentIndex() != 0)
+        for tab in (0, 1, self.compare_tab, 4):
+            self.bottom.setTabVisible(tab, mode != "none")
+        if mode == "none" and self.workspace.currentIndex() == 2:
+            self.bottom.setCurrentIndex(2)
+        self.update_workspace_views()
         self.reset_view_button.setEnabled(mode == "3d")
         self.scene_caption.setText({"3d":"3D 光路 · r86 示意 · 横向 ×25", "2d":"2D 光路 · 无 VTK 渲染", "none":"仅计算 · 保留数值结果"}[mode])
         if mode == "none":
@@ -1039,6 +1046,7 @@ class MainWindow(QMainWindow):
             except ValueError:
                 self.dirty = True
             self.full_project = self.job.request_project.clone() if self.job.kind == "simulate" else None
+            self.full_backend = self.job.backend if self.job.kind == "simulate" else None
             self.compare_button.setText("与当前 B 对比" if self.full_project is not None and not self.dirty else "计算 B 并比较")
         if self.job.kind == "scan":
             self.scan_rows = result
@@ -1061,7 +1069,7 @@ class MainWindow(QMainWindow):
                     self.scan_table.setItem(row, col, QTableWidgetItem(value))
             self.scan_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
             self.workspace.setCurrentIndex(2)
-            self.bottom.setCurrentIndex(1)
+            self.bottom.setCurrentIndex(2 if self.display_mode.currentData() == "none" else 1)
             counts = [sum(row["status"] == key for row in result) for key in ("ok", "warning", "error")]
             self.status.setText(f"扫描完成 · 成功 {counts[0]} 点 · 警告 {counts[1]} 点 · 失败 {counts[2]} 点")
         elif self.job.kind == "convergence":
@@ -1176,6 +1184,7 @@ class MainWindow(QMainWindow):
     def full_snapshot(self):
         if (self.result is None or self.full_project is None or
                 self.read_project() != self.full_project or
+                self.backend_choice.currentData() != self.full_backend or
                 self.result.provenance.get("quality") == "preview"):
             raise ValueError("请先对当前参数完成一次光场计算")
         return self.result
@@ -1201,13 +1210,16 @@ class MainWindow(QMainWindow):
         self.clear_comparison()
 
     def compare_results(self):
+        if self.display_mode.currentData() == "none":
+            self.status.setText("仅计算模式下不绘制 A/B 对比")
+            return
         a = self.baseline
         if a is None:
             self.status.setText("请先固定方案 A")
             return
         try:
             current = self.read_project()
-            if self.full_project != current:
+            if self.full_project != current or self.full_backend != self.backend_choice.currentData():
                 self.compare_revision = self.revision
                 self.compute()
                 return
@@ -1248,7 +1260,9 @@ class MainWindow(QMainWindow):
         descriptions = [f"{name} · {r.project.name} · z={r.z[k]*1e3:.3f} mm · "
                         f"λ={r.project.wavelength*1e9:g} nm · w₀={r.project.waist*1e3:g} mm · "
                         f"传播 {r.project.length*1e3:g} mm · N={r.project.grid} · "
-                        f"透过率 {r.transmission[k]:.2%}" for name, r, k in (("A", a, i), ("B", b, j))]
+                        f"透过率 {r.transmission[k]:.2%} · "
+                        f"后端 {r.provenance['backend']['requested'].upper()} → "
+                        f"{r.provenance['backend']['used'].upper()}" for name, r, k in (("A", a, i), ("B", b, j))]
         self.compare_details.setText(" ｜ ".join(descriptions))
         changed = []
         for label, field in (("波长", "wavelength"), ("束腰", "waist"), ("束腰位置", "waist_z"),
@@ -1264,6 +1278,9 @@ class MainWindow(QMainWindow):
         self.compare_plot.compare(a, i, b, j, mode, view=view)
 
     def show_longitudinal(self):
+        if self.display_mode.currentData() == "none":
+            self.status.setText("仅计算模式下不绘制纵向强度图")
+            return
         if self.result is None or self.dirty:
             self.status.setText("请先更新当前光场结果")
             return
@@ -1304,11 +1321,26 @@ class MainWindow(QMainWindow):
             self.last_directory = str(Path(path).parent)
         return path
 
-    def save_file(self):
+    def ask_question(self, title, text, buttons, default):
+        dialog = QMessageBox(QMessageBox.Question, title, text, buttons, self)
+        for option, label in ((QMessageBox.Save, "保存"), (QMessageBox.Discard, "放弃修改"),
+                              (QMessageBox.Cancel, "取消"), (QMessageBox.Yes, "覆盖"), (QMessageBox.No, "不覆盖")):
+            if dialog.button(option) is not None:
+                dialog.button(option).setText(label)
+        dialog.setDefaultButton(default)
+        return dialog.exec()
+
+    def save_file(self, *, protected_path=None):
         try:
             p = self.read_project()
             path = self.choose_path("保存光学项目", "optical-project.json", "JSON (*.json)")
             if path:
+                destination = Path(path)
+                if protected_path is not None and (
+                    destination.resolve() == protected_path.resolve() or
+                    (destination.exists() and protected_path.exists() and destination.samefile(protected_path))
+                ):
+                    raise ValueError("保存位置与正在打开的项目相同。请先另存当前项目，再打开该文件。")
                 save_project(p, path)
                 self.saved_project = p
                 self.status.setText("已保存项目：" + path)
@@ -1317,7 +1349,7 @@ class MainWindow(QMainWindow):
             self.show_error(str(exc))
         return False
 
-    def confirm_project_replacement(self):
+    def confirm_project_replacement(self, *, protected_path=None):
         # 关闭按钮可在表格编辑尚未提交时触发，先让编辑器失焦提交当前输入。
         editor = self.focusWidget()
         if editor is not None:
@@ -1327,11 +1359,11 @@ class MainWindow(QMainWindow):
                 return True
         except ValueError:
             pass
-        answer = QMessageBox.question(
-            self, "项目尚未保存", "当前光路已有修改。是否先保存？",
+        answer = self.ask_question(
+            "项目尚未保存", "当前光路已有修改。是否先保存？",
             QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Cancel)
         if answer == QMessageBox.Save:
-            return self.save_file()
+            return self.save_file(protected_path=protected_path)
         return answer == QMessageBox.Discard
 
     def open_file(self):
@@ -1340,10 +1372,9 @@ class MainWindow(QMainWindow):
         path = self.choose_path("打开光学项目", "", "JSON (*.json)", False)
         if path:
             try:
-                project = load_project(path)
-                if not self.confirm_project_replacement():
+                if not self.confirm_project_replacement(protected_path=Path(path)):
                     return
-                self.fill_project(project)
+                self.fill_project(load_project(path))
                 self.compute()
             except Exception as exc:
                 self.show_error(str(exc))
@@ -1372,19 +1403,21 @@ class MainWindow(QMainWindow):
                 if any(file.is_dir() for file in sidecars):
                     raise ValueError("导出配套文件路径与已有目录重名，请选择其他文件名")
                 existing = [file.name for file in sidecars if file.exists() or file.is_symlink()]
-                if existing and QMessageBox.question(
-                    self, "覆盖配套文件", "以下配套文件已存在，是否覆盖？\n" + "\n".join(existing),
+                if existing and self.ask_question(
+                    "覆盖配套文件", "以下配套文件已存在，是否覆盖？\n" + "\n".join(existing),
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                     return
                 if is_scan:
-                    export_csv(scan_rows, path)
-                    save_project(project, sidecars[0])
-                    sidecars[1].write_text(json.dumps({"element_index": scan_options[0],
-                        "low_m": scan_options[1], "high_m": scan_options[2], "count": scan_options[3],
-                        "algorithm_version": ALGORITHM_VERSION,
-                        "project": asdict(project),
-                        "metric": "末片透镜后粗搜索与局部细化的最小 r86；警告点需复核"},
-                        ensure_ascii=False, indent=2), encoding="utf-8")
+                    def write_files(csv_path, project_path, meta_path):
+                        export_csv(scan_rows, csv_path)
+                        save_project(project, project_path)
+                        meta_path.write_text(json.dumps({"element_index": scan_options[0],
+                            "low_m": scan_options[1], "high_m": scan_options[2], "count": scan_options[3],
+                            "algorithm_version": ALGORITHM_VERSION,
+                            "project": asdict(project),
+                            "metric": "末片透镜后粗搜索与局部细化的最小 r86；警告点需复核"},
+                            ensure_ascii=False, indent=2), encoding="utf-8")
+                    write_export_bundle((target, *sidecars), write_files)
                 else:
                     if report is not None and report["project"] != asdict(snapshot.project):
                         report = None

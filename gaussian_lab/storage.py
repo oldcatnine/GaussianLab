@@ -1,9 +1,49 @@
-"""完整 float32 强度体积的 RAM 或磁盘映射存储；按批写回以减少常驻页。"""
+"""完整强度体积的内存与磁盘存储，以及配套导出文件的写入。"""
 from pathlib import Path
 import shutil
 import tempfile
 import weakref
 import numpy as np
+
+
+def write_export_bundle(targets, write_files):
+    """先在同目录写齐，再替换目标；提交失败时恢复已有文件。"""
+    targets = tuple(map(Path, targets))
+    stage = Path(tempfile.mkdtemp(prefix=".gaussianlab-export-", dir=targets[0].parent))
+    fresh = stage / "new"
+    backup = stage / "old"
+    installed = []
+    retained = False
+    try:
+        fresh.mkdir()
+        backup.mkdir()
+        write_files(*(fresh / path.name for path in targets))
+        for path in targets:
+            if path.is_dir():
+                raise IsADirectoryError(f"导出路径与目录重名：{path.name}")
+            if path.exists() or path.is_symlink():
+                path.replace(backup / path.name)
+        for path in targets:
+            (fresh / path.name).replace(path)
+            installed.append(path)
+    except BaseException as error:
+        failed = []
+        for path in reversed(targets):
+            previous = backup / path.name
+            try:
+                if previous.exists() or previous.is_symlink():
+                    previous.replace(path)
+                elif path in installed:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                failed.append(path.name)
+        if failed:
+            retained = True
+            raise OSError(f"导出失败，无法恢复：{'、'.join(failed)}。备份位置：{backup}。原因：{error}") from error
+        raise
+    finally:
+        if not retained:
+            shutil.rmtree(stage, ignore_errors=True)
 
 
 def _cleanup(path, mappings):

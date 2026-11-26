@@ -12,7 +12,7 @@
 
 课题：高斯光束经简单光学系统的传输仿真与光斑质量分析软件设计。
 
-当前源码版本为 **V4.0.6（第四代）**，修复项目保护、导出与任务切换。见 [V4.0.6 版本说明](docs/release-notes-v4.0.6.md) 和 [使用指南](docs/USER_GUIDE-v4.0.6.md)。已发布的 V3.0.0 将 CUDA/响应式预览分支整理为正式 Windows x64 便携版，算法标识为 `fresnel-segments-v3`。本机附件位于 `releases/v3.0.0/`，无需 Python；首次 CUDA 需联网补充约 3.6 MB 固定官方头文件并建立缓存，失败时使用 CPU。V2.0.0 与 V0.1.0 历史文件保留。见 [V3 使用说明](docs/USER_GUIDE-v3.0.0.md)、[版本说明](docs/release-notes-v3.0.0.md)、[构建与发布验证](docs/release-validation-v3.0.0.md)。
+当前源码版本为 **V4.0.7（第四代）**，修复导出一致性、后端识别和显示模式。见 [V4.0.7 版本说明](docs/release-notes-v4.0.7.md) 和 [使用指南](docs/USER_GUIDE-v4.0.7.md)。已发布的 V3.0.0 将 CUDA/响应式预览分支整理为正式 Windows x64 便携版，算法标识为 `fresnel-segments-v3`。本机附件位于 `releases/v3.0.0/`，无需 Python；首次 CUDA 需联网补充约 3.6 MB 固定官方头文件并建立缓存，失败时使用 CPU。V2.0.0 与 V0.1.0 历史文件保留。见 [V3 使用说明](docs/USER_GUIDE-v3.0.0.md)、[版本说明](docs/release-notes-v3.0.0.md)、[构建与发布验证](docs/release-validation-v3.0.0.md)。
 
 [V3.0.0 发行页](https://github.com/oldcatnine/GaussianLab/releases/tag/v3.0.0) 已发布；最终分发目录与远端回下载版一致。本机最初构建单独保存在 outputs/local-build-v3.0.0，其历史摘要不与云端附件混用。
 
@@ -24,7 +24,7 @@ V3.1.1 便携包已包含相干 HG/LG 输入与最高 2048 网格、641 轴向�
 
 ## 启动
 
-**便携版运行。** 本地 V4.0.6 构建放在 `releases/v4.0.6/`，GitHub 上可查看[已发布版本](https://github.com/oldcatnine/GaussianLab/releases)。完整解压 Windows x64 ZIP 后双击 `GaussianLab.exe`，保留 `_internal`。无需 Python。见 [V4.0.6 使用指南](docs/USER_GUIDE-v4.0.6.md)。
+**便携版运行。** 本地 V4.0.7 构建放在 `releases/v4.0.7/`，GitHub 上可查看[已发布版本](https://github.com/oldcatnine/GaussianLab/releases)。完整解压 Windows x64 ZIP 后双击 `GaussianLab.exe`，保留 `_internal`。无需 Python。见 [V4.0.7 使用指南](docs/USER_GUIDE-v4.0.7.md)。
 
 本机已创建独立 `.venv`（Python 3.10.11）。双击 **启动软件.cmd**，或在本目录执行：
 
