@@ -659,6 +659,8 @@ Actions 43613467773 的基础环境和 58 项发行/计算检查通过，安装�
 - 工具与验证。使用 PowerShell、Python、Windows 文件锁、Qt/pytest、Git、PyInstaller。故障覆盖包括写暂存、移动旧文件和移动新文件三个阶段。Windows 真锁占用元数据时，原四份文件逐字节一致；解锁后整组更新。同一输入实测 A 用 CPU、B 切换后用 CUDA。Windows 全量回归 200 项通过，另有一条 CuPy CUDA_PATH 环境提示。主要文件为 gaussian_lab/gui.py、gaussian_lab/storage.py、gaussian_lab/optics.py、tests/test_gui.py 和 tests/test_storage.py。
 - 后续。提交主题 `fix: 修复导出一致性与显示模式并更新至 V4.0.7`。报告可引用文件回滚、后端可追溯和数值计算模式的验收用例。
 
+- 便携验证。以应用标签 `v4.0.7` 打包。Windows 文件版本和产品版本均为 4.0.7，使用完整发行目录的 EXE 分别通过 CPU、CUDA 冻结冒烟。三个 ZIP 的 SHA-256、CRC 和独立解压检查通过，解压版 EXE 与冒烟版摘要一致。证据见 outputs/v407-verification.json，构建位于 releases/v4.0.7。本次为本地交付。关联提交主题 `docs: 记录 V4.0.7 便携验证`。
+
 ## 5. 毕业设计报告素材映射
 
 | 报告部分 | 当前已有素材 | 后续需补证据 |
