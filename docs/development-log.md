@@ -639,6 +639,8 @@ Actions 43613467773 的基础环境和 58 项发行/计算检查通过，安装�
 - 工具与方法。使用 Git、PowerShell、Python、Qt 回归和 PyInstaller。使用临时测试文件验证拒绝覆盖、任务交叠与界面几何，保持用户的原有工作区修改独立。Windows 全量回归 194 项通过，CuPy 报告一条 CUDA_PATH 环境提示，CUDA 测试通过。
 - 关联。gaussian_lab/gui.py、gaussian_lab/release_smoke.py、tests/test_gui.py、应用版本资源、指南。提交主题为 `fix: 修复项目保护与任务切换并更新至 V4.0.6`。报告可引用文件覆盖、嵌套事件循环与分割器验收案例。
 
+- 便携验证。以 `v4.0.6`（`9269338`）打包。Windows 文件版本和产品版本均为 4.0.6，使用完整发行目录的 EXE 分别通过 CPU、CUDA 冻结冒烟。三个 ZIP 的 SHA-256、CRC 和独立解压检查通过，解压版 EXE 与冒烟版摘要一致。证据见 outputs/v406-verification.json，构建位于 releases/v4.0.6。本次为本地交付。关联提交主题 `docs: 记录 V4.0.6 便携验证`。
+
 ## 5. 毕业设计报告素材映射
 
 | 报告部分 | 当前已有素材 | 后续需补证据 |
