@@ -129,6 +129,8 @@ def run(output: Path):
         (output / "smoke-result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         raise
     finally:
+        # 冒烟窗口的参数是测试数据，关闭时无需保存。
+        window.confirm_project_replacement = lambda: True
         window.close()
         window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)

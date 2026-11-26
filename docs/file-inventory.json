@@ -100,6 +100,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.6.md",
+    "purpose": "V4.0.6 便携启动和项目保护操作指南。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -380,6 +385,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v4.0.6.md",
+    "purpose": "V4.0.6 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -526,7 +536,7 @@
   },
   {
     "path": "gaussian_lab/gui.py",
-    "purpose": "构建白色桌面界面、调度后台计算并提供观察屏、扫描、A/B 对比、纵向强度及图像导出。 包含完整光场快照比较、按工作区导出和收敛记录。",
+    "purpose": "构建白色桌面界面、调度后台计算并提供观察屏、扫描、A/B 对比、纵向强度及图像导出。 包含完整光场快照比较、按工作区导出和收敛记录。 管理项目保存状态、导出前检查与任务切换。",
     "optional_local": false
   },
   {

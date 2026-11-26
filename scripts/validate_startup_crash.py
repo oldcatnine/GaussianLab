@@ -42,6 +42,8 @@ def run(output, backend="auto", runs=3):
 
     def finish(code):
         timer.stop()
+        # 当前参数由验证脚本生成，关闭时无需保存。
+        window.confirm_project_replacement = lambda: True
         window.close()
         report["seconds"] = time.perf_counter()-started
         report["status"] = "passed" if code == 0 else "failed"

@@ -84,6 +84,8 @@ def main():
         print(json.dumps(report, ensure_ascii=True))
     finally:
         heartbeat.stop()
+        # 当前参数由验证脚本生成，关闭时无需保存。
+        window.confirm_project_replacement = lambda: True
         window.close()
         window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)

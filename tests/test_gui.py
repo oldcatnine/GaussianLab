@@ -6,7 +6,7 @@ import time
 import numpy as np
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 from gaussian_lab.gui import MainWindow, Job
 from gaussian_lab.model import preset, load_project
 from gaussian_lab.optics import simulate, scan
@@ -68,6 +68,7 @@ def window(app):
     w.job_done(simulate(p))
     app.processEvents()
     yield w
+    w.confirm_project_replacement = lambda: True
     w.close()
     w.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
@@ -139,6 +140,110 @@ def test_scan_gui_keeps_snapshot_and_exports(window, monkeypatch, tmp_path):
     window.export_data()
     assert window.export_csv_button.text() == "导出传播数据"
     assert (tmp_path / "propagation.energy.csv").is_file()
+
+
+def test_csv_sidecar_collision_requires_confirmation_before_writing(window, monkeypatch, tmp_path):
+    csv = tmp_path / "export.csv"
+    sidecars = [tmp_path / name for name in ("export.project.json", "export.csv.meta.json", "export.energy.csv")]
+    for path in sidecars:
+        path.write_text("已有实验", encoding="utf-8")
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(csv))
+
+    def reject(_parent, _title, message, _buttons, default):
+        assert all(path.name in message for path in sidecars)
+        assert default == QMessageBox.No
+        return QMessageBox.No
+
+    monkeypatch.setattr(QMessageBox, "question", reject)
+    window.export_data()
+    assert not csv.exists()
+    assert all(path.read_text(encoding="utf-8") == "已有实验" for path in sidecars)
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Yes)
+    window.export_data()
+    assert csv.exists() and load_project(sidecars[0]) == window.result.project
+
+
+def test_scan_export_keeps_batch_selected_before_dialog(window, monkeypatch, tmp_path):
+    p = window.read_project()
+    first, second = (0, .1, .14, 5), (0, .09, .11, 3)
+    window.job = Job("scan", p, first)
+    window.job_done(scan(p, *first))
+    path = tmp_path / "scan.csv"
+
+    def finish_new_scan(*_):
+        window.job = Job("scan", p, second)
+        window.job_done(scan(p, *second))
+        return str(path)
+
+    monkeypatch.setattr(window, "choose_path", finish_new_scan)
+    window.export_data()
+    assert len(window.scan_rows) == 3
+    assert len(path.read_text(encoding="utf-8-sig").splitlines()) == 6
+    metadata = json.loads((tmp_path / "scan.csv.meta.json").read_text(encoding="utf8"))
+    assert (metadata["low_m"], metadata["high_m"], metadata["count"]) == (.1, .14, 5)
+
+
+def test_unsaved_project_cancel_save_and_discard(window, monkeypatch, tmp_path):
+    from gaussian_lab.model import save_project
+    original = window.read_project()
+    incoming = tmp_path / "incoming.json"
+    save_project(preset("双透镜扩束"), incoming)
+    saved = tmp_path / "saved.json"
+    window.waist.setValue(.75)
+    window.presets.setCurrentText("光阑衍射")
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Cancel)
+    monkeypatch.setattr(window, "choose_path", lambda *_, saving=True: "")
+    window.load_preset()
+    assert window.waist.value() == .75
+    assert not window.close() and not window.closing
+    monkeypatch.setattr(window, "choose_path", lambda *args: str(saved if len(args) == 3 else incoming))
+    window.open_file()
+    assert window.waist.value() == .75
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Save)
+    monkeypatch.setattr(window, "choose_path", lambda *_: "")
+    window.load_preset()
+    assert window.waist.value() == .75
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(saved))
+    monkeypatch.setattr(window, "compute", lambda: None)
+    window.load_preset()
+    assert load_project(saved).waist == pytest.approx(.00075)
+    assert window.read_project().name == "光阑衍射"
+    assert window.confirm_project_replacement()
+    window.waist.setValue(original.waist * 1e3)
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Discard)
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(incoming))
+    window.open_file()
+    assert window.read_project().name == "双透镜扩束"
+
+
+def test_close_checks_open_table_editor(window, app, monkeypatch):
+    item = window.table.item(0, 2)
+    window.table.editItem(item)
+    app.processEvents()
+    editor = window.focusWidget()
+    QTest.keyClick(editor, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(editor, "121")
+    assert float(item.text()) == 120
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Cancel)
+    assert not window.close()
+    assert float(item.text()) == 121
+
+
+def test_compare_resumes_after_cancelling_active_scan(window, app):
+    window.auto_preview.setChecked(False)
+    window.pin_baseline()
+    window.compare_mode.setCurrentIndex(1)
+    window.waist.setValue(.75)
+    window.scan_count.setValue(21)
+    window.start_scan()
+    assert window.job.isRunning()
+    window.compare_results()
+    deadline = time.monotonic() + 10
+    while window.comparison is None and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(.01)
+    assert window.comparison is not None
+    assert window.comparison[2].project.waist == pytest.approx(.00075)
 
 
 def test_gui_add_remove_and_validation(window):
@@ -917,6 +1022,7 @@ def test_task_workspaces_and_local_export(window, app, monkeypatch):
     window.workspace.setCurrentIndex(2)
     app.processEvents()
     assert not window.scan_panel.isHidden() and window.main_views.isHidden()
+    assert window.workspace_views.sizes()[0] == 0 and window.observer_bar.isHidden()
     assert window.bottom.currentIndex() == 1
     captured = []
     monkeypatch.setattr(window, "export_plot", lambda: captured.append(window.export_target.currentData()))
@@ -924,6 +1030,9 @@ def test_task_workspaces_and_local_export(window, app, monkeypatch):
     assert captured == ["scan"]
     window.workspace.setCurrentIndex(1)
     assert window.scene_frame.isHidden() and not window.main_views.isHidden()
+    window.bottom.setCurrentIndex(window.compare_tab)
+    app.processEvents()
+    assert window.workspace_views.sizes()[0] == 0 and not window.observer_bar.isHidden()
     assert window.result is result
     assert window.scene.renderer.lights
 

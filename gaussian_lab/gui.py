@@ -511,6 +511,7 @@ class MainWindow(QMainWindow):
         upper_layout = QVBoxLayout(upper)
         upper_layout.setContentsMargins(0, 0, 0, 0)
         upper_layout.addWidget(main_views, 1)
+        self.upper_view = upper
         views.addWidget(upper)
         observer = QHBoxLayout()
         observer.addWidget(QLabel("观察屏 z"))
@@ -526,7 +527,8 @@ class MainWindow(QMainWindow):
         self.log_scale.toggled.connect(self.draw_plane)
         observer.addWidget(self.log_scale)
         observer.addWidget(button("定位最小光斑", self.locate_focus))
-        upper_layout.addLayout(observer)
+        self.observer_bar = QWidget()
+        self.observer_bar.setLayout(observer)
         self.bottom = QTabWidget()
         self.beam_plot, self.scan_plot = PlotCanvas(), PlotCanvas()
         self.bottom.addTab(self.beam_plot, "轴向传播")
@@ -573,6 +575,7 @@ class MainWindow(QMainWindow):
         self.main_views = main_views
         self.workspace_views = views
         rv.addWidget(views, 1)
+        rv.addWidget(self.observer_bar)
         exports = QHBoxLayout()
         self.result_state = QLabel("尚未计算")
         self.result_state.setStyleSheet("color:#475569;")
@@ -633,7 +636,10 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "main_views"):
             return
         index = self.workspace.currentIndex()
-        self.main_views.setVisible(index == 0 or (index == 1 and self.bottom.currentIndex() != self.compare_tab))
+        show_upper = index == 0 or (index == 1 and self.bottom.currentIndex() != self.compare_tab)
+        self.upper_view.setVisible(show_upper)
+        self.main_views.setVisible(show_upper)
+        self.observer_bar.setVisible(index != 2)
         self.export_csv_button.setText("导出扫描表" if index == 2 else "导出传播数据")
 
     def reset_scene_view(self):
@@ -772,6 +778,7 @@ class MainWindow(QMainWindow):
             self.insert_element(e)
         self.loading = False
         self.refresh_targets()
+        self.saved_project = self.read_project(validate=False)
         self.mark_dirty()
 
     def update_sampling_info(self, *_):
@@ -927,6 +934,8 @@ class MainWindow(QMainWindow):
     def load_preset(self):
         if self.job and self.job.isRunning():
             return
+        if not self.confirm_project_replacement():
+            return
         self.fill_project(preset(self.presets.currentText()))
         self.compute()
 
@@ -988,6 +997,7 @@ class MainWindow(QMainWindow):
     def cancel_job(self):
         self.preview_timer.stop()
         self.pending_preview = self.pending_full = False
+        self.compare_revision = None
         if self.job:
             self.job.cancel.set()
 
@@ -1002,17 +1012,19 @@ class MainWindow(QMainWindow):
         self.convergence_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
         if not self.closing:
+            if self.pending_full:
+                QTimer.singleShot(0, self.compute)
+                return
             if self.compare_revision == self.revision and job.kind == "simulate":
                 self.compare_revision = None
                 if job.request_project == self.full_project and not self.dirty:
                     self.compare_results()
-            if self.pending_full:
-                QTimer.singleShot(0, self.compute)
-            elif self.pending_preview and self.auto_preview.isChecked() and not self.preview_timer.isActive():
+            if self.pending_preview and self.auto_preview.isChecked() and not self.preview_timer.isActive():
                 self.preview_timer.start(1)
 
     def job_failed(self, message):
-        self.compare_revision = None
+        if not self.pending_full:
+            self.compare_revision = None
         self.status.setText(message)
         if "已取消" not in message and self.job.kind != "preview":
             self.show_error(message)
@@ -1298,9 +1310,29 @@ class MainWindow(QMainWindow):
             path = self.choose_path("保存光学项目", "optical-project.json", "JSON (*.json)")
             if path:
                 save_project(p, path)
+                self.saved_project = p
                 self.status.setText("已保存项目：" + path)
+                return True
         except Exception as exc:
             self.show_error(str(exc))
+        return False
+
+    def confirm_project_replacement(self):
+        # 关闭按钮可在表格编辑尚未提交时触发，先让编辑器失焦提交当前输入。
+        editor = self.focusWidget()
+        if editor is not None:
+            editor.clearFocus()
+        try:
+            if self.read_project(validate=False) == self.saved_project:
+                return True
+        except ValueError:
+            pass
+        answer = QMessageBox.question(
+            self, "项目尚未保存", "当前光路已有修改。是否先保存？",
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Cancel)
+        if answer == QMessageBox.Save:
+            return self.save_file()
+        return answer == QMessageBox.Discard
 
     def open_file(self):
         if self.job and self.job.isRunning():
@@ -1308,7 +1340,10 @@ class MainWindow(QMainWindow):
         path = self.choose_path("打开光学项目", "", "JSON (*.json)", False)
         if path:
             try:
-                self.fill_project(load_project(path))
+                project = load_project(path)
+                if not self.confirm_project_replacement():
+                    return
+                self.fill_project(project)
                 self.compute()
             except Exception as exc:
                 self.show_error(str(exc))
@@ -1321,23 +1356,36 @@ class MainWindow(QMainWindow):
             if not is_scan and self.result is None:
                 raise ValueError("请先完成计算")
             snapshot = self.result
+            scan_rows = self.scan_rows
+            scan_options = self.scan_options if is_scan else None
+            report = getattr(self, "last_convergence", None)
             preview = snapshot is not None and snapshot.provenance.get("quality") == "preview"
             filename = "scan.csv" if is_scan else "propagation-preview.csv" if preview else "propagation.csv"
             project = self.scan_project if is_scan else snapshot.project
             kind = "扫描表" if is_scan else ("传播预览数据" if preview else "传播数据")
             path = self.choose_path(f"导出{kind} · {project.name}", filename, "CSV (*.csv)")
             if path:
+                target = Path(path)
+                sidecars = [target.with_suffix(".project.json"), Path(path + ".meta.json")]
+                if not is_scan:
+                    sidecars.append(target.with_suffix(".energy.csv"))
+                if any(file.is_dir() for file in sidecars):
+                    raise ValueError("导出配套文件路径与已有目录重名，请选择其他文件名")
+                existing = [file.name for file in sidecars if file.exists() or file.is_symlink()]
+                if existing and QMessageBox.question(
+                    self, "覆盖配套文件", "以下配套文件已存在，是否覆盖？\n" + "\n".join(existing),
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                    return
                 if is_scan:
-                    export_csv(self.scan_rows, path)
-                    save_project(self.scan_project, str(Path(path).with_suffix(".project.json")))
-                    Path(path + ".meta.json").write_text(json.dumps({"element_index": self.scan_options[0],
-                        "low_m": self.scan_options[1], "high_m": self.scan_options[2], "count": self.scan_options[3],
+                    export_csv(scan_rows, path)
+                    save_project(project, sidecars[0])
+                    sidecars[1].write_text(json.dumps({"element_index": scan_options[0],
+                        "low_m": scan_options[1], "high_m": scan_options[2], "count": scan_options[3],
                         "algorithm_version": ALGORITHM_VERSION,
-                        "project": asdict(self.scan_project),
+                        "project": asdict(project),
                         "metric": "末片透镜后粗搜索与局部细化的最小 r86；警告点需复核"},
                         ensure_ascii=False, indent=2), encoding="utf-8")
                 else:
-                    report = getattr(self, "last_convergence", None)
                     if report is not None and report["project"] != asdict(snapshot.project):
                         report = None
                     export_result(snapshot, path, report)
@@ -1456,6 +1504,9 @@ class MainWindow(QMainWindow):
             self.status.setText("已保存场景：" + path)
 
     def closeEvent(self, event):
+        if not self.confirm_project_replacement():
+            event.ignore()
+            return
         self.closing = True
         self.preview_timer.stop()
         self.plane_timer.stop()
