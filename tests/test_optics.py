@@ -1,5 +1,6 @@
 """验证计算内核和模型，覆盖解析基准、衍射、扫描、取消与导出。"""
 import threading
+import json
 from pathlib import Path
 import numpy as np
 import pytest
@@ -139,6 +140,25 @@ def test_failed_project_overwrite_preserves_previous_file(tmp_path, monkeypatch)
     assert list(tmp_path.iterdir()) == [path]
     save_project(replacement, path)
     assert load_project(path) == replacement
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("enabled", "false", "元件启用状态须为布尔值"),
+    ("enabled", 0, "元件启用状态须为布尔值"),
+    ("label", 123, "元件名称须为文本"),
+])
+def test_load_project_rejects_invalid_element_field(tmp_path, field, value, message):
+    project = preset("光阑衍射")
+    project.elements[0].enabled = False
+    path = tmp_path / "project.json"
+    save_project(project, path)
+    assert load_project(path).elements[0].enabled is False
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["project"]["elements"][0][field] = value
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_project(path)
 
 
 @pytest.mark.parametrize("change", [dict(waist=-1), dict(wavelength=float("nan")), dict(grid=127),

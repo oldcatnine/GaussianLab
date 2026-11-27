@@ -149,5 +149,7 @@
   "docs/USER_GUIDE-v4.0.10.md": "V4.0.10 弱场导出、扫参和能量图操作说明。",
   "docs/release-notes-v4.0.10.md": "V4.0.10 应用缺陷修复记录。",
   "docs/USER_GUIDE-v4.0.11.md": "V4.0.11 项目保存、相位周期、文件选择与元件上限说明。",
-  "docs/release-notes-v4.0.11.md": "V4.0.11 应用缺陷修复记录。"
+  "docs/release-notes-v4.0.11.md": "V4.0.11 应用缺陷修复记录。",
+  "docs/USER_GUIDE-v4.0.12.md": "V4.0.12 项目导入精度、字段类型和截图失败处理说明。",
+  "docs/release-notes-v4.0.12.md": "V4.0.12 应用缺陷修复记录。"
 }

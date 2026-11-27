@@ -90,6 +90,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.12.md",
+    "purpose": "V4.0.12 项目导入精度、字段类型和截图失败处理说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v4.0.2.md",
     "purpose": "V4.0.2 数值步进外观与工作区操作说明。",
     "optional_local": false
@@ -397,6 +402,11 @@
   {
     "path": "docs/release-notes-v4.0.11.md",
     "purpose": "V4.0.11 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.0.12.md",
+    "purpose": "V4.0.12 应用缺陷修复记录。",
     "optional_local": false
   },
   {

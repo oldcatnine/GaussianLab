@@ -9,7 +9,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from gaussian_lab.gui import MainWindow, Job
-from gaussian_lab.model import MAX_ELEMENTS, preset, load_project
+from gaussian_lab.model import MAX_ELEMENTS, preset, load_project, save_project
 from gaussian_lab.optics import simulate, scan
 
 
@@ -345,6 +345,69 @@ def test_open_project_with_unusable_recent_directory(window, monkeypatch, tmp_pa
     monkeypatch.setattr(QFileDialog, "getOpenFileName", fail)
     window.open_file()
     assert errors == ["模拟无法打开文件选择器"]
+
+
+def test_open_project_preserves_exact_endpoint_and_lens_values(window, monkeypatch, tmp_path):
+    project = window.read_project()
+    project.length = project.elements[0].z = .0131
+    project.elements[0].value = .047799999999999995
+    project.elements[0].clear_diameter = .0021000000000000003
+    incoming = tmp_path / "endpoint.json"
+    saved = tmp_path / "saved.json"
+    save_project(project, incoming)
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(incoming))
+    results = []
+    monkeypatch.setattr(window, "compute", lambda: results.append(simulate(window.read_project())))
+    window.open_file()
+    assert window.read_project() == project
+    assert results[0].z[-1] == project.length
+
+    window.table.item(0, 1).setText("13.100")
+    assert window.read_project().elements[0].z == project.length
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(saved))
+    assert window.save_file()
+    assert load_project(saved) == project
+
+
+def test_open_project_with_invalid_name_keeps_form_editable(window, monkeypatch, tmp_path):
+    project = window.read_project()
+    incoming = tmp_path / "invalid.json"
+    save_project(project, incoming)
+    payload = json.loads(incoming.read_text(encoding="utf-8"))
+    payload["project"]["name"] = 123
+    incoming.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(incoming))
+    errors = []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    before = window.revision
+    window.open_file()
+    assert errors == ["项目名称须为文本"]
+    assert not window.loading and window.read_project() == project
+    assert window.revision == before
+
+    window.waist.setValue(.8)
+    assert window.read_project().waist == .0008
+    assert window.revision > before
+
+
+@pytest.mark.parametrize("mode", ["2d", "3d"])
+def test_screenshot_io_error_updates_status_and_allows_retry(window, mode, tmp_path, monkeypatch):
+    window.display_mode.setCurrentIndex(window.display_mode.findData(mode))
+    destination = tmp_path / "removed" / "scene.png"
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(destination))
+    errors = []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    window.status.setText("已保存场景：旧截图")
+    window.screenshot()
+    assert len(errors) == 1 and errors[0].startswith("无法保存场景截图：")
+    assert window.status.text() == "场景截图保存失败"
+    assert not destination.exists()
+
+    destination.parent.mkdir()
+    window.screenshot()
+    assert len(errors) == 1
+    assert destination.read_bytes().startswith(b"\x89PNG")
+    assert window.status.text().startswith("已保存场景：")
 
 
 def test_close_checks_open_table_editor(window, app, monkeypatch):

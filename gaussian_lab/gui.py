@@ -6,6 +6,7 @@ import json
 import copy
 from datetime import datetime
 from dataclasses import asdict
+from decimal import Decimal, DecimalException
 from pathlib import Path
 import threading
 import sys
@@ -757,37 +758,39 @@ class MainWindow(QMainWindow):
             self.mark_dirty()
 
     def fill_project(self, p):
+        p.validate()
         for widget, field, label, scale, unit in self.source_fields:
             value = getattr(p, field) * scale
             if not widget.minimum() - 1e-10 <= value <= widget.maximum() + 1e-10:
                 raise ValueError(f"{label}为 {value:g} {unit}，允许范围为 "
                                  f"{widget.minimum():g}—{widget.maximum():g} {unit}")
         self.loading = True
-        self.loaded_values = {widget: getattr(p, field) for widget, field, *_ in self.source_fields}
-        self.project_name = p.name
-        if self.presets.findText(p.name) >= 0:
-            self.presets.setCurrentText(p.name)
-        for widget, value in ((self.wave, p.wavelength*1e9), (self.waist, p.waist*1e3),
-                              (self.waist_z, p.waist_z*1e3), (self.length, p.length*1e3),
-                              (self.window_size, p.window*1e3), (self.samples, p.samples),
-                              (self.memory_limit, p.memory_limit_mib),
-                              (self.focus_refinement, p.focus_refinement)):
-            widget.setValue(value)
-        self.grid.setCurrentText(str(p.grid))
-        self.storage_mode.setCurrentIndex(self.storage_mode.findData(p.storage_mode))
-        for key in MODE_PRESET_KEYS:
-            if mode_preset(key) == p.modes:
-                self.mode_preset.setCurrentIndex(self.mode_preset.findData(key))
-                break
-        else:
-            self.mode_preset.setCurrentIndex(-1)
-        self.mode_table.setRowCount(0)
-        for mode in p.modes:
-            self.add_mode(mode)
-        self.table.setRowCount(0)
-        for e in p.elements:
-            self.insert_element(e)
-        self.loading = False
+        try:
+            self.loaded_values = {widget: getattr(p, field) for widget, field, *_ in self.source_fields}
+            self.project_name = p.name
+            if self.presets.findText(p.name) >= 0:
+                self.presets.setCurrentText(p.name)
+            for widget, field, _, scale, _ in self.source_fields:
+                widget.setValue(getattr(p, field) * scale)
+            self.samples.setValue(p.samples)
+            self.memory_limit.setValue(p.memory_limit_mib)
+            self.focus_refinement.setValue(p.focus_refinement)
+            self.grid.setCurrentText(str(p.grid))
+            self.storage_mode.setCurrentIndex(self.storage_mode.findData(p.storage_mode))
+            for key in MODE_PRESET_KEYS:
+                if mode_preset(key) == p.modes:
+                    self.mode_preset.setCurrentIndex(self.mode_preset.findData(key))
+                    break
+            else:
+                self.mode_preset.setCurrentIndex(-1)
+            self.mode_table.setRowCount(0)
+            for mode in p.modes:
+                self.add_mode(mode)
+            self.table.setRowCount(0)
+            for e in p.elements:
+                self.insert_element(e)
+        finally:
+            self.loading = False
         self.refresh_targets()
         self.saved_project = self.read_project(validate=False)
         self.mark_dirty()
@@ -868,10 +871,14 @@ class MainWindow(QMainWindow):
         self.mark_dirty()
 
     def insert_element(self, e):
+        def millimeters(value):
+            # 通过十进制数移位，保持米制数值往返转换的精度。
+            return format(Decimal(str(value)).scaleb(3), "f")
+
         row = self.table.rowCount()
         self.table.insertRow(row)
-        for col, text in enumerate(("透镜" if e.kind == "lens" else "光阑", str(e.z*1e3),
-                                    str(e.value*1e3), e.label)):
+        for col, text in enumerate(("透镜" if e.kind == "lens" else "光阑", millimeters(e.z),
+                                    millimeters(e.value), e.label)):
             item = QTableWidgetItem(text)
             if col == 0:
                 item.setFlags(item.flags() & ~Qt.ItemIsEditable)
@@ -880,7 +887,7 @@ class MainWindow(QMainWindow):
         enabled.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable | Qt.ItemIsSelectable)
         enabled.setCheckState(Qt.Checked if e.enabled else Qt.Unchecked)
         self.table.setItem(row, 4, enabled)
-        diameter = QTableWidgetItem("" if e.clear_diameter is None else str(e.clear_diameter*1e3))
+        diameter = QTableWidgetItem("" if e.clear_diameter is None else millimeters(e.clear_diameter))
         if e.kind != "lens":
             diameter.setFlags(diameter.flags() & ~Qt.ItemIsEditable)
         self.table.setItem(row, 5, diameter)
@@ -899,12 +906,14 @@ class MainWindow(QMainWindow):
             for row in range(self.table.rowCount()):
                 diameter = self.table.item(row, 5).text().strip()
                 elements.append(Element("lens" if self.table.item(row, 0).text() == "透镜" else "aperture",
-                    float(self.table.item(row, 1).text())/1e3, float(self.table.item(row, 2).text())/1e3,
+                    float(Decimal(self.table.item(row, 1).text()).scaleb(-3)),
+                    float(Decimal(self.table.item(row, 2).text()).scaleb(-3)),
                     self.table.item(row, 3).text(), self.table.item(row, 4).checkState() == Qt.Checked,
-                    float(diameter)/1e3 if diameter else None))
-        except (ValueError, AttributeError) as exc:
+                    float(Decimal(diameter).scaleb(-3)) if diameter else None))
+        except (ValueError, AttributeError, DecimalException) as exc:
             raise ValueError("元件位置与焦距/直径须为数值，透镜口径可留空") from exc
-        source = [self.loaded_values.get(widget, widget.value() / scale)
+        source = [self.loaded_values[widget] if widget in self.loaded_values else
+                  float(Decimal(str(widget.value())) / int(scale))
                   for widget, _, _, scale, _ in self.source_fields]
         project = Project(self.project_name, *source,
                        int(self.grid.currentText()), self.samples.value(), elements, self.focus_refinement.value(),
@@ -1586,8 +1595,10 @@ class MainWindow(QMainWindow):
     def screenshot(self):
         if self.result is None:
             return
-        path = self.choose_path("保存三维场景", "scene.png", "PNG (*.png)")
-        if path:
+        try:
+            path = self.choose_path("保存场景截图", "scene.png", "PNG (*.png)")
+            if not path:
+                return
             if self.scene is not None:
                 self.scene.screenshot(path)
             elif self.display_mode.currentData() == "2d":
@@ -1596,6 +1607,9 @@ class MainWindow(QMainWindow):
                 self.status.setText("仅计算模式没有场景图，可切换到 2D 或 3D。")
                 return
             self.status.setText("已保存场景：" + path)
+        except Exception as exc:
+            self.status.setText("场景截图保存失败")
+            self.show_error(f"无法保存场景截图：{exc}")
 
     def closeEvent(self, event):
         if not self.confirm_project_replacement():

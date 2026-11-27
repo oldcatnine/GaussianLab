@@ -48,6 +48,8 @@ class Project:
     storage_mode: str = "auto"
 
     def validate(self):
+        if not isinstance(self.name, str):
+            raise ValueError("项目名称须为文本")
         numbers = (self.wavelength, self.waist, self.waist_z, self.length, self.window)
         if not all(math.isfinite(x) for x in numbers):
             raise ValueError("光源与距离参数必须为有限数值")
@@ -81,14 +83,19 @@ class Project:
         for e in self.elements:
             if e.kind not in ("lens", "aperture"):
                 raise ValueError("未知元件类型")
-            if not all(math.isfinite(x) for x in (e.z, e.value)) or not 0 <= e.z <= self.length:
+            if not isinstance(e.label, str):
+                raise ValueError("元件名称须为文本")
+            if type(e.enabled) is not bool:
+                raise ValueError("元件启用状态须为布尔值 true 或 false")
+            if not all(type(x) is not bool and math.isfinite(x) for x in (e.z, e.value)) or not 0 <= e.z <= self.length:
                 raise ValueError("元件位置须位于传播区间，参数须为有限数值")
             if e.kind == "lens" and e.value == 0:
                 raise ValueError("透镜焦距不能为零")
             if e.kind == "aperture" and e.value <= 0:
                 raise ValueError("光阑直径必须大于零")
             if e.clear_diameter is not None and (
-                e.kind != "lens" or not math.isfinite(e.clear_diameter) or e.clear_diameter <= 0
+                e.kind != "lens" or type(e.clear_diameter) is bool
+                or not math.isfinite(e.clear_diameter) or e.clear_diameter <= 0
             ):
                 raise ValueError("透镜有效通光直径须为空或有限正数，仅适用于透镜")
         required = self.result_storage_bytes()
