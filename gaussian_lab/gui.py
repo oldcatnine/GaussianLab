@@ -394,7 +394,7 @@ class MainWindow(QMainWindow):
         self.table.setMinimumHeight(125)
         self.table.setMaximumHeight(220)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.itemChanged.connect(self.mark_dirty)
+        self.table.itemChanged.connect(self.element_changed)
         el.addWidget(self.table)
         row = QHBoxLayout()
         row.addWidget(button("＋透镜", lambda: self.add_element("lens")))
@@ -710,6 +710,9 @@ class MainWindow(QMainWindow):
                 plot.ax = None
                 plot.beam_result = None
                 plot.draw_idle()
+        elif self.scan_rows and not self.scan_plot.figure.axes:
+            kind = self.scan_project.elements[self.scan_options[0]].kind
+            self.scan_plot.scanning(self.scan_rows, kind)
         if self.result is not None:
             self.draw_plane()
         if hasattr(self, "project_name"):
@@ -923,8 +926,18 @@ class MainWindow(QMainWindow):
     def refresh_targets(self):
         self.scan_target.clear()
         for i in range(self.table.rowCount()):
-            self.scan_target.addItem(f"{i+1} · {self.table.item(i, 3).text()} / {self.table.item(i, 0).text()}", i)
+            self.scan_target.addItem(self.scan_target_label(i), i)
         self.scan_defaults()
+
+    def scan_target_label(self, row):
+        return f"{row + 1} · {self.table.item(row, 3).text()} / {self.table.item(row, 0).text()}"
+
+    def element_changed(self, item):
+        if not self.loading and item.column() == 3:
+            index = self.scan_target.findData(item.row())
+            if index >= 0:
+                self.scan_target.setItemText(index, self.scan_target_label(item.row()))
+        self.mark_dirty()
 
     def scan_defaults(self, *_):
         i = self.scan_target.currentIndex()
@@ -1174,12 +1187,13 @@ class MainWindow(QMainWindow):
             self.draw_plane()
 
     def locate_focus(self):
-        if self.result is not None:
-            if self.result.provenance.get("quality") == "preview":
-                self.compute()
-                self.status.setText("正在用完整采样计算焦面；快速预览不用于判断小光斑形状。")
-                return
-            self.plane_slider.setValue(self.result.focus_index)
+        try:
+            current = self.full_snapshot()
+        except ValueError:
+            self.status.setText("当前参数需要完整计算，完成后将定位最小光斑。")
+            self.compute()
+        else:
+            self.plane_slider.setValue(current.focus_index)
 
     def full_snapshot(self):
         if (self.result is None or self.full_project is None or

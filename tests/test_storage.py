@@ -11,6 +11,47 @@ from gaussian_lab.memory import estimate_memory
 from gaussian_lab import storage
 
 
+def test_parallel_export_rejects_second_process_in_same_directory(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    csv, project = (tmp_path / name for name in ("data.csv", "data.project.json"))
+    csv.write_bytes(b"old csv")
+    project.write_bytes(b"old project")
+    code = """
+from pathlib import Path
+import sys
+from gaussian_lab.storage import write_export_bundle
+p = Path(sys.argv[1])
+try:
+    write_export_bundle((p, p.with_suffix('.project.json')), lambda *files: files[0].write_bytes(b'wrong'))
+except BlockingIOError:
+    sys.exit(42)
+sys.exit(1)
+"""
+
+    replace = Path.replace
+    competing_runs = []
+
+    def replace_with_competing_export(source, target):
+        result = replace(source, target)
+        if source.parent.name == "new" and Path(target) == csv:
+            second = subprocess.run([sys.executable, "-c", code, str(csv)], timeout=20, capture_output=True)
+            competing_runs.append(second.returncode)
+            assert second.returncode == 42, second.stderr.decode(errors="replace")
+        return result
+
+    def writer(new_csv, new_project):
+        new_csv.write_bytes(b"new csv")
+        new_project.write_bytes(b"new project")
+
+    monkeypatch.setattr(Path, "replace", replace_with_competing_export)
+    storage.write_export_bundle((csv, project), writer)
+    assert competing_runs == [42]
+    assert (csv.read_bytes(), project.read_bytes()) == (b"new csv", b"new project")
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["data.csv", "data.project.json"]
+
+
 @pytest.mark.parametrize("phase", ["生成文件", "备份已有文件", "提交新文件"])
 def test_export_bundle_preserves_original_group_after_write_error(tmp_path, monkeypatch, phase):
     first, second, new = (tmp_path / name for name in ("传播.csv", "项目.json", "能量.csv"))

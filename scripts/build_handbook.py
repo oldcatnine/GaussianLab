@@ -14,7 +14,8 @@ EXTRA_FILES = ['docs/项目学习手册.md', 'docs/项目学习手册.html', 'do
                'docs/file-inventory.json', 'scripts/build_handbook.py', 'tests/test_text_policy.py',
                'docs/USER_GUIDE-v4.0.5.md', 'docs/release-notes-v4.0.5.md',
                'docs/USER_GUIDE-v4.0.6.md', 'docs/release-notes-v4.0.6.md',
-               'docs/USER_GUIDE-v4.0.7.md', 'docs/release-notes-v4.0.7.md']
+               'docs/USER_GUIDE-v4.0.7.md', 'docs/release-notes-v4.0.7.md',
+               'docs/USER_GUIDE-v4.0.8.md', 'docs/release-notes-v4.0.8.md']
 
 
 def inventory():

@@ -791,6 +791,7 @@ git diff --check
 <p>V4.0.5 的对比从完整任务快照读取 A/B，可选择共同采样面，并分别查看光斑、剖面和包围能量。传播导出与扫描分属各工作区，收敛报告按次归档。具体操作见 <a href="USER_GUIDE-v4.0.5.md">V4.0.5 使用指南</a>。</p>
 <p>V4.0.6 将表单保存状态与计算状态分开，并在文件对话框打开前固定导出数据。参数扫描和 A/B 对比页隐藏空白分区。使用见 <a href="USER_GUIDE-v4.0.6.md">V4.0.6 指南</a>。</p>
 <p>V4.0.7 的多文件导出先暂存、后提交，提交失败尝试恢复原文件；A/B 匹配包含后端请求。操作见 <a href="USER_GUIDE-v4.0.7.md">V4.0.7 指南</a>。</p>
+<p>V4.0.8 增加同目录导出互斥，结果变化时按当前快照定位焦点。扫描结果可在切换显示模式后重绘。见 <a href="USER_GUIDE-v4.0.8.md">V4.0.8 指南</a>。</p>
 <!-- FILE_INDEX_START -->
 <table>
 <thead>
@@ -887,6 +888,10 @@ git diff --check
 <tr>
 <td><code>docs/USER_GUIDE-v4.0.7.md</code></td>
 <td>V4.0.7 便携启动、导出保护、后端比较与显示模式指南。</td>
+</tr>
+<tr>
+<td><code>docs/USER_GUIDE-v4.0.8.md</code></td>
+<td>V4.0.8 源码运行中焦点定位、扫描恢复和并发导出的操作指南。</td>
 </tr>
 <tr>
 <td><code>docs/USER_GUIDE.md</code></td>
@@ -1121,6 +1126,10 @@ git diff --check
 <td>V4.0.7 应用缺陷修复记录。</td>
 </tr>
 <tr>
+<td><code>docs/release-notes-v4.0.8.md</code></td>
+<td>V4.0.8 应用缺陷修复记录。</td>
+</tr>
+<tr>
 <td><code>docs/release-smoke-v0.1.0.json</code></td>
 <td>本地独立发行包的冻结冒烟测试结果。</td>
 </tr>
@@ -1266,7 +1275,7 @@ git diff --check
 </tr>
 <tr>
 <td><code>gaussian_lab/storage.py</code></td>
-<td>完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。</td>
+<td>完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。</td>
 </tr>
 <tr>
 <td><code>gaussian_lab/theme.py</code></td>

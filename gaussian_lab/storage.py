@@ -1,4 +1,7 @@
 """完整强度体积的内存与磁盘存储，以及配套导出文件的写入。"""
+from contextlib import contextmanager
+import hashlib
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -6,9 +9,63 @@ import weakref
 import numpy as np
 
 
+@contextmanager
+def _lock_export_directory(directory):
+    """同机进程共用目录锁，避免主文件和配套路径部分重叠时互相覆盖。"""
+    busy = "该目录正在写入另一组导出文件，请稍后重试或选择其他目录。"
+    directory = directory.resolve()
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
+        kernel.CreateMutexW.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        kernel.WaitForSingleObject.restype = wintypes.DWORD
+        kernel.ReleaseMutex.argtypes = (wintypes.HANDLE,)
+        kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        key = hashlib.sha256(os.path.normcase(str(directory)).encode("utf-8")).hexdigest()
+        handle = kernel.CreateMutexW(None, False, "Global\\GaussianLab-export-" + key)
+        if not handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            wait = kernel.WaitForSingleObject(handle, 0)
+            if wait == 258:
+                raise BlockingIOError(busy)
+            # 前一进程异常退出后，系统会把互斥对象交给当前调用者。
+            if wait not in (0, 128):
+                raise ctypes.WinError(ctypes.get_last_error())
+            try:
+                yield
+            finally:
+                kernel.ReleaseMutex(handle)
+        finally:
+            kernel.CloseHandle(handle)
+    else:
+        import fcntl
+
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise BlockingIOError(busy) from error
+            yield
+        finally:
+            os.close(fd)
+
+
 def write_export_bundle(targets, write_files):
     """先在同目录写齐，再替换目标；提交失败时恢复已有文件。"""
     targets = tuple(map(Path, targets))
+    if any(path.parent.resolve() != targets[0].parent.resolve() for path in targets):
+        raise ValueError("同一组导出文件必须位于同一目录")
+    with _lock_export_directory(targets[0].parent):
+        _write_locked_bundle(targets, write_files)
+
+
+def _write_locked_bundle(targets, write_files):
     stage = Path(tempfile.mkdtemp(prefix=".gaussianlab-export-", dir=targets[0].parent))
     fresh = stage / "new"
     backup = stage / "old"

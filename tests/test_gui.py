@@ -1039,6 +1039,44 @@ def test_locating_focus_from_preview_requests_full_calculation(window, app):
     assert window.plane_slider.value() == window.result.focus_index
 
 
+def test_locating_focus_recomputes_after_lens_edit(window, app):
+    window.auto_preview.setChecked(False)
+    previous = window.result
+    window.table.item(0, 2).setText("180")
+    window.locate_focus()
+    wait_until(app, lambda: not window.job.isRunning() and window.result is not previous)
+    assert window.result.project.elements[0].value == pytest.approx(.18)
+    assert window.plane_slider.value() == window.result.focus_index
+    assert window.result.z[window.result.focus_index] - previous.z[previous.focus_index] > .03
+
+
+def test_display_mode_restores_scan_from_snapshot(window, app):
+    p = window.read_project()
+    options = (0, .1, .14, 3)
+    window.job = Job("scan", p, options)
+    rows = scan(p, *options)
+    window.job_done(rows)
+    window.display_mode.setCurrentIndex(window.display_mode.findData("none"))
+    assert not window.scan_plot.figure.axes
+    assert window.scan_table.rowCount() == 3
+    window.display_mode.setCurrentIndex(window.display_mode.findData("2d"))
+    window.bottom.setCurrentIndex(1)
+    app.processEvents()
+    assert window.scan_rows is rows and window.scan_plot.isVisible()
+    np.testing.assert_allclose(window.scan_plot.ax.lines[0].get_xdata(), [100, 120, 140])
+
+
+def test_rename_updates_scan_label_without_resetting_settings(window):
+    window.add_element("aperture")
+    window.scan_target.setCurrentIndex(1)
+    window.scan_low.setValue(.25)
+    window.scan_high.setValue(.85)
+    window.table.item(1, 3).setText("后级光阑")
+    assert window.scan_target.currentData() == 1
+    assert "后级光阑" in window.scan_target.currentText()
+    assert window.scan_low.value() == .25 and window.scan_high.value() == .85
+
+
 
 @pytest.mark.parametrize("mode", ["none", "2d"])
 def test_cold_start_without_vtk_for_low_memory_modes(mode):
