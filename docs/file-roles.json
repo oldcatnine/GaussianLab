@@ -153,5 +153,7 @@
   "docs/USER_GUIDE-v4.0.12.md": "V4.0.12 项目导入精度、字段类型和截图失败处理说明。",
   "docs/release-notes-v4.0.12.md": "V4.0.12 应用缺陷修复记录。",
   "docs/USER_GUIDE-v4.0.13.md": "V4.0.13 图片覆盖、光场尺度、预览及扫描精度说明。",
-  "docs/release-notes-v4.0.13.md": "V4.0.13 应用缺陷修复记录。"
+  "docs/release-notes-v4.0.13.md": "V4.0.13 应用缺陷修复记录。",
+  "docs/USER_GUIDE-v4.0.14.md": "V4.0.14 扫描取值、磁盘占用及截图说明。",
+  "docs/release-notes-v4.0.14.md": "V4.0.14 应用缺陷修复记录。"
 }

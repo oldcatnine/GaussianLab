@@ -201,10 +201,22 @@ def test_scan_matches_individual_calculations():
     assert p.elements[0].value == .12
 
 
-def test_zero_focal_length_is_failed_scan_point():
-    rows = scan(small(elements=[Element()]), 0, -.1, .1, 3)
-    assert rows[1]["status"] == "error"
-    assert np.isnan(rows[1]["min_r86_m"])
+@pytest.mark.parametrize(("low", "high", "count", "middle"), [
+    (-.1, .1, 3, 1), (-.007, .007, 7, 3), (-.003, .006, 4, 1),
+])
+def test_zero_focal_length_is_failed_scan_point(low, high, count, middle):
+    rows = scan(small(grid=128, elements=[Element()]), 0, low, high, count)
+    assert rows[middle]["value_m"] == 0
+    assert rows[middle]["status"] == "error"
+    assert rows[middle]["backend"] == "not_run"
+    assert np.isnan(rows[middle]["min_r86_m"])
+    assert all(row["status"] != "error" for i, row in enumerate(rows) if i != middle)
+
+
+def test_scanning_preserves_nonzero_near_zero_focal_length():
+    rows = scan(small(grid=128, elements=[Element()]), 0, -.007, .007000000000000001, 3)
+    assert rows[1]["value_m"] == 5e-19
+    assert rows[1]["status"] != "error"
 
 
 def test_cancellation():

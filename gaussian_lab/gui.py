@@ -7,6 +7,7 @@ import copy
 from datetime import datetime
 from dataclasses import asdict
 from decimal import Decimal, DecimalException
+from io import BytesIO
 from pathlib import Path
 import threading
 import sys
@@ -1045,8 +1046,9 @@ class MainWindow(QMainWindow):
         self.launch_job("simulate")
 
     def start_scan(self):
-        self.launch_job("scan", (self.scan_target.currentIndex(), self.scan_low.value()*1e-3,
-                                 self.scan_high.value()*1e-3, self.scan_count.value()))
+        low = float(Decimal(str(self.scan_low.value())).scaleb(-3))
+        high = float(Decimal(str(self.scan_high.value())).scaleb(-3))
+        self.launch_job("scan", (self.scan_target.currentIndex(), low, high, self.scan_count.value()))
 
     def start_convergence(self):
         self.launch_job("convergence")
@@ -1610,20 +1612,24 @@ class MainWindow(QMainWindow):
     def screenshot(self):
         if self.result is None:
             return
+        if self.scene is None and self.display_mode.currentData() != "2d":
+            self.status.setText("仅计算模式没有场景图，可切换到 2D 或 3D。")
+            return
         try:
+            frame = BytesIO()
+            if self.scene is not None:
+                self.scene.screenshot(frame, return_img=False)
+            else:
+                self.schematic_plot.figure.savefig(frame, format="png", dpi=300, facecolor="white")
             path = self.choose_path("保存场景截图", "scene.png", "PNG (*.png)")
             if not path:
                 return
-            if self.scene is None and self.display_mode.currentData() != "2d":
-                self.status.setText("仅计算模式没有场景图，可切换到 2D 或 3D。")
-                return
             if not Path(path).suffix:
                 path += ".png"
+            elif Path(path).suffix.lower() != ".png":
+                raise ValueError("场景截图须保存为 .png 文件。")
             with stage_image(path) as staged:
-                if self.scene is not None:
-                    self.scene.screenshot(str(staged))
-                else:
-                    self.schematic_plot.figure.savefig(staged, dpi=300, facecolor="white")
+                staged.write_bytes(frame.getbuffer())
             self.status.setText("已保存场景：" + path)
         except Exception as exc:
             self.status.setText("场景截图保存失败")

@@ -20,7 +20,8 @@ EXTRA_FILES = ['docs/项目学习手册.md', 'docs/项目学习手册.html', 'do
                'docs/USER_GUIDE-v4.0.10.md', 'docs/release-notes-v4.0.10.md',
                'docs/USER_GUIDE-v4.0.11.md', 'docs/release-notes-v4.0.11.md',
                'docs/USER_GUIDE-v4.0.12.md', 'docs/release-notes-v4.0.12.md',
-               'docs/USER_GUIDE-v4.0.13.md', 'docs/release-notes-v4.0.13.md']
+               'docs/USER_GUIDE-v4.0.13.md', 'docs/release-notes-v4.0.13.md',
+               'docs/USER_GUIDE-v4.0.14.md', 'docs/release-notes-v4.0.14.md']
 
 
 def inventory():

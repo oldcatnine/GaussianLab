@@ -5,7 +5,7 @@ import json
 import time
 from pathlib import Path
 import numpy as np
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from gaussian_lab.gui import MainWindow, Job
@@ -408,6 +408,42 @@ def test_screenshot_io_error_updates_status_and_allows_retry(window, mode, tmp_p
     assert len(errors) == 1
     assert destination.read_bytes().startswith(b"\x89PNG")
     assert window.status.text().startswith("已保存场景：")
+
+
+@pytest.mark.parametrize("mode", ["2d", "3d"])
+def test_screenshot_keeps_clicked_plane_during_playback(window, mode, tmp_path, monkeypatch):
+    window.display_mode.setCurrentIndex(window.display_mode.findData(mode))
+    destination = tmp_path / "scene.png"
+    window.plane_slider.setValue(0)
+    captured = []
+    renderer = window.scene if mode == "3d" else window.schematic_plot.figure
+    method = "screenshot" if mode == "3d" else "savefig"
+    original = getattr(renderer, method)
+
+    def capture(*args, **kwargs):
+        captured.append(window.plane_slider.value())
+        return original(*args, **kwargs)
+
+    def choose(*_args):
+        loop = QEventLoop()
+        window.play_timer.timeout.connect(loop.quit)
+        QTimer.singleShot(2000, loop.quit)
+        try:
+            loop.exec()
+        finally:
+            window.play_timer.timeout.disconnect(loop.quit)
+        assert window.plane_slider.value() == 1
+        return str(destination)
+
+    monkeypatch.setattr(renderer, method, capture)
+    monkeypatch.setattr(window, "choose_path", choose)
+    errors = []
+    monkeypatch.setattr(window, "show_error", errors.append)
+    window.toggle_play()
+    window.screenshot()
+    assert not errors and captured == [0]
+    assert destination.read_bytes().startswith(b"\x89PNG")
+    assert window.play_timer.isActive()
 
 
 def test_close_checks_open_table_editor(window, app, monkeypatch):

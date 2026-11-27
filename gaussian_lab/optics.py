@@ -12,6 +12,7 @@ from pathlib import Path
 import platform
 import subprocess
 from datetime import datetime
+from decimal import Decimal
 import scipy
 from . import __version__
 import numpy as np
@@ -428,8 +429,12 @@ def scan(project, element_index, low, high, count=11, cancel=None, progress=None
         raise ValueError("扫描范围须递增，点数须在 3—51 之间")
     if project.elements[element_index].kind == "aperture" and low <= 0:
         raise ValueError("光阑扫描直径须大于零")
+    # 直接从十进制端点插值，避免累积步长误差把零焦距变成非零。
+    start, stop = Decimal(str(low)), Decimal(str(high))
+    intervals = count - 1
+    values = [float((start * (intervals - i) + stop * i) / intervals) for i in range(count)]
     rows = []
-    for i, value in enumerate(np.linspace(low, high, count)):
+    for i, value in enumerate(values):
         check_cancel(cancel)
         p = project.clone()
         p.elements[element_index].value = float(value)
@@ -443,6 +448,7 @@ def scan(project, element_index, low, high, count=11, cancel=None, progress=None
                          "backend": r.provenance["backend"]["used"],
                          "backend_reason": r.provenance["backend"]["reason"],
                          "status": "warning" if r.warnings else "ok", "note": "；".join(r.warnings)})
+            del r
         except ValueError as exc:
             rows.append({"value_m": float(value), "min_r86_m": float("nan"), "focus_z_m": float("nan"),
                          "transmission": float("nan"), "theta86_rad": float("nan"),

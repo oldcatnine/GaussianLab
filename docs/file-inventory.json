@@ -100,6 +100,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.14.md",
+    "purpose": "V4.0.14 扫描取值、磁盘占用及截图说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v4.0.2.md",
     "purpose": "V4.0.2 数值步进外观与工作区操作说明。",
     "optional_local": false
@@ -417,6 +422,11 @@
   {
     "path": "docs/release-notes-v4.0.13.md",
     "purpose": "V4.0.13 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.0.14.md",
+    "purpose": "V4.0.14 应用缺陷修复记录。",
     "optional_local": false
   },
   {

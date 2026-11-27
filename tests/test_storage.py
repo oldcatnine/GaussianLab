@@ -11,6 +11,27 @@ from gaussian_lab.memory import estimate_memory
 from gaussian_lab import storage
 
 
+def test_scan_releases_each_disk_result_before_next_solve(monkeypatch):
+    from gaussian_lab import optics
+
+    paths = []
+    original = optics.simulate
+
+    def inspect(project, *args, **kwargs):
+        assert all(not path.exists() for path in paths)
+        result = original(project, *args, **kwargs)
+        path = Path(result.intensity.filename)
+        assert path.is_file()
+        paths.append(path)
+        return result
+
+    monkeypatch.setattr(optics, "simulate", inspect)
+    project = Project(grid=128, samples=17, focus_refinement=0, storage_mode="disk")
+    rows = optics.scan(project, 0, .10, .14, 3)
+    assert len(rows) == len(paths) == 3
+    assert all(not path.exists() for path in paths)
+
+
 def test_export_stops_when_confirmed_target_changes_during_staging(tmp_path):
     csv, sidecar = (tmp_path / name for name in ("data.csv", "data.project.json"))
     sidecar.write_bytes(b"approved old")
