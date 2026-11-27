@@ -11,6 +11,22 @@ from gaussian_lab.memory import estimate_memory
 from gaussian_lab import storage
 
 
+def test_export_stops_when_confirmed_target_changes_during_staging(tmp_path):
+    csv, sidecar = (tmp_path / name for name in ("data.csv", "data.project.json"))
+    sidecar.write_bytes(b"approved old")
+    expected = storage.export_destination_state((csv, sidecar))
+
+    def stage(new_csv, new_sidecar):
+        new_csv.write_bytes(b"our rows")
+        new_sidecar.write_bytes(b"our model")
+        sidecar.write_bytes(b"updated by another program")
+
+    with pytest.raises(FileExistsError, match="确认后发生变化"):
+        storage.write_export_bundle((csv, sidecar), stage, expected=expected)
+    assert not csv.exists()
+    assert sidecar.read_bytes() == b"updated by another program"
+
+
 def test_parallel_export_rejects_second_process_in_same_directory(tmp_path, monkeypatch):
     import subprocess
     import sys

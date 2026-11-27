@@ -23,7 +23,7 @@ from .optics import simulate, scan, convergence, export_csv, export_result, ALGO
 from .charts import PlotCanvas
 from .backend import preview_project
 from .session import ResultCache
-from .storage import write_export_bundle
+from .storage import csv_export_paths, export_destination_state, write_export_bundle
 from .memory import estimate_memory, system_memory, format_memory
 
 STYLE = """
@@ -139,8 +139,8 @@ class Job(QThread):
                         result.provenance["quality"] = "full"
                     if self.cache and not self.cancel.is_set():
                         self.cache.put(key, result)
-                if self.cancel.is_set():
-                    raise Cancelled()
+            if self.cancel.is_set():
+                raise Cancelled()
             self.completed.emit(result)
         except Cancelled:
             self.failed.emit("计算已取消；保留上一次完成的结果")
@@ -983,9 +983,9 @@ class MainWindow(QMainWindow):
         actual = preview_project(p) if kind == "preview" else p
         self.job = Job(kind, actual, options, self.backend_choice.currentData(), self.revision, self.result_cache)
         self.job.request_project = p
-        self.job.completed.connect(self.job_done, Qt.QueuedConnection)
-        self.job.failed.connect(self.job_failed)
-        self.job.progress.connect(self.progress.setValue)
+        self.job.completed.connect(self.accept_job_result, Qt.QueuedConnection)
+        self.job.failed.connect(self.job_failed, Qt.QueuedConnection)
+        self.job.progress.connect(self.job_progress, Qt.QueuedConnection)
         self.job.finished.connect(self.job_finished, Qt.QueuedConnection)
         self.run_button.setEnabled(kind == "preview")
         self.scan_button.setEnabled(False)
@@ -1024,16 +1024,18 @@ class MainWindow(QMainWindow):
     @Slot()
     def job_finished(self):
         job = self.sender()
-        if isinstance(job, Job):
-            job.wait()
-            job.release_cuda_cache()
+        if job is None or job is not self.job or self.closing:
+            return
+        job.wait()
+        job.release_cuda_cache()
         self.run_button.setEnabled(True)
         self.scan_button.setEnabled(True)
         self.convergence_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
         if not self.closing:
             if self.pending_full:
-                QTimer.singleShot(0, self.compute)
+                QTimer.singleShot(0, lambda: self.compute()
+                                  if self.job is job and self.pending_full and not self.closing else None)
                 return
             if self.compare_revision == self.revision and job.kind == "simulate":
                 self.compare_revision = None
@@ -1042,7 +1044,17 @@ class MainWindow(QMainWindow):
             if self.pending_preview and self.auto_preview.isChecked() and not self.preview_timer.isActive():
                 self.preview_timer.start(1)
 
+    @Slot(int)
+    def job_progress(self, value):
+        if self.sender() is self.job and self.job is not None and not self.job.cancel.is_set() and not self.closing:
+            self.progress.setValue(value)
+
+    @Slot(str)
     def job_failed(self, message):
+        if self.sender() is self.job and self.job is not None and not self.closing:
+            self.report_job_failure(message)
+
+    def report_job_failure(self, message):
         if not self.pending_full:
             self.compare_revision = None
         self.status.setText(message)
@@ -1050,6 +1062,15 @@ class MainWindow(QMainWindow):
             self.show_error(message)
 
     @Slot(object)
+    def accept_job_result(self, result):
+        job = self.sender()
+        if job is None or job is not self.job or self.closing:
+            return
+        if job.cancel.is_set():
+            self.report_job_failure("计算已取消；保留上一次完成的结果")
+            return
+        self.job_done(result)
+
     def job_done(self, result):
         if self.job.kind in ("simulate", "preview") and self.job.revision is not None and self.job.revision != self.revision:
             return
@@ -1327,10 +1348,11 @@ class MainWindow(QMainWindow):
     def show_error(self, text):
         QMessageBox.warning(self, "参数或计算提示", text)
 
-    def choose_path(self, title, filename, filters, saving=True):
+    def choose_path(self, title, filename, filters, saving=True, confirm_overwrite=True):
         Path(self.last_directory).mkdir(parents=True, exist_ok=True)
         method = QFileDialog.getSaveFileName if saving else QFileDialog.getOpenFileName
-        path, _ = method(self, title, str(Path(self.last_directory) / filename), filters)
+        options = QFileDialog.Option(0) if confirm_overwrite else QFileDialog.DontConfirmOverwrite
+        path, _ = method(self, title, str(Path(self.last_directory) / filename), filters, options=options)
         if path:
             self.last_directory = str(Path(path).parent)
         return path
@@ -1393,9 +1415,9 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 self.show_error(str(exc))
 
-    def export_data(self):
+    def export_data(self, *, scan=None):
         try:
-            is_scan = self.workspace.currentIndex() == 2
+            is_scan = self.workspace.currentIndex() == 2 if scan is None else scan
             if is_scan and not self.scan_rows:
                 raise ValueError("当前扫描页没有结果，请先完成扫描")
             if not is_scan and self.result is None:
@@ -1408,17 +1430,15 @@ class MainWindow(QMainWindow):
             filename = "scan.csv" if is_scan else "propagation-preview.csv" if preview else "propagation.csv"
             project = self.scan_project if is_scan else snapshot.project
             kind = "扫描表" if is_scan else ("传播预览数据" if preview else "传播数据")
-            path = self.choose_path(f"导出{kind} · {project.name}", filename, "CSV (*.csv)")
+            path = self.choose_path(f"导出{kind} · {project.name}", filename, "CSV (*.csv)", True, False)
             if path:
-                target = Path(path)
-                sidecars = [target.with_suffix(".project.json"), Path(path + ".meta.json")]
-                if not is_scan:
-                    sidecars.append(target.with_suffix(".energy.csv"))
-                if any(file.is_dir() for file in sidecars):
-                    raise ValueError("导出配套文件路径与已有目录重名，请选择其他文件名")
-                existing = [file.name for file in sidecars if file.exists() or file.is_symlink()]
+                targets = csv_export_paths(path, scan=is_scan)
+                if any(file.is_dir() for file in targets):
+                    raise ValueError("导出文件路径与已有目录重名，请选择其他文件名")
+                expected = export_destination_state(targets)
+                existing = [file.name for file, state in zip(targets, expected) if state is not None]
                 if existing and self.ask_question(
-                    "覆盖配套文件", "以下配套文件已存在，是否覆盖？\n" + "\n".join(existing),
+                    "覆盖导出文件", "以下导出文件已存在，是否覆盖？\n" + "\n".join(existing),
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                     return
                 if is_scan:
@@ -1431,11 +1451,11 @@ class MainWindow(QMainWindow):
                             "project": asdict(project),
                             "metric": "末片透镜后粗搜索与局部细化的最小 r86；警告点需复核"},
                             ensure_ascii=False, indent=2), encoding="utf-8")
-                    write_export_bundle((target, *sidecars), write_files)
+                    write_export_bundle(targets, write_files, expected=expected)
                 else:
                     if report is not None and report["project"] != asdict(snapshot.project):
                         report = None
-                    export_result(snapshot, path, report)
+                    export_result(snapshot, path, report, expected=expected)
                 self.status.setText("已导出数据和对应参数快照：" + path)
         except Exception as exc:
             self.show_error(str(exc))
@@ -1452,7 +1472,7 @@ class MainWindow(QMainWindow):
     def export_bottom(self):
         """数据表导出 CSV，其余页导出所见图像。"""
         if self.bottom.currentIndex() == 2:
-            self.export_data()
+            self.export_data(scan=True)
         else:
             self.export_named(("beam","scan","scan","compare","longitudinal")[self.bottom.currentIndex()])
 

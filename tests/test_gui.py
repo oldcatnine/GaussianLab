@@ -184,6 +184,106 @@ def test_scan_export_keeps_batch_selected_before_dialog(window, monkeypatch, tmp
     assert (metadata["low_m"], metadata["high_m"], metadata["count"]) == (.1, .14, 5)
 
 
+def test_scan_table_exports_its_rows_from_results_workspace(window, app, monkeypatch, tmp_path):
+    p = window.read_project()
+    options = (0, .1, .14, 3)
+    window.job = Job("scan", p, options)
+    window.job_done(scan(p, *options))
+    window.workspace.setCurrentIndex(1)
+    window.bottom.setCurrentIndex(2)
+    app.processEvents()
+    assert window.scan_table.isVisible()
+    path = tmp_path / "scan-from-results.csv"
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(path))
+    window.export_bottom()
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    assert len(lines) == 4 and lines[0].startswith("value_m,")
+
+
+def test_export_refuses_sidecar_appearing_after_confirmation_check(window, monkeypatch, tmp_path):
+    from gaussian_lab import gui
+
+    path = tmp_path / "data.csv"
+    sidecar = path.with_suffix(".project.json")
+    messages = []
+    export = gui.export_result
+
+    def concurrent_export(result, filename, report, **kwargs):
+        sidecar.write_text("先完成的另一组结果", encoding="utf8")
+        return export(result, filename, report, **kwargs)
+
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(path))
+    monkeypatch.setattr(window, "show_error", messages.append)
+    monkeypatch.setattr(gui, "export_result", concurrent_export)
+    window.export_data()
+    assert not path.exists()
+    assert sidecar.read_text(encoding="utf8") == "先完成的另一组结果"
+    assert messages and "确认后发生变化" in messages[-1]
+
+
+def test_expired_queued_job_signals_do_not_update_new_task(window, app, monkeypatch):
+    import sys
+    from threading import Event
+    from gaussian_lab import gui
+
+    previous = window.result
+    previous_rows = window.scan_rows
+    received_errors = []
+    can_finish = Event()
+    original_scan = gui.scan
+
+    def delayed_scan(*args, **kwargs):
+        if not can_finish.wait(15):
+            raise TimeoutError("测试未释放扫描线程")
+        return original_scan(*args, **kwargs)
+
+    monkeypatch.setattr(gui, "scan", delayed_scan)
+    monkeypatch.setattr(sys, "excepthook", lambda _type, error, _trace: received_errors.append(error))
+    window.auto_preview.setChecked(False)
+    window.waist.setValue(.75)
+    window.compute()
+    older = window.job
+    assert older.wait(15000)
+    window.scan_count.setValue(3)
+    window.start_scan()
+    newer = window.job
+    try:
+        app.processEvents()
+        assert newer is not older and newer.isRunning()
+        assert window.result is previous and window.scan_rows is previous_rows
+        assert window.progress.value() == 0 and window.cancel_button.isEnabled()
+        assert not window.run_button.isEnabled() and not received_errors
+    finally:
+        can_finish.set()
+    wait_until(app, lambda: window.run_button.isEnabled() and len(window.scan_rows) == 3)
+    assert window.scan_project.waist == pytest.approx(.00075)
+    assert not received_errors
+
+
+def test_scan_cancel_at_final_progress_does_not_publish_rows():
+    p = preset("单透镜聚焦")
+    p.grid, p.samples = 128, 17
+    job = Job("scan", p, (0, .1, .14, 3))
+    outcomes = []
+    job.progress.connect(lambda percent: job.cancel.set() if percent == 100 else None)
+    job.completed.connect(lambda _: outcomes.append("完成"))
+    job.failed.connect(outcomes.append)
+    job.run()
+    assert outcomes == ["计算已取消；保留上一次完成的结果"]
+
+
+def test_scan_cancel_discards_completion_already_in_gui_queue(window, app):
+    old_rows = window.scan_rows
+    window.scan_count.setValue(3)
+    window.start_scan()
+    assert window.job.wait(15000)
+    window.cancel_job()
+    app.processEvents()
+    assert window.scan_rows is old_rows
+    assert "计算已取消" in window.status.text()
+    assert window.run_button.isEnabled()
+
+
 def test_unsaved_project_cancel_save_and_discard(window, monkeypatch, tmp_path):
     from gaussian_lab.model import save_project
     original = window.read_project()

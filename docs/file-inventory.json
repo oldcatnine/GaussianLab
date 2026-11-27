@@ -115,6 +115,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.9.md",
+    "purpose": "V4.0.9 源码中扫描导出、确认和取消的操作说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -410,6 +415,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v4.0.9.md",
+    "purpose": "V4.0.9 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -591,7 +601,7 @@
   },
   {
     "path": "gaussian_lab/storage.py",
-    "purpose": "完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。",
+    "purpose": "完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。 锁内核对已确认文件的身份与状态。",
     "optional_local": false
   },
   {

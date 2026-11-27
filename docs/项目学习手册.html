@@ -792,6 +792,7 @@ git diff --check
 <p>V4.0.6 将表单保存状态与计算状态分开，并在文件对话框打开前固定导出数据。参数扫描和 A/B 对比页隐藏空白分区。使用见 <a href="USER_GUIDE-v4.0.6.md">V4.0.6 指南</a>。</p>
 <p>V4.0.7 的多文件导出先暂存、后提交，提交失败尝试恢复原文件；A/B 匹配包含后端请求。操作见 <a href="USER_GUIDE-v4.0.7.md">V4.0.7 指南</a>。</p>
 <p>V4.0.8 增加同目录导出互斥，结果变化时按当前快照定位焦点。扫描结果可在切换显示模式后重绘。见 <a href="USER_GUIDE-v4.0.8.md">V4.0.8 指南</a>。</p>
+<p>V4.0.9 按实际页面类型导出，持锁核对覆盖确认时的文件状态，并按信号发送对象隔离后台任务。见 <a href="USER_GUIDE-v4.0.9.md">V4.0.9 指南</a>。</p>
 <!-- FILE_INDEX_START -->
 <table>
 <thead>
@@ -892,6 +893,10 @@ git diff --check
 <tr>
 <td><code>docs/USER_GUIDE-v4.0.8.md</code></td>
 <td>V4.0.8 源码运行中焦点定位、扫描恢复和并发导出的操作指南。</td>
+</tr>
+<tr>
+<td><code>docs/USER_GUIDE-v4.0.9.md</code></td>
+<td>V4.0.9 源码中扫描导出、确认和取消的操作说明。</td>
 </tr>
 <tr>
 <td><code>docs/USER_GUIDE.md</code></td>
@@ -1130,6 +1135,10 @@ git diff --check
 <td>V4.0.8 应用缺陷修复记录。</td>
 </tr>
 <tr>
+<td><code>docs/release-notes-v4.0.9.md</code></td>
+<td>V4.0.9 应用缺陷修复记录。</td>
+</tr>
+<tr>
 <td><code>docs/release-smoke-v0.1.0.json</code></td>
 <td>本地独立发行包的冻结冒烟测试结果。</td>
 </tr>
@@ -1275,7 +1284,7 @@ git diff --check
 </tr>
 <tr>
 <td><code>gaussian_lab/storage.py</code></td>
-<td>完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。</td>
+<td>完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。 锁内核对已确认文件的身份与状态。</td>
 </tr>
 <tr>
 <td><code>gaussian_lab/theme.py</code></td>

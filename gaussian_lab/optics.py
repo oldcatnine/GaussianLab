@@ -18,7 +18,7 @@ import numpy as np
 from scipy.fft import fft2, ifft2, fftfreq, fftshift
 from .model import Project
 from .memory import estimate_memory
-from .storage import allocate_intensity, checkpoint_intensity, write_export_bundle
+from .storage import allocate_intensity, checkpoint_intensity, csv_export_paths, write_export_bundle
 from .backend import Backend, array_module, select_backend, invalidate_cuda
 from bisect import bisect_right
 from functools import lru_cache
@@ -536,12 +536,11 @@ def result_metadata(result, convergence_report=None):
             "precision_status": "需复核采样与模型边界"}
 
 
-def export_result(result, path, convergence_report=None):
+def export_result(result, path, convergence_report=None, *, expected=None):
     """将传播曲线、参数快照、完整指标及焦面包围能量曲线一并保存。"""
     from .model import save_project
     rows = [{"z_m": float(z), "gaussian_w_m": float(w), "r86_m": float(r), "transmission": float(t)}
             for z, w, r, t in zip(result.z, result.gaussian_w, result.r86, result.transmission)]
-    path = Path(path)
 
     def write_files(csv_path, project_path, meta_path, energy_path):
         export_csv(rows, csv_path)
@@ -553,8 +552,7 @@ def export_result(result, path, convergence_report=None):
         radii, energy = radial_energy(image, rr)
         export_csv([{"radius_m": float(r), "encircled_fraction": float(e)} for r, e in zip(radii, energy)], energy_path)
 
-    write_export_bundle((path, path.with_suffix(".project.json"), Path(str(path) + ".meta.json"),
-                         path.with_suffix(".energy.csv")), write_files)
+    write_export_bundle(csv_export_paths(path), write_files, expected=expected)
 
 
 def radial_energy(intensity, radii):

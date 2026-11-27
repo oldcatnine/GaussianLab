@@ -102,7 +102,7 @@
   "gaussian_lab/release_smoke.py": "在冻结程序内部验证实际计算、三维渲染、配置与导出是否正常。",
   "gaussian_lab/scene.py": "将实际强度有界抽样为三维多瓣/空心等值面，显示 r86 参考、元件及与二维同面的入口/当前观察屏。",
   "gaussian_lab/session.py": "按完整输入、后端和质量分级保存体积受限的会话结果缓存。",
-  "gaussian_lab/storage.py": "完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。",
+  "gaussian_lab/storage.py": "完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。 锁内核对已确认文件的身份与状态。",
   "gaussian_lab/theme.py": "定义白色绘图背景、深色文本、曲线颜色及低强度白底的共享强度色标。",
   "packaging/cuda-headers-wheel.json": "固定 NVIDIA 官方 PyPI 头文件轮子来源、字节数和 SHA-256，供首次 CUDA 初始化核验。",
   "packaging/cuda-hiddenimports.json": "根据实际 CUDA 计算加载模块记录冻结所需的标准库及 NumPy/SciPy 动态依赖。",
@@ -143,5 +143,7 @@
   "docs/USER_GUIDE-v4.0.7.md": "V4.0.7 便携启动、导出保护、后端比较与显示模式指南。",
   "docs/release-notes-v4.0.7.md": "V4.0.7 应用缺陷修复记录。",
   "docs/USER_GUIDE-v4.0.8.md": "V4.0.8 源码运行中焦点定位、扫描恢复和并发导出的操作指南。",
-  "docs/release-notes-v4.0.8.md": "V4.0.8 应用缺陷修复记录。"
+  "docs/release-notes-v4.0.8.md": "V4.0.8 应用缺陷修复记录。",
+  "docs/USER_GUIDE-v4.0.9.md": "V4.0.9 源码中扫描导出、确认和取消的操作说明。",
+  "docs/release-notes-v4.0.9.md": "V4.0.9 应用缺陷修复记录。"
 }

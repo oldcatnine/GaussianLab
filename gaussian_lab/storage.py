@@ -56,16 +56,41 @@ def _lock_export_directory(directory):
             os.close(fd)
 
 
-def write_export_bundle(targets, write_files):
+def csv_export_paths(path, *, scan=False):
+    """返回主 CSV 和相应的配套路径，顺序与写入函数一致。"""
+    path = Path(path)
+    common = (path, path.with_suffix(".project.json"), Path(str(path) + ".meta.json"))
+    return common if scan else (*common, path.with_suffix(".energy.csv"))
+
+
+def export_destination_state(targets):
+    """记录确认时的文件身份和修改状态，包含失效的符号链接。"""
+    state = []
+    for path in targets:
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            state.append(None)
+        else:
+            state.append((info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+    return tuple(state)
+
+
+def write_export_bundle(targets, write_files, *, expected=None):
     """先在同目录写齐，再替换目标；提交失败时恢复已有文件。"""
     targets = tuple(map(Path, targets))
     if any(path.parent.resolve() != targets[0].parent.resolve() for path in targets):
         raise ValueError("同一组导出文件必须位于同一目录")
     with _lock_export_directory(targets[0].parent):
-        _write_locked_bundle(targets, write_files)
+        _write_locked_bundle(targets, write_files, expected)
 
 
-def _write_locked_bundle(targets, write_files):
+def _write_locked_bundle(targets, write_files, expected):
+    def verify_destinations():
+        if expected is not None and export_destination_state(targets) != expected:
+            raise FileExistsError("导出目标在确认后发生变化，未覆盖任何文件。请重新导出并确认。")
+
+    verify_destinations()
     stage = Path(tempfile.mkdtemp(prefix=".gaussianlab-export-", dir=targets[0].parent))
     fresh = stage / "new"
     backup = stage / "old"
@@ -75,6 +100,7 @@ def _write_locked_bundle(targets, write_files):
         fresh.mkdir()
         backup.mkdir()
         write_files(*(fresh / path.name for path in targets))
+        verify_destinations()
         for path in targets:
             if path.is_dir():
                 raise IsADirectoryError(f"导出路径与目录重名：{path.name}")
