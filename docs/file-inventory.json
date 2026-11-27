@@ -95,6 +95,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.13.md",
+    "purpose": "V4.0.13 图片覆盖、光场尺度、预览及扫描精度说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v4.0.2.md",
     "purpose": "V4.0.2 数值步进外观与工作区操作说明。",
     "optional_local": false
@@ -407,6 +412,11 @@
   {
     "path": "docs/release-notes-v4.0.12.md",
     "purpose": "V4.0.12 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.0.13.md",
+    "purpose": "V4.0.13 应用缺陷修复记录。",
     "optional_local": false
   },
   {

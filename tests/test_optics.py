@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import numpy as np
 import pytest
-from gaussian_lab.model import Project, Element, preset, save_project, load_project
+from gaussian_lab.model import Project, Element, Mode, preset, save_project, load_project
 from gaussian_lab.optics import (analytic, output_gaussian, simulate, scan, convergence,
                                  fresnel, coordinates, initial_field, encircled_radius, field_at, result_metadata, export_result, radial_energy, Cancelled, export_csv)
 
@@ -36,6 +36,26 @@ def test_weak_beam_preserves_relative_intensity_for_export(amplitude, tmp_path):
     assert metadata["provenance"]["input_power_integral"] > 0
     assert metadata["project"]["modes"][0]["amplitude"] == amplitude
     assert (tmp_path / "弱场.energy.csv").is_file()
+
+
+def test_element_replaces_nearly_identical_uniform_plane():
+    project = small(grid=128, length=.24, focus_refinement=0,
+                    elements=[Element("aperture", .165, .0004, "A1")])
+    result = simulate(project)
+    assert len(result.z) == 17 and result.z[11] == .165
+    assert result.transmission[10] == pytest.approx(1)
+    assert result.transmission[11] == pytest.approx(.3365733239)
+
+
+@pytest.mark.parametrize("second", [9.995e-13, 9.9999999999e-13])
+def test_near_cancellation_retains_exportable_intensity(second, tmp_path):
+    project = small(grid=128, modes=[Mode(amplitude=1e-12), Mode(amplitude=second, phase_deg=180)])
+    result = simulate(project)
+    assert result.intensity.max() > 0
+    assert result.transmission[-1] == pytest.approx(1)
+    export_result(result, tmp_path / "weak.csv")
+    metadata = json.loads((tmp_path / "weak.csv.meta.json").read_text(encoding="utf-8"))
+    assert max(metadata["metrics"]["focus_profile"]) == pytest.approx(1)
 
 
 def test_gaussian_at_waist_and_rayleigh_range():

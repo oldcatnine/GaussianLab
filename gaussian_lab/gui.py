@@ -24,7 +24,7 @@ from .optics import simulate, scan, convergence, export_csv, export_result, ALGO
 from .charts import PlotCanvas
 from .backend import preview_project
 from .session import ResultCache
-from .storage import csv_export_paths, export_destination_state, write_export_bundle
+from .storage import csv_export_paths, export_destination_state, stage_image, write_export_bundle
 from .memory import estimate_memory, system_memory, format_memory
 
 STYLE = """
@@ -411,8 +411,8 @@ class MainWindow(QMainWindow):
         sf = QFormLayout(scan_box)
         self.scan_target = RefinedComboBox()
         self.scan_target.currentIndexChanged.connect(self.scan_defaults)
-        self.scan_low = spin(60, -1e6, 1e6, 3, " mm")
-        self.scan_high = spin(180, -1e6, 1e6, 3, " mm")
+        self.scan_low = spin(60, -1e6, 1e6, 9, " mm")
+        self.scan_high = spin(180, -1e6, 1e6, 9, " mm")
         self.scan_default_range = None
         self.scan_count = NumericSpinBox()
         self.scan_count.setRange(3, 51)
@@ -730,7 +730,7 @@ class MainWindow(QMainWindow):
                 self.compare_button.setText("计算 B 并比较")
                 self.clear_comparison()
             if hasattr(self, "result_state"):
-                self.result_state.setText("参数已修改 · 当前图为上次结果")
+                self.result_state.setText("参数已修改 · 当前图为上次结果" if self.result is not None else "参数已修改 · 尚无光场结果")
             if hasattr(self, "auto_preview") and self.auto_preview.isChecked():
                 self.pending_preview = True
                 self.preview_timer.start()
@@ -739,7 +739,11 @@ class MainWindow(QMainWindow):
 
     def preview_toggled(self, enabled):
         if enabled:
-            self.mark_dirty()
+            current_job = (self.job and self.job.isRunning() and self.job.revision == self.revision
+                           and self.job.kind in ("simulate", "preview") and not self.job.cancel.is_set())
+            if (self.result is None or self.dirty) and not current_job:
+                self.pending_preview = True
+                self.preview_timer.start()
         else:
             self.preview_timer.stop()
             self.pending_preview = False
@@ -1005,7 +1009,8 @@ class MainWindow(QMainWindow):
         self.play_timer.stop()
         self.play_button.setText("播放传播")
         try:
-            p = self.read_project()
+            p = self.read_project(validate=kind != "preview")
+            actual = preview_project(p) if kind == "preview" else p
         except Exception as exc:
             if automatic:
                 self.status.setText("等待有效参数：" + str(exc))
@@ -1016,7 +1021,6 @@ class MainWindow(QMainWindow):
         self.preview_timer.stop()
         self.pending_preview = False
         self.pending_full = False
-        actual = preview_project(p) if kind == "preview" else p
         self.job = Job(kind, actual, options, self.backend_choice.currentData(), self.revision, self.result_cache)
         self.job.request_project = p
         self.job.completed.connect(self.accept_job_result, Qt.QueuedConnection)
@@ -1109,10 +1113,12 @@ class MainWindow(QMainWindow):
 
     def job_done(self, result):
         if self.job.kind in ("simulate", "preview") and self.job.revision is not None and self.job.revision != self.revision:
+            self.status.setText("参数已修改，本次结果已丢弃")
+            self.progress.setValue(0)
             return
         if self.job.kind in ("simulate", "preview"):
             try:
-                self.dirty = self.read_project() != self.job.request_project
+                self.dirty = self.read_project(validate=self.job.kind != "preview") != self.job.request_project
             except ValueError:
                 self.dirty = True
             self.full_project = self.job.request_project.clone() if self.job.kind == "simulate" else None
@@ -1135,7 +1141,7 @@ class MainWindow(QMainWindow):
                     f"{item['focus_z_m']*1e3:.2f}（{'边界' if item.get('boundary_minimum') else '内部'}）",
                     f"{item['transmission']*100:.2f}")
                 label = {"ok": "成功", "warning": "警告", "error": "失败"}[item["status"]]
-                for col, value in enumerate((f"{item['value_m']*1e3:.3f}", *metrics, label, item["note"])):
+                for col, value in enumerate((f"{item['value_m']*1e3:.12g}", *metrics, label, item["note"])):
                     self.scan_table.setItem(row, col, QTableWidgetItem(value))
             self.scan_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
             self.workspace.setCurrentIndex(2)
@@ -1195,7 +1201,8 @@ class MainWindow(QMainWindow):
                 self.draw_plane()
             self.status.setText("；".join(result.warnings) if result.warnings else
                                 "计算完成 · 采样诊断无明显异常；尚需网格与窗口收敛验证 · 高斯与 r86 指标不同")
-            self.bottom.setCurrentIndex(0)
+            if self.workspace.currentIndex() != 2:
+                self.bottom.setCurrentIndex(0)
         if self.job.kind == "scan":
             self.result_state.setText("扫描为任务参数快照 · 主场景与指标卡保留上次光场结果")
         elif self.job.kind == "convergence":
@@ -1325,6 +1332,11 @@ class MainWindow(QMainWindow):
             self.status.setText(str(exc))
 
     def draw_comparison(self, *_):
+        view = self.compare_view.currentIndex()
+        limits = self.compare_axis_limits[view]
+        editor = getattr(self.compare_plot, "axis_editor", None)
+        if editor is not None and self.compare_plot.axis_limits is not limits:
+            editor.close()
         if self.comparison is None:
             return
         a, i, b, j, mode = self.comparison
@@ -1344,8 +1356,7 @@ class MainWindow(QMainWindow):
                 changed.append(label)
         if changed:
             self.compare_details.setText(self.compare_details.text() + "\n参数差异：" + "、".join(changed))
-        view = self.compare_view.currentIndex()
-        self.compare_plot.axis_limits = self.compare_axis_limits[view]
+        self.compare_plot.axis_limits = limits
         self.compare_plot.compare(a, i, b, j, mode, view=view)
 
     def show_longitudinal(self):
@@ -1441,7 +1452,8 @@ class MainWindow(QMainWindow):
         return answer == QMessageBox.Discard
 
     def open_file(self):
-        if self.job and self.job.isRunning():
+        if self.job and self.job.isRunning() and self.job.kind != "preview":
+            self.status.setText("请等待当前任务完成或取消后再打开项目。")
             return
         try:
             path = self.choose_path("打开光学项目", "", "JSON (*.json)", False)
@@ -1583,8 +1595,11 @@ class MainWindow(QMainWindow):
                 if snapshot_title is not None:
                     labels_to_keep.append(snapshot_title)
                 try:
-                    plot.figure.savefig(path, dpi=300, facecolor="white", edgecolor="white", transparent=False,
-                                        bbox_inches="tight", pad_inches=.15, bbox_extra_artists=labels_to_keep)
+                    if not Path(path).suffix:
+                        path += ".png"
+                    with stage_image(path) as staged:
+                        plot.figure.savefig(staged, dpi=300, facecolor="white", edgecolor="white", transparent=False,
+                                            bbox_inches="tight", pad_inches=.15, bbox_extra_artists=labels_to_keep)
                 finally:
                     plot.close()
                     plot.deleteLater()
@@ -1599,13 +1614,16 @@ class MainWindow(QMainWindow):
             path = self.choose_path("保存场景截图", "scene.png", "PNG (*.png)")
             if not path:
                 return
-            if self.scene is not None:
-                self.scene.screenshot(path)
-            elif self.display_mode.currentData() == "2d":
-                self.schematic_plot.figure.savefig(path, dpi=300, facecolor="white")
-            else:
+            if self.scene is None and self.display_mode.currentData() != "2d":
                 self.status.setText("仅计算模式没有场景图，可切换到 2D 或 3D。")
                 return
+            if not Path(path).suffix:
+                path += ".png"
+            with stage_image(path) as staged:
+                if self.scene is not None:
+                    self.scene.screenshot(str(staged))
+                else:
+                    self.schematic_plot.figure.savefig(staged, dpi=300, facecolor="white")
             self.status.setText("已保存场景：" + path)
         except Exception as exc:
             self.status.setText("场景截图保存失败")

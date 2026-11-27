@@ -120,7 +120,7 @@ class OpticalScene(QtInteractor):
             indices = indices[np.unique(np.linspace(0,len(indices)-1,maximum,dtype=int))]
         indices = np.unique(np.append(indices,r.project.grid//2))
         image = r.intensity[index]
-        peak = max(float(image.max()),1e-30)
+        peak = (float(image.max()) or 1.0)
         return indices, np.asarray(image[np.ix_(indices,indices)] / peak)
 
     def update_mode_volume(self):
@@ -139,7 +139,7 @@ class OpticalScene(QtInteractor):
             a,b = np.meshgrid(coords,coords,indexing="xy")
             pixel_a, pixel_b = (a-r.x[0])/dx, (b-r.x[0])/dx
             image = map_coordinates(r.intensity[index], [pixel_b,pixel_a], order=1, mode="constant", cval=0, prefilter=False)
-            values[k] = image / max(float(image.max()),1e-30)
+            values[k] = image / (float(image.max()) or 1.0)
             zz[k] = r.z[index]*1e3
             xx[k], yy[k] = a*1e3*self.scale_transverse, b*1e3*self.scale_transverse
         self.mode_volume = pv.StructuredGrid(zz,xx,yy)

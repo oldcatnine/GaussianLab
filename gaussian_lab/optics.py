@@ -347,6 +347,11 @@ def _simulate(project, cancel, progress, engine):
     largest_amplitude = max(mode.amplitude for mode in p.modes)
     amplitude_scale = largest_amplitude if largest_amplitude < 1e-12 else 1.0
     field = initial_field(p, r2, amplitude_scale=amplitude_scale)
+    # 相干叠加后的场可能比单个模式弱得多，先缩放再存储 float32 强度。
+    peak = float(xp.max(abs(field)))
+    if peak < 1e-15 and amplitude_scale * peak > 0:
+        field /= peak
+        amplitude_scale *= peak
     input_energy = float(xp.sum(abs(field)**2))
     dx = p.window / p.grid
     zs = np.asarray(p.sampling_positions())
@@ -466,7 +471,7 @@ def result_summary(result):
     image = result.intensity[k]
     profile_x = np.linspace(-min(p.window / 4, max(result.r86[k] * 3, p.waist)),
                             min(p.window / 4, max(result.r86[k] * 3, p.waist)), 129)
-    profile = np.interp(profile_x, result.x, image[p.grid // 2] / max(float(image.max()), 1e-30))
+    profile = np.interp(profile_x, result.x, image[p.grid // 2] / (float(image.max()) or 1.0))
     radii, energy = radial_energy(image, np.sqrt(np.add.outer(result.x**2, result.x**2)))
     quality = {"r50_m": float(radii[np.searchsorted(energy, .5)]),
                "r95_m": float(radii[np.searchsorted(energy, .95)]),

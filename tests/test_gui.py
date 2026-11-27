@@ -641,6 +641,123 @@ def wait_until(app, predicate, seconds=10):
     assert predicate()
 
 
+def test_preview_uses_own_ram_budget_and_preserves_scan_tab(window, app):
+    window.storage_mode.setCurrentIndex(window.storage_mode.findData("ram"))
+    window.memory_limit.setValue(32)
+    window.grid.setCurrentText("2048")
+    window.workspace.setCurrentIndex(2)
+    window.bottom.setCurrentIndex(2)
+    window.auto_preview.setChecked(True)
+    window.request_preview()
+    wait_until(app, lambda: window.result.provenance.get("quality") == "preview")
+    assert window.result.project.grid == 256 and not window.dirty
+    assert window.bottom.currentIndex() == 2
+    with pytest.raises(ValueError, match="32 MiB"):
+        window.read_project()
+
+
+def test_enabling_preview_keeps_current_full_result(window):
+    result = window.full_snapshot()
+    revision = window.revision
+    window.auto_preview.setChecked(True)
+    assert window.full_snapshot() is result
+    assert revision == window.revision and not window.preview_timer.isActive()
+
+
+def test_obsolete_manual_result_clears_running_status(window):
+    old = window.read_project()
+    window.job = Job("simulate", old, revision=window.revision)
+    window.waist.setValue(.6)
+    window.progress.setValue(100)
+    window.job_done(simulate(old))
+    assert "本次结果已丢弃" in window.status.text()
+    assert window.progress.value() == 0
+
+
+def test_small_aperture_has_positive_default_scan_range(window):
+    from gaussian_lab.model import Element
+
+    project = window.read_project()
+    project.elements = [Element("aperture", .1, 7e-7, "A1")]
+    window.fill_project(project)
+    assert window.scan_default_range == pytest.approx((.00035, .00105))
+
+
+def test_comparison_view_closes_previous_axis_editor(window):
+    window.pin_baseline()
+    window.compare_mode.setCurrentIndex(1)
+    window.compare_results()
+    window.compare_plot.edit_axes()
+    editor = window.compare_plot.axis_editor
+    assert editor.isVisible()
+    window.compare_view.setCurrentIndex(2)
+    assert not editor.isVisible()
+    assert window.compare_plot.data_axes()[0].get_ylim() == (0, 101)
+
+
+@pytest.mark.parametrize("kind", ["spot", "scene2d"])
+def test_failed_png_overwrite_preserves_old_image(window, tmp_path, monkeypatch, kind):
+    from PIL import ImageFile
+
+    window.display_mode.setCurrentIndex(window.display_mode.findData("2d"))
+    target = tmp_path / "previous.png"
+    errors = []
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(target))
+    monkeypatch.setattr(window, "show_error", errors.append)
+    save = window.screenshot if kind == "scene2d" else lambda: window.export_named("spot")
+    save()
+    previous = target.read_bytes()
+    assert previous.startswith(b"\x89PNG")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("模拟磁盘空间不足")
+
+    monkeypatch.setattr(ImageFile, "_save", fail)
+    save()
+    assert errors and "模拟磁盘空间不足" in errors[0]
+    assert target.read_bytes() == previous
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_open_during_preview_uses_file_dialog(window, monkeypatch):
+    job = Job("preview", window.read_project())
+    monkeypatch.setattr(job, "isRunning", lambda: True)
+    calls = []
+    monkeypatch.setattr(window, "choose_path", lambda *args: calls.append(args) or "")
+    window.job = job
+    window.open_file()
+    assert calls[0][0] == "打开光学项目"
+
+
+def test_weak_spot_and_sampled_surface_use_full_plane_peak(window, monkeypatch):
+    from mpl_toolkits.mplot3d.axes3d import Axes3D
+    from gaussian_lab.model import Element, Mode
+
+    project = window.read_project()
+    project.grid = 512
+    project.modes = [Mode("LG", 0, 5)]
+    project.elements = [Element("lens", .1, .12, clear_diameter=.0006)]
+    result = simulate(project)
+    plane = int(np.abs(result.z - .35).argmin())
+    image = result.intensity[plane]
+    image *= 1e-32
+    window.spot_plot.spot(result, plane)
+    assert window.spot_plot.ax.images[0].get_array().max() == pytest.approx(1)
+    window.spot_plot.spot(result, plane, log=True)
+    assert window.spot_plot.ax.images[0].get_array().max() == pytest.approx(0)
+
+    original = Axes3D.plot_surface
+    peaks = []
+
+    def capture(axes, xx, yy, heights, *args, **kwargs):
+        peaks.append(float(heights.max()))
+        return original(axes, xx, yy, heights, *args, **kwargs)
+
+    monkeypatch.setattr(Axes3D, "plot_surface", capture)
+    window.surface_plot.intensity_surface(result, plane)
+    assert peaks[0] == pytest.approx(.83027, rel=1e-3)
+
+
 def test_auto_preview_coalesces_edits_and_reuses_identical_result(window, app, monkeypatch):
     errors = []
     monkeypatch.setattr(window, "show_error", errors.append)

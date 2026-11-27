@@ -186,7 +186,7 @@ class PlotCanvas(FigureCanvasQTAgg):
     def spot(self, r, index, log=False, smooth=True):
         ax = self.reset()
         image = r.intensity[index]
-        image = image / max(float(image.max()), 1e-30)
+        image = image / (float(image.max()) or 1.0)
         if log:
             image = 10 * np.log10(np.maximum(image, 1e-6))
         dx = r.project.window / r.project.grid
@@ -212,7 +212,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax = self.reset()
         center = r.project.grid // 2
         image = r.intensity[index]
-        peak = max(float(image.max()), 1e-30)
+        peak = (float(image.max()) or 1.0)
         ax.plot(r.x * 1e3, image[center] / peak, color=BLUE, label="x 剖面")
         ax.plot(r.x * 1e3, image[:, center] / peak, color=ORANGE, ls="--", label="y 剖面")
         limit = min(max(r.r86[index] * 2.2, 4 * r.project.window/r.project.grid) * 1e3, r.project.window * 500)
@@ -230,7 +230,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         step = max(1, int(m.sum()) // 50)
         xx, yy = np.meshgrid(r.x[m][::step] * 1e3, r.x[m][::step] * 1e3)
         ii = image[np.ix_(m, m)][::step, ::step]
-        ax.plot_surface(xx, yy, ii / max(float(ii.max()), 1e-30), cmap=INTENSITY_CMAP,
+        ax.plot_surface(xx, yy, ii / (float(image.max()) or 1.0), cmap=INTENSITY_CMAP,
                         linewidth=0, antialiased=True, rcount=60, ccount=60)
         ax.set(xlabel="x / mm", ylabel="y / mm", zlabel="I / Imax", title=f"z = {r.z[index]*1e3:.2f} mm · 强度曲面")
         ax.view_init(28, -55)
@@ -309,7 +309,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         """从已计算场提取中心剖面，保持轴向采样的实际间距。"""
         ax = self.reset()
         image = r.intensity[:, r.project.grid // 2, :]
-        db = 10 * np.log10(np.maximum(image / max(float(image.max()), 1e-30), 1e-5))
+        db = 10 * np.log10(np.maximum(image / (float(image.max()) or 1.0), 1e-5))
         plot = ax.pcolormesh(r.z * 1e3, r.x * 1e3, db.T, shading="nearest",
                              cmap=INTENSITY_CMAP, vmin=-50, vmax=0)
         ax.set(xlabel="传播位置 z / mm", ylabel="横向位置 x / mm",

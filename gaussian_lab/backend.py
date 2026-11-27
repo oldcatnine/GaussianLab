@@ -1,5 +1,5 @@
 """可选 CUDA 后端；CPU 不导入显卡依赖，设备故障可回退且保留原因。"""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 import importlib
 import os
@@ -184,8 +184,5 @@ def invalidate_cuda(error):
 
 def preview_project(project):
     """预览保留物理输入，限制网格和轴向点数；不代替完整精度结果。"""
-    p = project.clone()
-    p.grid = min(p.grid, 256)
-    p.samples = min(p.samples, 33)
-    p.focus_refinement = 0
-    return p.validate()
+    return replace(project, grid=min(project.grid, 256), samples=min(project.samples, 33),
+                   focus_refinement=0).clone()

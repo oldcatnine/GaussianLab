@@ -107,8 +107,13 @@ class Project:
     def sampling_positions(self):
         """统一观察面：均匀轴向面加启用元件面，同位置去重，端点精确取传播长度。"""
         step = self.length / (self.samples - 1)
-        return sorted({*(i * step for i in range(self.samples - 1)), self.length,
-                       *(e.z for e in self.elements if e.enabled)})
+        uniform = {i: i * step for i in range(1, self.samples - 1)}
+        elements = {e.z for e in self.elements if e.enabled}
+        for z in elements:
+            index = round(z / step) if step else 0
+            if index in uniform and math.isclose(z, uniform[index], rel_tol=8 * math.ulp(1.0)):
+                del uniform[index]
+        return sorted({0.0, self.length, *uniform.values(), *elements})
 
     def result_storage_bytes(self):
         """float32 强度体积的实际预分配字节数，包含一个额外焦面槽位。"""

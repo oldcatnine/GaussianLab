@@ -10,6 +10,16 @@ import numpy as np
 
 
 @contextmanager
+def stage_image(path):
+    """在目标目录暂存完整图片，成功后再替换旧文件。"""
+    target = Path(path).resolve()
+    with tempfile.TemporaryDirectory(prefix=".gaussianlab-image-", dir=target.parent) as directory:
+        staged = Path(directory) / target.name
+        yield staged
+        staged.replace(target)
+
+
+@contextmanager
 def _lock_export_directory(directory):
     """同机进程共用目录锁，避免主文件和配套路径部分重叠时互相覆盖。"""
     busy = "该目录正在写入另一组导出文件，请稍后重试或选择其他目录。"
