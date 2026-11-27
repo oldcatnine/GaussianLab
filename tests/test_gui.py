@@ -3,12 +3,13 @@ import pytest
 import gc
 import json
 import time
+from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from gaussian_lab.gui import MainWindow, Job
-from gaussian_lab.model import preset, load_project
+from gaussian_lab.model import MAX_ELEMENTS, preset, load_project
 from gaussian_lab.optics import simulate, scan
 
 
@@ -315,6 +316,35 @@ def test_unsaved_project_cancel_save_and_discard(window, monkeypatch, tmp_path):
     monkeypatch.setattr(window, "choose_path", lambda *_: str(incoming))
     window.open_file()
     assert window.read_project().name == "双透镜扩束"
+
+
+def test_open_project_with_unusable_recent_directory(window, monkeypatch, tmp_path):
+    from gaussian_lab.model import save_project
+    recent = tmp_path / "recent"
+    recent.write_text("文件已占用此路径", encoding="utf-8")
+    window.last_directory = str(recent)
+    incoming = tmp_path / "project.json"
+    save_project(preset("双透镜扩束"), incoming)
+    errors = []
+
+    def choose(_window, _title, directory, _filters, **_kwargs):
+        assert Path(directory) == Path.cwd()
+        return str(incoming), "JSON (*.json)"
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", choose)
+    monkeypatch.setattr(window, "compute", lambda: None)
+    monkeypatch.setattr(window, "show_error", errors.append)
+    window.open_file()
+    assert not errors
+    assert window.read_project().name == "双透镜扩束"
+    assert window.last_directory == str(tmp_path)
+
+    def fail(*_args, **_kwargs):
+        raise OSError("模拟无法打开文件选择器")
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", fail)
+    window.open_file()
+    assert errors == ["模拟无法打开文件选择器"]
 
 
 def test_close_checks_open_table_editor(window, app, monkeypatch):
@@ -1190,6 +1220,21 @@ def test_element_add_and_unrelated_removal_preserve_scan_setup(window):
     window.remove_element()
     assert window.scan_target.currentData() == 0 and "L2" in window.scan_target.currentText()
     assert (window.scan_low.value(), window.scan_high.value(), window.scan_count.value()) == (75, 135, 7)
+
+
+def test_element_controls_stop_at_project_limit(window):
+    while window.table.rowCount() < MAX_ELEMENTS:
+        window.add_element("lens")
+    window.add_element("aperture")
+    assert window.table.rowCount() == window.scan_target.count() == MAX_ELEMENTS
+    assert f"最多支持 {MAX_ELEMENTS} 个元件" in window.status.text()
+    assert len(window.read_project().elements) == MAX_ELEMENTS
+
+    window.table.selectRow(MAX_ELEMENTS - 1)
+    window.remove_element()
+    window.add_element("aperture")
+    assert window.table.rowCount() == window.scan_target.count() == MAX_ELEMENTS
+    assert window.read_project().elements[-1].kind == "aperture"
 
 
 def test_long_focal_length_default_scan_brackets_selected_lens(window, app):

@@ -1,5 +1,6 @@
 """验证计算内核和模型，覆盖解析基准、衍射、扫描、取消与导出。"""
 import threading
+from pathlib import Path
 import numpy as np
 import pytest
 from gaussian_lab.model import Project, Element, preset, save_project, load_project
@@ -115,6 +116,29 @@ def test_project_round_trip_and_units(tmp_path):
     path.write_text('{"schema_version": 2, "units": "SI"}', encoding="utf-8")
     with pytest.raises(ValueError):
         load_project(path)
+
+
+def test_failed_project_overwrite_preserves_previous_file(tmp_path, monkeypatch):
+    previous = preset("光阑衍射")
+    replacement = preset("双透镜扩束")
+    path = tmp_path / "project.json"
+    save_project(previous, path)
+    original_bytes = path.read_bytes()
+    write_text = Path.write_text
+
+    def fail_after_partial_write(target, data, *args, **kwargs):
+        write_text(target, data[:89], *args, **kwargs)
+        raise OSError("模拟磁盘空间不足")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_text", fail_after_partial_write)
+        with pytest.raises(OSError, match="磁盘空间不足"):
+            save_project(replacement, path)
+    assert path.read_bytes() == original_bytes
+    assert load_project(path) == previous
+    assert list(tmp_path.iterdir()) == [path]
+    save_project(replacement, path)
+    assert load_project(path) == replacement
 
 
 @pytest.mark.parametrize("change", [dict(waist=-1), dict(wavelength=float("nan")), dict(grid=127),
@@ -356,6 +380,20 @@ def test_hg_nodes_lg_vortex_and_phase_interference():
     p.modes = [Mode(), Mode(phase_deg=180)]
     with pytest.raises(ValueError, match="相消"):
         simulate(p)
+
+
+@pytest.mark.parametrize("turns", [1, 1_000_000, -1_000_001])
+def test_coherent_phase_is_periodic(turns):
+    from gaussian_lab.model import Mode
+    p = small(modes=[Mode(), Mode("HG", 1, 0, .7, 55)])
+    _, r2 = coordinates(p)
+    expected = initial_field(p, r2)
+    p.modes[1].phase_deg += 360 * turns
+    np.testing.assert_array_equal(initial_field(p, r2), expected)
+
+    p.modes = [Mode(), Mode(phase_deg=180 + 360 * turns)]
+    with pytest.raises(ValueError, match="相消"):
+        initial_field(p, r2)
 
 
 def test_coherent_propagation_is_linear_with_waist_offset():

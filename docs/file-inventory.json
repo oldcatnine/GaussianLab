@@ -85,6 +85,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.11.md",
+    "purpose": "V4.0.11 项目保存、相位周期、文件选择与元件上限说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v4.0.2.md",
     "purpose": "V4.0.2 数值步进外观与工作区操作说明。",
     "optional_local": false
@@ -390,6 +395,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v4.0.11.md",
+    "purpose": "V4.0.11 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v4.0.2.md",
     "purpose": "V4.0.2 轻量步进按钮更新说明。",
     "optional_local": false
@@ -586,7 +596,7 @@
   },
   {
     "path": "gaussian_lab/model.py",
-    "purpose": "定义光源相干模式、元件和项目数据，负责采样与模式校验、复制及兼容旧 JSON 的保存加载。",
+    "purpose": "定义光源相干模式、元件和项目数据，负责采样与模式校验、复制及兼容旧 JSON 的保存加载。 维护统一元件上限及项目暂存替换。",
     "optional_local": false
   },
   {

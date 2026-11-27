@@ -3,6 +3,10 @@ from dataclasses import asdict, dataclass, field
 import json
 import math
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+MAX_ELEMENTS = 20
 
 
 @dataclass
@@ -55,8 +59,8 @@ class Project:
             raise ValueError("轴向采样须为 17—2049 点")
         if type(self.focus_refinement) is not int or not 0 <= self.focus_refinement <= 4:
             raise ValueError("焦区细化级数须为 0—4")
-        if len(self.elements) > 20:
-            raise ValueError("第一版最多支持 20 个元件")
+        if len(self.elements) > MAX_ELEMENTS:
+            raise ValueError(f"最多支持 {MAX_ELEMENTS} 个元件")
         if type(self.memory_limit_mib) is not int or not 32 <= self.memory_limit_mib <= 65536:
             raise ValueError("结果数据上限须为 32—65536 MiB 的整数")
         if self.storage_mode not in ("auto", "ram", "disk"):
@@ -136,8 +140,14 @@ def save_project(project, path):
     for element in data["elements"]:
         if element["clear_diameter"] is None:
             del element["clear_diameter"]
-    Path(path).write_text(json.dumps({"schema_version": 1, "units": "SI", "project": data},
-                                    ensure_ascii=False, indent=2), encoding="utf-8")
+    target = Path(path).resolve()
+    payload = json.dumps({"schema_version": 1, "units": "SI", "project": data},
+                         ensure_ascii=False, indent=2)
+    # 在同一文件系统写完并关闭临时文件，再替换目标。
+    with TemporaryDirectory(prefix=".gaussianlab-save-", dir=target.parent) as directory:
+        staged = Path(directory) / target.name
+        staged.write_text(payload, encoding="utf-8")
+        staged.replace(target)
 
 
 def load_project(path):

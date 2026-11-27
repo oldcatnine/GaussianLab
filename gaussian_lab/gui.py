@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QFormLayout, QGroupBox, QCheckBox, QAbstractItemView, QScrollArea, QStackedWidget,
     QStyle, QStyleOptionSpinBox, QAbstractSpinBox)
 from . import __version__
-from .model import Project, Element, Mode, preset, load_project, save_project, MODE_PRESET_KEYS, mode_preset
+from .model import Project, Element, Mode, preset, load_project, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
 from .optics import simulate, scan, convergence, export_csv, export_result, ALGORITHM_VERSION, Cancelled
 from .charts import PlotCanvas
 from .backend import preview_project
@@ -912,6 +912,9 @@ class MainWindow(QMainWindow):
         return project.validate() if validate else project
 
     def add_element(self, kind):
+        if self.table.rowCount() >= MAX_ELEMENTS:
+            self.status.setText(f"最多支持 {MAX_ELEMENTS} 个元件，请先移除一个元件。")
+            return
         selected = self.scan_target.currentData()
         n = self.table.rowCount() + 1
         self.insert_element(Element(kind, min(.1, self.length.value()/2000),
@@ -1373,10 +1376,12 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, "参数或计算提示", text)
 
     def choose_path(self, title, filename, filters, saving=True, confirm_overwrite=True):
-        Path(self.last_directory).mkdir(parents=True, exist_ok=True)
+        directory = Path(self.last_directory)
+        if not directory.is_dir():
+            directory = Path.cwd()
         method = QFileDialog.getSaveFileName if saving else QFileDialog.getOpenFileName
         options = QFileDialog.Option(0) if confirm_overwrite else QFileDialog.DontConfirmOverwrite
-        path, _ = method(self, title, str(Path(self.last_directory) / filename), filters, options=options)
+        path, _ = method(self, title, str(directory / filename), filters, options=options)
         if path:
             self.last_directory = str(Path(path).parent)
         return path
@@ -1429,15 +1434,13 @@ class MainWindow(QMainWindow):
     def open_file(self):
         if self.job and self.job.isRunning():
             return
-        path = self.choose_path("打开光学项目", "", "JSON (*.json)", False)
-        if path:
-            try:
-                if not self.confirm_project_replacement(protected_path=Path(path)):
-                    return
+        try:
+            path = self.choose_path("打开光学项目", "", "JSON (*.json)", False)
+            if path and self.confirm_project_replacement(protected_path=Path(path)):
                 self.fill_project(load_project(path))
                 self.compute()
-            except Exception as exc:
-                self.show_error(str(exc))
+        except Exception as exc:
+            self.show_error(str(exc))
 
     def export_data(self, *, scan=None):
         try:

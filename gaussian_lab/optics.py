@@ -127,7 +127,9 @@ def initial_field(p, r2, *, amplitude_scale=1.0):
                 polynomial = current
             shape = (math.sqrt(math.factorial(mode.n) / math.factorial(mode.n + order))
                      * rho**(order / 2) * polynomial * xp.exp(1j * mode.m * xp.arctan2(yy, xx)))
-        value += (mode.amplitude / amplitude_scale) * xp.exp(1j * np.deg2rad(mode.phase_deg)) * envelope * shape
+        degrees = math.remainder(mode.phase_deg, 360.0)
+        phase = math.radians(180.0 if degrees == -180.0 else degrees)
+        value += (mode.amplitude / amplitude_scale) * xp.exp(1j * phase) * envelope * shape
     scale = sum((mode.amplitude / amplitude_scale)**2 for mode in p.modes) * float(xp.sum(abs(envelope)**2))
     if float(xp.sum(abs(value)**2)) <= max(scale * 1e-24, 1e-300):
         raise ValueError("相干输入近乎完全相消或光场无有效能量，请调整振幅、相位或窗口")
