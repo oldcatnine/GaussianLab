@@ -13,6 +13,29 @@ def small(**kwargs):
     return Project(**args)
 
 
+@pytest.mark.parametrize("amplitude", [1e-30, 1e-200])
+def test_weak_beam_preserves_relative_intensity_for_export(amplitude, tmp_path):
+    import json
+    from gaussian_lab.model import Mode
+
+    project = small(grid=128, modes=[Mode("HG", 0, 0, 1, 0), Mode("HG", 1, 0, .5, 90)])
+    reference = simulate(project)
+    for mode in project.modes:
+        mode.amplitude *= amplitude
+    weak = simulate(project)
+    np.testing.assert_array_equal(weak.intensity, reference.intensity)
+    np.testing.assert_allclose(weak.transmission, reference.transmission)
+    np.testing.assert_array_equal(weak.r86, reference.r86)
+    assert weak.intensity.max() > 0 and weak.theta86 == reference.theta86
+    output = tmp_path / "弱场.csv"
+    export_result(weak, output)
+    metadata = json.loads((tmp_path / "弱场.csv.meta.json").read_text(encoding="utf8"))
+    assert metadata["provenance"]["input_amplitude_scale"] == amplitude
+    assert metadata["provenance"]["input_power_integral"] > 0
+    assert metadata["project"]["modes"][0]["amplitude"] == amplitude
+    assert (tmp_path / "弱场.energy.csv").is_file()
+
+
 def test_gaussian_at_waist_and_rayleigh_range():
     p = small()
     zr = np.pi * p.waist**2 / p.wavelength

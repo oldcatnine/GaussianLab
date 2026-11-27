@@ -1177,6 +1177,43 @@ def test_rename_updates_scan_label_without_resetting_settings(window):
     assert window.scan_low.value() == .25 and window.scan_high.value() == .85
 
 
+def test_element_add_and_unrelated_removal_preserve_scan_setup(window):
+    window.fill_project(preset("双透镜扩束"))
+    window.scan_target.setCurrentIndex(1)
+    window.scan_low.setValue(75)
+    window.scan_high.setValue(135)
+    window.scan_count.setValue(7)
+    window.table.item(1, 2).setText("130")
+    window.add_element("aperture")
+    assert window.scan_target.currentData() == 1 and "L2" in window.scan_target.currentText()
+    window.table.selectRow(0)
+    window.remove_element()
+    assert window.scan_target.currentData() == 0 and "L2" in window.scan_target.currentText()
+    assert (window.scan_low.value(), window.scan_high.value(), window.scan_count.value()) == (75, 135, 7)
+
+
+def test_long_focal_length_default_scan_brackets_selected_lens(window, app):
+    window.table.item(0, 2).setText("5000")
+    window.scan_count.setValue(3)
+    assert (window.scan_low.value(), window.scan_high.value()) == (2500, 7500)
+    window.start_scan()
+    wait_until(app, lambda: len(window.scan_rows) == 3)
+    np.testing.assert_allclose([row["value_m"] for row in window.scan_rows], [2.5, 5, 7.5])
+    assert all(row["status"] != "error" for row in window.scan_rows)
+
+
+def test_energy_plot_keeps_r86_visible_beyond_half_window(window):
+    p = window.read_project()
+    p.elements = []
+    p.window, p.waist = .2e-3, 10e-3
+    result = simulate(p)
+    window.energy_plot.energy(result, 0)
+    marker = result.r86[0] * 1e6
+    low, high = window.energy_plot.ax.get_xlim()
+    assert marker > p.window * 500
+    assert low < marker < high
+
+
 
 @pytest.mark.parametrize("mode", ["none", "2d"])
 def test_cold_start_without_vtk_for_low_memory_modes(mode):

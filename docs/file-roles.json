@@ -98,7 +98,7 @@
   "gaussian_lab/gui.py": "构建白色桌面界面、调度后台计算并提供观察屏、扫描、A/B 对比、纵向强度及图像导出。 包含完整光场快照比较、按工作区导出和收敛记录。 管理项目保存状态、导出前检查与任务切换。",
   "gaussian_lab/memory.py": "估算结果强度体积、CPU/CUDA 工作区，读取系统可用 RAM 与当前进程工作集，统一显示内存单位。",
   "gaussian_lab/model.py": "定义光源相干模式、元件和项目数据，负责采样与模式校验、复制及兼容旧 JSON 的保存加载。",
-  "gaussian_lab/optics.py": "实现 HG/LG 相干源场、菲涅耳传播、基模包络参考、焦区细化、收敛与采样证据导出。",
+  "gaussian_lab/optics.py": "实现 HG/LG 相干源场、菲涅耳传播、基模包络参考、焦区细化、收敛与采样证据导出。 为弱场计算记录统一输入振幅尺度。",
   "gaussian_lab/release_smoke.py": "在冻结程序内部验证实际计算、三维渲染、配置与导出是否正常。",
   "gaussian_lab/scene.py": "将实际强度有界抽样为三维多瓣/空心等值面，显示 r86 参考、元件及与二维同面的入口/当前观察屏。",
   "gaussian_lab/session.py": "按完整输入、后端和质量分级保存体积受限的会话结果缓存。",
@@ -145,5 +145,7 @@
   "docs/USER_GUIDE-v4.0.8.md": "V4.0.8 源码运行中焦点定位、扫描恢复和并发导出的操作指南。",
   "docs/release-notes-v4.0.8.md": "V4.0.8 应用缺陷修复记录。",
   "docs/USER_GUIDE-v4.0.9.md": "V4.0.9 源码中扫描导出、确认和取消的操作说明。",
-  "docs/release-notes-v4.0.9.md": "V4.0.9 应用缺陷修复记录。"
+  "docs/release-notes-v4.0.9.md": "V4.0.9 应用缺陷修复记录。",
+  "docs/USER_GUIDE-v4.0.10.md": "V4.0.10 弱场导出、扫参和能量图操作说明。",
+  "docs/release-notes-v4.0.10.md": "V4.0.10 应用缺陷修复记录。"
 }

@@ -259,8 +259,10 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.plot(radii * 1e6, fraction * 100, color=BLUE, label="包围能量")
         ax.axhline(86, color=ORANGE, ls="--", lw=.9)
         ax.axvline(r.r86[index] * 1e6, color=ORANGE, ls="--", lw=.9)
+        radius_limit = min(radii[-1], max(min(r.project.window / 2, r.r86[index] * 4),
+                                         r.r86[index] * 1.05, r.project.window / r.project.grid))
         ax.set(xlabel="距光轴半径 / μm", ylabel="包围能量 / %", ylim=(0, 101),
-               xlim=(0, min(r.project.window / 2, r.r86[index] * 4) * 1e6),
+               xlim=(0, radius_limit * 1e6),
                title=f"z = {r.z[index]*1e3:.2f} mm · 虚线为 r86")
         ax.grid(alpha=.45)
         self.draw_idle()

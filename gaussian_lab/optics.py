@@ -93,7 +93,7 @@ def coordinates(p):
     return x, xx**2 + yy**2
 
 
-def initial_field(p, r2):
+def initial_field(p, r2, *, amplitude_scale=1.0):
     """在入口面相干求和归一到同一基模功率的 HG/LG 模式，保留干涉项。"""
     xp = array_module(r2)
     q = q_initial(p)
@@ -127,8 +127,8 @@ def initial_field(p, r2):
                 polynomial = current
             shape = (math.sqrt(math.factorial(mode.n) / math.factorial(mode.n + order))
                      * rho**(order / 2) * polynomial * xp.exp(1j * mode.m * xp.arctan2(yy, xx)))
-        value += mode.amplitude * xp.exp(1j * np.deg2rad(mode.phase_deg)) * envelope * shape
-    scale = sum(mode.amplitude**2 for mode in p.modes) * float(xp.sum(abs(envelope)**2))
+        value += (mode.amplitude / amplitude_scale) * xp.exp(1j * np.deg2rad(mode.phase_deg)) * envelope * shape
+    scale = sum((mode.amplitude / amplitude_scale)**2 for mode in p.modes) * float(xp.sum(abs(envelope)**2))
     if float(xp.sum(abs(value)**2)) <= max(scale * 1e-24, 1e-300):
         raise ValueError("相干输入近乎完全相消或光场无有效能量，请调整振幅、相位或窗口")
     return value
@@ -188,13 +188,13 @@ class Result:
 class Propagation:
     """每个光学区段缓存起点频谱；任意观察面与焦区只做一次逆 FFT。"""
 
-    def __init__(self, project, r2, backend=None, cancel=None):
+    def __init__(self, project, r2, backend=None, cancel=None, *, entrance=None):
         self.p, self.r2 = project, r2
         self.backend = backend or Backend()
         self.xp, self.fft = self.backend.xp, self.backend.fft
         self.cancel = cancel
         self.starts = [0.0]
-        value = initial_field(project, r2)
+        value = initial_field(project, r2) if entrance is None else entrance
         self.fields = [value]
         self.spectra = [None]
         self.warnings = []
@@ -341,12 +341,15 @@ def _simulate(project, cancel, progress, engine):
     x, r2 = coordinates(p)
     r2 = xp.asarray(r2)
     rr = xp.sqrt(r2)
-    field = initial_field(p, r2)
+    # 共同缩放全部振幅，避免弱场写入 float32 时消失；传输比和强度归一化不变。
+    largest_amplitude = max(mode.amplitude for mode in p.modes)
+    amplitude_scale = largest_amplitude if largest_amplitude < 1e-12 else 1.0
+    field = initial_field(p, r2, amplitude_scale=amplitude_scale)
     input_energy = float(xp.sum(abs(field)**2))
     dx = p.window / p.grid
     zs = np.asarray(p.sampling_positions())
     images = allocate_intensity(p)
-    propagation = Propagation(p, r2, engine, cancel)
+    propagation = Propagation(p, r2, engine, cancel, entrance=field)
     sizes, powers, warnings = [], [], list(propagation.warnings)
     if len(p.modes) != 1 or p.modes[0].n or p.modes[0].m:
         warnings.append("高阶/相干叠加输入：高斯 w、束腰与 θ 仅为基模包络参考；实际指标使用 r86 与 θ86")
@@ -395,6 +398,7 @@ def _simulate(project, cancel, progress, engine):
                     theta, reference, list(dict.fromkeys(warnings)), focus, calculation_provenance())
     result.provenance["backend"] = engine.information()
     result.provenance["input_power_integral"] = input_energy * dx**2
+    result.provenance["input_amplitude_scale"] = amplitude_scale
     result.provenance["memory_estimate"] = estimate_memory(p)
     result.provenance["sampling"] = {"transverse_step_m": dx,
                                      "axial_step_m": p.length / (p.samples - 1),
@@ -530,7 +534,9 @@ def result_metadata(result, convergence_report=None):
             "definitions": {"gaussian_w_m": "无截断理想高斯强度 1/e² 半径参考",
                             "r86_m": "以光轴为圆心的 86% 包围能量半径",
                             "theta86_rad": "末个启用元件出射角谱的 86% 包围能量半角",
-                            "intensity": "相对强度，未标定绝对功率"},
+                            "intensity": "相对强度，未标定绝对功率",
+                            "input_amplitude_scale": "求解时所有输入振幅除以此系数",
+                            "input_power_integral": "按求解时的振幅尺度计算，和保存的强度处于同一尺度"},
             "reference": result.reference, "warnings": result.warnings,
             "convergence": convergence_report if matching else None,
             "precision_status": "需复核采样与模型边界"}

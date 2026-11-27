@@ -410,8 +410,9 @@ class MainWindow(QMainWindow):
         sf = QFormLayout(scan_box)
         self.scan_target = RefinedComboBox()
         self.scan_target.currentIndexChanged.connect(self.scan_defaults)
-        self.scan_low = spin(60, -2000, 2000, 3, " mm")
-        self.scan_high = spin(180, -2000, 2000, 3, " mm")
+        self.scan_low = spin(60, -1e6, 1e6, 3, " mm")
+        self.scan_high = spin(180, -1e6, 1e6, 3, " mm")
+        self.scan_default_range = None
         self.scan_count = NumericSpinBox()
         self.scan_count.setRange(3, 51)
         self.scan_count.setValue(9)
@@ -911,32 +912,49 @@ class MainWindow(QMainWindow):
         return project.validate() if validate else project
 
     def add_element(self, kind):
+        selected = self.scan_target.currentData()
         n = self.table.rowCount() + 1
         self.insert_element(Element(kind, min(.1, self.length.value()/2000),
                                     .1 if kind == "lens" else .001, ("L" if kind == "lens" else "A")+str(n)))
-        self.refresh_targets()
+        self.refresh_targets(keep_row=selected)
 
     def remove_element(self):
         row = self.table.currentRow()
         if row >= 0:
+            selected = self.scan_target.currentData()
+            if selected == row:
+                selected = None
+            elif selected is not None and selected > row:
+                selected -= 1
             self.table.removeRow(row)
             self.mark_dirty()
-            self.refresh_targets()
+            self.refresh_targets(keep_row=selected)
 
-    def refresh_targets(self):
-        self.scan_target.clear()
-        for i in range(self.table.rowCount()):
-            self.scan_target.addItem(self.scan_target_label(i), i)
-        self.scan_defaults()
+    def refresh_targets(self, *, keep_row=None):
+        blocked = self.scan_target.blockSignals(True)
+        try:
+            self.scan_target.clear()
+            for i in range(self.table.rowCount()):
+                self.scan_target.addItem(self.scan_target_label(i), i)
+            index = self.scan_target.findData(keep_row) if keep_row is not None else -1
+            if index >= 0:
+                self.scan_target.setCurrentIndex(index)
+        finally:
+            self.scan_target.blockSignals(blocked)
+        if index < 0:
+            self.scan_defaults()
 
     def scan_target_label(self, row):
         return f"{row + 1} · {self.table.item(row, 3).text()} / {self.table.item(row, 0).text()}"
 
     def element_changed(self, item):
-        if not self.loading and item.column() == 3:
+        if not self.loading and item.column() in (2, 3):
             index = self.scan_target.findData(item.row())
-            if index >= 0:
+            if item.column() == 3 and index >= 0:
                 self.scan_target.setItemText(index, self.scan_target_label(item.row()))
+            elif (item.column() == 2 and index >= 0 and index == self.scan_target.currentIndex()
+                  and self.scan_default_range == (self.scan_low.value(), self.scan_high.value())):
+                self.scan_defaults()
         self.mark_dirty()
 
     def scan_defaults(self, *_):
@@ -946,8 +964,14 @@ class MainWindow(QMainWindow):
         try:
             value = float(self.table.item(i, 2).text())
             a, b = sorted([value*.5, value*1.5])
+            if not np.isfinite([a, b]).all():
+                return
+            limit = max(1e6, abs(a), abs(b))
+            self.scan_low.setRange(-limit, limit)
+            self.scan_high.setRange(-limit, limit)
             self.scan_low.setValue(a)
             self.scan_high.setValue(b)
+            self.scan_default_range = (self.scan_low.value(), self.scan_high.value())
         except ValueError:
             pass
 

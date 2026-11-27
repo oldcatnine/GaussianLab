@@ -80,6 +80,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.10.md",
+    "purpose": "V4.0.10 弱场导出、扫参和能量图操作说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v4.0.2.md",
     "purpose": "V4.0.2 数值步进外观与工作区操作说明。",
     "optional_local": false
@@ -380,6 +385,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v4.0.10.md",
+    "purpose": "V4.0.10 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v4.0.2.md",
     "purpose": "V4.0.2 轻量步进按钮更新说明。",
     "optional_local": false
@@ -581,7 +591,7 @@
   },
   {
     "path": "gaussian_lab/optics.py",
-    "purpose": "实现 HG/LG 相干源场、菲涅耳传播、基模包络参考、焦区细化、收敛与采样证据导出。",
+    "purpose": "实现 HG/LG 相干源场、菲涅耳传播、基模包络参考、焦区细化、收敛与采样证据导出。 为弱场计算记录统一输入振幅尺度。",
     "optional_local": false
   },
   {

@@ -793,6 +793,7 @@ git diff --check
 <p>V4.0.7 的多文件导出先暂存、后提交，提交失败尝试恢复原文件；A/B 匹配包含后端请求。操作见 <a href="USER_GUIDE-v4.0.7.md">V4.0.7 指南</a>。</p>
 <p>V4.0.8 增加同目录导出互斥，结果变化时按当前快照定位焦点。扫描结果可在切换显示模式后重绘。见 <a href="USER_GUIDE-v4.0.8.md">V4.0.8 指南</a>。</p>
 <p>V4.0.9 按实际页面类型导出，持锁核对覆盖确认时的文件状态，并按信号发送对象隔离后台任务。见 <a href="USER_GUIDE-v4.0.9.md">V4.0.9 指南</a>。</p>
+<p>V4.0.10 对极小振幅使用统一尺度并记录缩放系数。扫描可保留仍有效的设置，能量图默认包含 r86 标记。见 <a href="USER_GUIDE-v4.0.10.md">V4.0.10 指南</a>。</p>
 <!-- FILE_INDEX_START -->
 <table>
 <thead>
@@ -865,6 +866,10 @@ git diff --check
 <tr>
 <td><code>docs/USER_GUIDE-v4.0.1.md</code></td>
 <td>工作区、折叠设置和实时材质场景的源码操作说明。</td>
+</tr>
+<tr>
+<td><code>docs/USER_GUIDE-v4.0.10.md</code></td>
+<td>V4.0.10 弱场导出、扫参和能量图操作说明。</td>
 </tr>
 <tr>
 <td><code>docs/USER_GUIDE-v4.0.2.md</code></td>
@@ -1107,6 +1112,10 @@ git diff --check
 <td>V4.0.1 工作区与 PBR 渲染更新说明。</td>
 </tr>
 <tr>
+<td><code>docs/release-notes-v4.0.10.md</code></td>
+<td>V4.0.10 应用缺陷修复记录。</td>
+</tr>
+<tr>
 <td><code>docs/release-notes-v4.0.2.md</code></td>
 <td>V4.0.2 轻量步进按钮更新说明。</td>
 </tr>
@@ -1268,7 +1277,7 @@ git diff --check
 </tr>
 <tr>
 <td><code>gaussian_lab/optics.py</code></td>
-<td>实现 HG/LG 相干源场、菲涅耳传播、基模包络参考、焦区细化、收敛与采样证据导出。</td>
+<td>实现 HG/LG 相干源场、菲涅耳传播、基模包络参考、焦区细化、收敛与采样证据导出。 为弱场计算记录统一输入振幅尺度。</td>
 </tr>
 <tr>
 <td><code>gaussian_lab/release_smoke.py</code></td>
