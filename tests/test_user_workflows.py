@@ -1,5 +1,6 @@
 """从使用者操作链验证图表、任务与文件的状态一致性。"""
 import pytest
+from shiboken6 import isValid
 from PySide6.QtCore import Qt, QCoreApplication, QEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -46,3 +47,26 @@ def test_comparison_survives_display_mode_roundtrip(user_window, tmp_path, monke
     monkeypatch.setattr(window, 'choose_path', lambda *_: str(target))
     window.export_named('compare')
     assert '<svg' in target.read_text(encoding='utf8')
+
+
+def test_observer_change_closes_outdated_axis_editor(user_window, user_app):
+    window = user_window
+    window.spot_plot.edit_axes()
+    editor = window.spot_plot.axis_editor
+    assert editor.isVisible()
+    window.plane_slider.setValue(0)
+    user_app.processEvents()
+    assert not isValid(editor) or not editor.isVisible()
+
+
+def test_cache_clear_removes_longitudinal_canvas_and_editor(user_window, user_app):
+    window = user_window
+    window.show_longitudinal()
+    window.longitudinal_plot.edit_axes()
+    editor = window.longitudinal_plot.axis_editor
+    window.release_memory_cache()
+    user_app.processEvents()
+    assert not isValid(editor) or not editor.isVisible()
+    assert window.longitudinal_plot.ax is None
+    assert window.longitudinal_result is None
+    assert not window.longitudinal_plot.figure.axes

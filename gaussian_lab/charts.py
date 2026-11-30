@@ -147,9 +147,19 @@ class PlotCanvas(FigureCanvasQTAgg):
         QToolTip.showText(QCursor.pos(), f"{label}\n{xlabel}：{x:.7g}\n"
                           f"{ax.get_ylabel() or '纵坐标'}：{y:.7g}", self)
 
-    def reset(self):
+    def clear_data(self):
+        """清除画布及旧坐标引用，关闭已失去对应数据的设置窗口。"""
         self.hide_data()
+        editor = getattr(self, "axis_editor", None)
+        if editor is not None:
+            editor.close()
         self.figure.clear()
+        self.ax = None
+        self.beam_result = None
+        self.draw_idle()
+
+    def reset(self):
+        self.clear_data()
         self.ax = self.figure.add_subplot(111, projection="3d" if self.surface else None)
         self.ax.set_facecolor(BACKGROUND)
         self.ax.tick_params(colors=TEXT, labelsize=8)

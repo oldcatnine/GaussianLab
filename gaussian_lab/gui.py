@@ -660,7 +660,7 @@ class MainWindow(QMainWindow):
         self.result_cache.clear()
         self.clear_baseline()
         self.longitudinal_result = None
-        self.longitudinal_plot.figure.clear()
+        self.longitudinal_plot.clear_data()
         cp = sys.modules.get("cupy")
         if cp is not None:
             try:
@@ -707,11 +707,7 @@ class MainWindow(QMainWindow):
             self.longitudinal_result = None
             for plot in (self.schematic_plot, self.spot_plot, self.profile_plot, self.surface_plot,
                          self.energy_plot, self.beam_plot, self.scan_plot, self.compare_plot, self.longitudinal_plot):
-                plot.hide_data()
-                plot.figure.clear()
-                plot.ax = None
-                plot.beam_result = None
-                plot.draw_idle()
+                plot.clear_data()
         elif self.scan_rows and not self.scan_plot.figure.axes:
             kind = self.scan_project.elements[self.scan_options[0]].kind
             self.scan_plot.scanning(self.scan_rows, kind)
@@ -1282,8 +1278,7 @@ class MainWindow(QMainWindow):
     def clear_comparison(self):
         self.comparison = None
         self.compare_details.setText("")
-        self.compare_plot.figure.clear()
-        self.compare_plot.draw_idle()
+        self.compare_plot.clear_data()
 
     def clear_baseline(self):
         self.baseline = None
