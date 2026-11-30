@@ -705,7 +705,6 @@ class MainWindow(QMainWindow):
         self.scene_caption.setText({"3d":"3D 光路 · r86 示意 · 横向 ×25", "2d":"2D 光路 · 无 VTK 渲染", "none":"仅计算 · 保留数值结果"}[mode])
         if mode == "none":
             self.longitudinal_result = None
-            self.comparison = None
             for plot in (self.schematic_plot, self.spot_plot, self.profile_plot, self.surface_plot,
                          self.energy_plot, self.beam_plot, self.scan_plot, self.compare_plot, self.longitudinal_plot):
                 plot.hide_data()
@@ -716,6 +715,8 @@ class MainWindow(QMainWindow):
         elif self.scan_rows and not self.scan_plot.figure.axes:
             kind = self.scan_project.elements[self.scan_options[0]].kind
             self.scan_plot.scanning(self.scan_rows, kind)
+        if mode != "none" and self.comparison is not None:
+            self.draw_comparison()
         if self.result is not None:
             self.draw_plane()
         if hasattr(self, "project_name"):

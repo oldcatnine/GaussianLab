@@ -15,6 +15,36 @@
     "optional_local": false
   },
   {
+    "path": ".idea/.gitignore",
+    "purpose": "本机集成开发环境生成文件的忽略规则。",
+    "optional_local": true
+  },
+  {
+    "path": ".idea/inspectionProfiles/Project_Default.xml",
+    "purpose": "本机代码检查配置，包含检查工具与忽略包规则。",
+    "optional_local": true
+  },
+  {
+    "path": ".idea/inspectionProfiles/profiles_settings.xml",
+    "purpose": "本机代码检查方案的启用设置。",
+    "optional_local": true
+  },
+  {
+    "path": ".idea/modules.xml",
+    "purpose": "本机项目模块列表及模块文件引用。",
+    "optional_local": true
+  },
+  {
+    "path": ".idea/vcs.xml",
+    "purpose": "本机集成开发环境的 Git 目录映射。",
+    "optional_local": true
+  },
+  {
+    "path": ".idea/毕业设计.iml",
+    "purpose": "本机 Python 模块与解释器配置，不参与业务计算和发行运行。",
+    "optional_local": true
+  },
+  {
     "path": "GaussianLab.spec",
     "purpose": "可执行程序的打包配置，决定入口、资源、动态库、隐藏导入和组件排除。",
     "optional_local": false
@@ -102,6 +132,11 @@
   {
     "path": "docs/USER_GUIDE-v4.0.14.md",
     "purpose": "V4.0.14 扫描取值、磁盘占用及截图说明。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/USER_GUIDE-v4.0.15.md",
+    "purpose": "V4.0.15 使用流程修复指南。",
     "optional_local": false
   },
   {
@@ -427,6 +462,11 @@
   {
     "path": "docs/release-notes-v4.0.14.md",
     "purpose": "V4.0.14 应用缺陷修复记录。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.0.15.md",
+    "purpose": "V4.0.15 使用流程缺陷修复记录。",
     "optional_local": false
   },
   {
@@ -812,6 +852,11 @@
   {
     "path": "tests/test_text_policy.py",
     "purpose": "检查中文注释、通用文档语气、文件清单覆盖与学习手册的关键事实。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_user_workflows.py",
+    "purpose": "使用者操作链的真实 Qt 回归测试，覆盖显示切换、导出与任务状态。",
     "optional_local": false
   },
   {

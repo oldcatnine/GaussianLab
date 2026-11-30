@@ -23,6 +23,7 @@ EXTRA_FILES = ['docs/项目学习手册.md', 'docs/项目学习手册.html', 'do
                'docs/USER_GUIDE-v4.0.13.md', 'docs/release-notes-v4.0.13.md',
                'docs/USER_GUIDE-v4.0.14.md', 'docs/release-notes-v4.0.14.md']
 
+EXTRA_FILES += ['docs/USER_GUIDE-v4.0.15.md', 'docs/release-notes-v4.0.15.md', 'tests/test_user_workflows.py']
 
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""

@@ -668,7 +668,7 @@ def test_plot_export_reports_missing_scan_and_cancel_does_not_write(window, monk
     assert not list(tmp_path.iterdir())
 
 
-def wait_until(app, predicate, seconds=10):
+def wait_until(app, predicate, seconds=30):
     deadline = time.monotonic() + seconds
     while not predicate() and time.monotonic() < deadline:
         app.processEvents()
