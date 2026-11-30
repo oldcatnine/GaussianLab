@@ -202,6 +202,8 @@ class MainWindow(QMainWindow):
         self.resize(1520, 980)
         self.setMinimumSize(1060, 700)
         self.result = None
+        self.result_request_project = None
+        self.result_request_backend = None
         self.baseline = None
         self.comparison = None
         self.longitudinal_result = None
@@ -724,13 +726,21 @@ class MainWindow(QMainWindow):
         if not self.loading:
             self.update_sampling_info()
             self.revision += 1
-            self.dirty = True
+            try:
+                self.dirty = (self.result is None or self.read_project(validate=False) != self.result_request_project
+                              or self.backend_choice.currentData() != self.result_request_backend)
+            except ValueError:
+                self.dirty = True
             self.compare_revision = None
             if hasattr(self, "compare_button"):
                 self.compare_button.setText("计算 B 并比较")
                 self.clear_comparison()
             if hasattr(self, "result_state"):
-                self.result_state.setText("参数已修改 · 当前图为上次结果" if self.result is not None else "参数已修改 · 尚无光场结果")
+                if self.result is not None and not self.dirty:
+                    quality = "快速预览" if self.result.provenance.get("quality") == "preview" else "完整计算"
+                    self.result_state.setText(quality + " · 参数已恢复 · 显示已计算结果")
+                else:
+                    self.result_state.setText("参数已修改 · 当前图为上次结果" if self.result is not None else "参数已修改 · 尚无光场结果")
             if hasattr(self, "auto_preview") and self.auto_preview.isChecked():
                 self.pending_preview = True
                 self.preview_timer.start()
@@ -1118,6 +1128,8 @@ class MainWindow(QMainWindow):
             self.progress.setValue(0)
             return
         if self.job.kind in ("simulate", "preview"):
+            self.result_request_project = copy.deepcopy(self.job.request_project)
+            self.result_request_backend = self.job.backend
             try:
                 self.dirty = self.read_project(validate=self.job.kind != "preview") != self.job.request_project
             except ValueError:

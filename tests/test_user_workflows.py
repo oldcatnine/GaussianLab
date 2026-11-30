@@ -87,3 +87,64 @@ def test_comparison_mode_selection_updates_existing_comparison(user_window):
     assert mode == '各自最小光斑面'
     assert (i, j) == (a.focus_index, b.focus_index)
     assert window.compare_plot.figure._suptitle.get_text() == mode
+
+
+def test_restoring_original_inputs_allows_reusing_longitudinal_result(user_window):
+    window = user_window
+    project = window.read_project()
+    window.waist.setValue(.6)
+    assert window.dirty
+    window.waist.setValue(.45)
+    assert window.read_project() == project
+    window.show_longitudinal()
+    assert window.longitudinal_result is window.result
+    assert not window.dirty
+
+
+@pytest.mark.parametrize('field', ['wavelength', 'waist', 'length'])
+def test_save_after_edit_keeps_current_source_values(user_window, monkeypatch, tmp_path, field):
+    from gaussian_lab.model import load_project
+    from PySide6.QtWidgets import QPushButton
+    window = user_window
+    widget = next(widget for widget, name, *_ in window.source_fields if name == field)
+    widget.setFocus()
+    QTest.keyClick(widget, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(widget, {'wavelength': '700', 'waist': '0.6', 'length': '450'}[field])
+    target = tmp_path / 'input.json'
+    monkeypatch.setattr(window, 'choose_path', lambda *_: str(target))
+    save = next(button for button in window.findChildren(QPushButton) if button.text() == '保存项目')
+    QTest.mouseClick(save, Qt.LeftButton)
+    assert getattr(load_project(target), field) == {'wavelength': 700e-9, 'waist': .0006, 'length': .45}[field]
+
+
+def test_preview_input_restore_compares_full_request_instead_of_reduced_grid(user_window):
+    from gaussian_lab.backend import preview_project
+    window = user_window
+    request = window.read_project()
+    request.grid = 512
+    window.fill_project(request)
+    actual = preview_project(request)
+    result = simulate(actual)
+    result.provenance['quality'] = 'preview'
+    window.job = Job('preview', actual)
+    window.job.request_project = request
+    window.job_done(result)
+    window.waist.setValue(.6)
+    assert window.dirty
+    window.waist.setValue(.45)
+    assert not window.dirty
+    assert window.result.project.grid == 256
+    window.show_longitudinal()
+    assert window.longitudinal_result is result
+    assert '快速预览' in window.result_state.text()
+
+
+def test_restoring_input_does_not_validate_result_from_another_requested_backend(user_window):
+    window = user_window
+    window.backend_choice.setCurrentIndex(window.backend_choice.findData('cuda'))
+    assert window.dirty
+    window.waist.setValue(.6)
+    window.waist.setValue(.45)
+    assert window.dirty
+    window.backend_choice.setCurrentIndex(window.backend_choice.findData('cpu'))
+    assert not window.dirty
