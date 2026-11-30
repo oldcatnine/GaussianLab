@@ -1,9 +1,11 @@
 """从使用者操作链验证图表、任务与文件的状态一致性。"""
 import pytest
+import threading
+import time
 from shiboken6 import isValid
 from PySide6.QtCore import Qt, QCoreApplication, QEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 from gaussian_lab.gui import MainWindow, Job
 from gaussian_lab.model import Project
 from gaussian_lab.optics import simulate
@@ -148,3 +150,42 @@ def test_restoring_input_does_not_validate_result_from_another_requested_backend
     assert window.dirty
     window.backend_choice.setCurrentIndex(window.backend_choice.findData('cpu'))
     assert not window.dirty
+
+
+@pytest.mark.parametrize('kind', ['preview', 'simulate'])
+def test_load_case_during_active_task_has_effect_or_clear_feedback(user_window, user_app, monkeypatch, kind):
+    import gaussian_lab.gui as gui
+    window = user_window
+    original = gui.simulate
+    entered, release = threading.Event(), threading.Event()
+    first = [True]
+
+    def paused(*args, **kwargs):
+        if first[0]:
+            first[0] = False
+            entered.set()
+            assert release.wait(10)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(gui, 'simulate', paused)
+    window.presets.setCurrentIndex(1)
+    window.launch_job(kind, automatic=kind == 'preview')
+    task = window.job
+    assert entered.wait(3)
+    load = next(button for button in window.findChildren(QPushButton) if button.text() == '加载案例')
+    try:
+        QTest.mouseClick(load, Qt.LeftButton)
+        if kind == 'preview':
+            assert window.read_project().name == '双透镜扩束'
+            assert task.cancel.is_set()
+        else:
+            assert '等待' in window.status.text() or '取消后' in window.status.text()
+    finally:
+        release.set()
+    if kind == 'preview':
+        deadline = time.monotonic() + 30
+        while (window.result.project.name != '双透镜扩束' or window.cancel_button.isEnabled()) and time.monotonic() < deadline:
+            user_app.processEvents()
+            time.sleep(.01)
+        assert window.result.project.name == '双透镜扩束'
+        assert not window.cancel_button.isEnabled()

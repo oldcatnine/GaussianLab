@@ -1002,7 +1002,8 @@ class MainWindow(QMainWindow):
             pass
 
     def load_preset(self):
-        if self.job and self.job.isRunning():
+        if self.job and self.job.isRunning() and self.job.kind != "preview":
+            self.status.setText("请等待当前任务完成或取消后再加载案例。")
             return
         if not self.confirm_project_replacement():
             return

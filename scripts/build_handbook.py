@@ -27,6 +27,7 @@ EXTRA_FILES += ['docs/USER_GUIDE-v4.0.15.md', 'docs/release-notes-v4.0.15.md', '
 EXTRA_FILES += ['docs/USER_GUIDE-v4.0.16.md', 'docs/release-notes-v4.0.16.md', 'tests/test_user_workflows.py']
 EXTRA_FILES += ['docs/USER_GUIDE-v4.0.17.md', 'docs/release-notes-v4.0.17.md', 'tests/test_user_workflows.py']
 EXTRA_FILES += ['docs/USER_GUIDE-v4.0.18.md', 'docs/release-notes-v4.0.18.md', 'tests/test_user_workflows.py']
+EXTRA_FILES += ['docs/USER_GUIDE-v4.0.19.md', 'docs/release-notes-v4.0.19.md', 'tests/test_user_workflows.py']
 
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""
