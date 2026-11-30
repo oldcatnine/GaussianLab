@@ -550,6 +550,8 @@ class MainWindow(QMainWindow):
         compare_controls.addWidget(button("清除 A", self.clear_baseline))
         self.compare_mode = RefinedComboBox()
         self.compare_mode.addItems(["共用观察面", "各自最小光斑面"])
+        self.compare_mode.currentIndexChanged.connect(
+            lambda _: self.compare_results() if self.comparison is not None else None)
         compare_controls.addWidget(self.compare_mode)
         self.compare_button = button("计算 B 并比较", self.compare_results, True)
         compare_controls.addWidget(self.compare_button)

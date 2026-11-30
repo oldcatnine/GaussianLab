@@ -70,3 +70,20 @@ def test_cache_clear_removes_longitudinal_canvas_and_editor(user_window, user_ap
     assert window.longitudinal_plot.ax is None
     assert window.longitudinal_result is None
     assert not window.longitudinal_plot.figure.axes
+
+
+def test_comparison_mode_selection_updates_existing_comparison(user_window):
+    window = user_window
+    window.pin_baseline()
+    project = window.read_project()
+    project.elements[0].value = .08
+    window.fill_project(project)
+    window.job = Job('simulate', project)
+    window.job_done(simulate(project))
+    window.compare_results()
+    assert window.comparison[-1] == '共用观察面'
+    window.compare_mode.setCurrentIndex(1)
+    a, i, b, j, mode = window.comparison
+    assert mode == '各自最小光斑面'
+    assert (i, j) == (a.focus_index, b.focus_index)
+    assert window.compare_plot.figure._suptitle.get_text() == mode

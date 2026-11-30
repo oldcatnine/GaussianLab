@@ -800,6 +800,7 @@ git diff --check
 <p>V4.0.14 扫描按十进制端点插值，零焦距标为失败。每点提取指标后释放完整强度。场景截图在打开保存窗口前固定为 PNG。见 <a href="USER_GUIDE-v4.0.14.md">V4.0.14 指南</a>。</p>
 <p>V4.0.15：显示模式仅切换绘制方式，保留已生成的 A/B 对比；切回 2D/3D 后恢复对比并可继续导出。异步界面回归测试等待上限调整为 30 秒，避免正常的大网格扫描被误判为失败。 见 <a href="USER_GUIDE-v4.0.15.md">版本指南</a>。</p>
 <p>V4.0.16：切换观察面重建图表、切换仅计算或清空缓存时，关闭已过期的坐标轴设置窗口；清空纵向图同时清理坐标引用并立即重绘，避免继续显示已释放的旧图。 见 <a href="USER_GUIDE-v4.0.16.md">版本指南</a>。</p>
+<p>V4.0.17：已有 A/B 对比时，改变“共用观察面／各自最小光斑面”会立即更新比较位置、图表与导出来源；尚未生成对比时，仅选择模式不会自动启动计算。 见 <a href="USER_GUIDE-v4.0.17.md">版本指南</a>。</p>
 <!-- FILE_INDEX_START -->
 <table>
 <thead>
@@ -924,6 +925,10 @@ git diff --check
 <tr>
 <td><code>docs/USER_GUIDE-v4.0.16.md</code></td>
 <td>V4.0.16 使用流程修复指南。</td>
+</tr>
+<tr>
+<td><code>docs/USER_GUIDE-v4.0.17.md</code></td>
+<td>V4.0.17 使用流程修复指南。</td>
 </tr>
 <tr>
 <td><code>docs/USER_GUIDE-v4.0.2.md</code></td>
@@ -1192,6 +1197,10 @@ git diff --check
 <tr>
 <td><code>docs/release-notes-v4.0.16.md</code></td>
 <td>V4.0.16 使用流程缺陷修复记录。</td>
+</tr>
+<tr>
+<td><code>docs/release-notes-v4.0.17.md</code></td>
+<td>V4.0.17 使用流程缺陷修复记录。</td>
 </tr>
 <tr>
 <td><code>docs/release-notes-v4.0.2.md</code></td>
