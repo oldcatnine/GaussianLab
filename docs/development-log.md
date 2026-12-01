@@ -958,3 +958,12 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 工具与验证：真实 Qt 事件、QThread、CPU 求解、pytest、Python、Git；命令 `.venv/Scripts/python.exe -m pytest outputs/test_userhunt3_audits.py -k round3 -q -p no:faulthandler`，其他 6 项明确属于后续两轮。应用未变，代码全量证据沿用第 2 轮 278 项通过；本次仅更新日志并复核文档检查。
 - 关联与提交：本地复查脚本 outputs/test_userhunt3_audits.py、docs/development-log.md；提交主题 `docs: 记录第三轮预览取消与连续操作复查`。原有暂存和未提交改动保留，不递增功能版本。
 - 报告素材与下一步：取消对话框与取消任务的状态隔离、旧结果保留、后续完整任务恢复；第 4 轮检查扫描失败点与批次快照导出。
+
+### DEV-056｜2026-12-01｜第三组使用者查错第 4/5 轮
+
+- 目标与操作：在 2D 与仅计算模式扫描 -100、0、100 mm 焦距，检查失败点、表格、模式恢复和 CSV；切到光路工作区更改束腰后返回扫描导出，核对仍归属原批次。另检查递减范围拒绝后保留旧结果并恢复新扫描。
+- 结果与证据：3 项专项通过，10.87 秒。零点按禁止零焦距规则标为失败，其他点保留结果；CSV 数值/状态、project.json 和 meta.json 均匹配原扫描快照。递减范围显示错误且旧行对象保留，改回递增后新批次完成。本轮未发现新应用缺陷，没有改代码或递增版本。
+- 工具与方法：真实 Qt 控件/后台任务、CPU 求解、CSV/JSON 读回、pytest、Python、Git。基础场景来自默认单透镜，128 网格、17 轴向点、细化 0；仅验证操作、边界规则与快照一致性，不作新的高精度光学结论。
+- 验证命令：`.venv/Scripts/python.exe -m pytest outputs/test_userhunt3_audits.py -k round4 -q -p no:faulthandler`。应用代码仍为已全量 278 项通过的 V4.0.26，日志变更另做文档检查。
+- 关联与提交：本地脚本 outputs/test_userhunt3_audits.py、docs/development-log.md；提交主题 `docs: 记录第四轮扫描边界与批次导出复查`。保留原有工作区和暂存改动，不构建或发布 EXE。
+- 报告素材与下一步：部分失败扫描的状态传播、模型快照与当前输入分离、校验失败后的恢复；第 5 轮做文件替换故障注入和重试。
