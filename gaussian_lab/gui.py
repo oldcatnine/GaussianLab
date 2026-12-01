@@ -1613,7 +1613,12 @@ class MainWindow(QMainWindow):
                 else:
                     method = {"profile": "profile", "surface": "intensity_surface", "energy": "energy", "beam": "beam"}[key]
                     getattr(plot, method)(r, index)
-                snapshot_title = plot.figure.suptitle(f"快速预览 · N={r.project.grid} · 未完成精度验证") if preview else None
+                if preview:
+                    snapshot_title = plot.figure.suptitle(f"快速预览 · N={r.project.grid} · 未完成精度验证")
+                elif key == "longitudinal":
+                    snapshot_title = plot.figure.suptitle(f"完整计算 · N={r.project.grid}")
+                else:
+                    snapshot_title = None
                 labels_to_keep = []
                 for axes in plot.figure.axes:
                     labels_to_keep.extend((axes.xaxis.label, axes.yaxis.label, axes.title))

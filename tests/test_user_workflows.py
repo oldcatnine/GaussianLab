@@ -239,3 +239,17 @@ def test_comparison_rebuild_does_not_leave_outdated_axis_values(user_window,user
     assert current != pytest.approx(old)
     if isValid(editor) and editor.isVisible():
         assert float(editor.fields['x'][1].text()) == pytest.approx(current)
+
+
+@pytest.mark.parametrize('quality', ['full', 'preview'])
+def test_longitudinal_export_retains_visible_quality_and_grid_title(user_window,monkeypatch,tmp_path,quality):
+    window=user_window
+    window.result.provenance['quality']=quality
+    window.show_longitudinal()
+    title=window.longitudinal_plot.figure._suptitle.get_text()
+    assert title == ('快速预览' if quality == 'preview' else '完整计算') + ' · N=128'
+    destination=tmp_path/'longitudinal.svg'
+    monkeypatch.setattr(window,'choose_path',lambda *_:str(destination))
+    window.export_named('longitudinal')
+    assert destination.is_file()
+    assert title in destination.read_text(encoding='utf8')
