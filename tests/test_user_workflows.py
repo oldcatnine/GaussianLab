@@ -361,3 +361,19 @@ def test_cancel_plot_exports_keeps_source_and_export_selection(user_window,monke
         assert window.export_target.currentIndex()==selected
         assert window.result is result and window.comparison is comparison
         assert window.longitudinal_result is result
+
+
+def test_restore_axis_ranges_clears_previous_validation_error(user_window):
+    plot=user_window.spot_plot
+    plot.edit_axes()
+    editor=plot.axis_editor
+    auto,low,high,*_=editor.fields['x']
+    auto.setChecked(False)
+    low.setText('nan')
+    high.setText('1')
+    QTest.mouseClick(editor.apply_button,Qt.LeftButton)
+    assert '无法应用' in editor.error.text()
+    QTest.mouseClick(editor.reset_button,Qt.LeftButton)
+    assert '无法应用' not in editor.error.text()
+    assert '已恢复' in editor.error.text()
+    assert auto.isChecked()
