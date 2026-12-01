@@ -170,6 +170,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.0.21.md",
+    "purpose": "V4.0.21 使用流程修复指南。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v4.0.3.md",
     "purpose": "V4.0.3 全局下拉框外观与工作区操作说明。",
     "optional_local": false
@@ -522,6 +527,11 @@
   {
     "path": "docs/release-notes-v4.0.20.md",
     "purpose": "V4.0.20 使用流程缺陷修复记录。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.0.21.md",
+    "purpose": "V4.0.21 使用流程缺陷修复记录。",
     "optional_local": false
   },
   {

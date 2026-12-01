@@ -1303,6 +1303,16 @@ class MainWindow(QMainWindow):
         self.baseline_label.setText("尚未固定方案 A")
         self.clear_comparison()
 
+    def restore_comparison_mode(self):
+        """取消或拒绝新比较时，恢复与保留图表一致的模式选择。"""
+        if self.comparison is None:
+            return
+        blocked = self.compare_mode.blockSignals(True)
+        try:
+            self.compare_mode.setCurrentText(self.comparison[-1])
+        finally:
+            self.compare_mode.blockSignals(blocked)
+
     def compare_results(self):
         if self.display_mode.currentData() == "none":
             self.status.setText("仅计算模式下不绘制 A/B 对比")
@@ -1336,6 +1346,7 @@ class MainWindow(QMainWindow):
                     choice, accepted = QInputDialog.getItem(self, "选择共用观察面",
                         f"所选 {target*1e3:.6f} mm 缺少共同截面，请确认比较位置：", choices, 0, False)
                     if not accepted or self.revision != revision or self.baseline is not a or self.result is not b:
+                        self.restore_comparison_mode()
                         return
                     j = int(order[choices.index(choice)])
                 i = int(ia[j])

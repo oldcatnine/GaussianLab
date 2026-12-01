@@ -202,3 +202,24 @@ def test_comparison_mode_changed_in_compute_only_is_applied_when_graphics_return
     assert mode == window.compare_mode.currentText() == '各自最小光斑面'
     assert (i, j) == (a.focus_index, b.focus_index)
     assert window.compare_plot.figure._suptitle.get_text() == mode
+
+
+def test_cancel_comparison_plane_choice_restores_previous_mode(user_window,monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+    window=user_window
+    window.pin_baseline()
+    project=window.read_project()
+    project.length=.45
+    project.elements[0].value=.08
+    window.fill_project(project)
+    window.job=Job('simulate',project)
+    window.job_done(simulate(project))
+    window.compare_mode.setCurrentIndex(1)
+    window.compare_results()
+    previous=window.comparison
+    window.plane_slider.setValue(1)
+    monkeypatch.setattr(QInputDialog,'getItem',lambda *_: ('',False))
+    window.compare_mode.setCurrentIndex(0)
+    assert window.comparison is previous
+    assert window.compare_mode.currentText()==previous[-1]
+    assert window.compare_plot.figure._suptitle.get_text()==previous[-1]
