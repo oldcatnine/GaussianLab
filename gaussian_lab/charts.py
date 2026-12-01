@@ -279,9 +279,7 @@ class PlotCanvas(FigureCanvasQTAgg):
 
     def compare(self, a, i, b, j, mode, view=0):
         """采用相同入射功率标尺，并保留各方案独立的包围能量百分比。"""
-        self.hide_data()
-        self.figure.clear()
-        self.ax = None
+        self.clear_data()
         pairs = ((a, i, "A", BLUE), (b, j, "B", ORANGE))
         images = [r.intensity[k] / r.provenance["input_power_integral"] / 1e6
                   for r, k, _, _ in pairs]

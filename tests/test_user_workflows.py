@@ -223,3 +223,19 @@ def test_cancel_comparison_plane_choice_restores_previous_mode(user_window,monke
     assert window.comparison is previous
     assert window.compare_mode.currentText()==previous[-1]
     assert window.compare_plot.figure._suptitle.get_text()==previous[-1]
+
+
+def test_comparison_rebuild_does_not_leave_outdated_axis_values(user_window,user_app):
+    window=user_window
+    window.pin_baseline()
+    window.plane_slider.setValue(0)
+    window.compare_results()
+    window.compare_plot.edit_axes()
+    editor=window.compare_plot.axis_editor
+    old=float(editor.fields['x'][1].text())
+    window.compare_mode.setCurrentIndex(1)
+    user_app.processEvents()
+    current=window.compare_plot.data_axes()[0].get_xlim()[0]
+    assert current != pytest.approx(old)
+    if isValid(editor) and editor.isVisible():
+        assert float(editor.fields['x'][1].text()) == pytest.approx(current)
