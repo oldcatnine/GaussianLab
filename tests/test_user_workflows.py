@@ -5,7 +5,7 @@ import time
 from shiboken6 import isValid
 from PySide6.QtCore import Qt, QCoreApplication, QEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QPushButton, QLineEdit, QMessageBox
 from gaussian_lab.gui import MainWindow, Job
 from gaussian_lab.model import Project
 from gaussian_lab.optics import simulate
@@ -253,3 +253,111 @@ def test_longitudinal_export_retains_visible_quality_and_grid_title(user_window,
     window.export_named('longitudinal')
     assert destination.is_file()
     assert title in destination.read_text(encoding='utf8')
+
+
+@pytest.mark.parametrize('key,tab', [('spot',0),('profile',1),('surface',2),('energy',3)])
+def test_cancel_export_preserves_unapplied_axis_editor_draft(user_window,user_app,monkeypatch,key,tab):
+    window=user_window
+    window.tabs.setCurrentIndex(tab)
+    plot={'spot':window.spot_plot,'profile':window.profile_plot,'surface':window.surface_plot,'energy':window.energy_plot}[key]
+    plot.edit_axes()
+    editor=plot.axis_editor
+    auto,low,high,*_=editor.fields['x']
+    auto.setChecked(False)
+    low.setText('-0.123')
+    high.setText('0.456')
+    window.export_target.setCurrentIndex(window.export_target.findData(key))
+    monkeypatch.setattr(window,'choose_path',lambda *_:'')
+    export=next(button for button in window.findChildren(QPushButton) if button.text()=='导出图片')
+    QTest.mouseClick(export,Qt.LeftButton)
+    user_app.processEvents()
+    assert isValid(editor)
+    assert editor.isVisible()
+    assert not auto.isChecked()
+    assert (low.text(),high.text())==('-0.123','0.456')
+
+
+def test_cancel_project_save_preserves_unsaved_inputs(user_window,monkeypatch):
+    window=user_window
+    saved=window.saved_project
+    window.waist.setValue(.6)
+    before=window.read_project()
+    monkeypatch.setattr(window,'choose_path',lambda *_:'')
+    assert not window.save_file()
+    assert window.saved_project is saved
+    assert window.read_project()==before and window.dirty
+
+
+def test_invalid_project_open_preserves_inputs_and_current_result(user_window,monkeypatch,tmp_path):
+    window=user_window
+    window.waist.setValue(.6)
+    before=window.read_project()
+    result=window.result
+    broken=tmp_path/'broken.json'
+    broken.write_text('{invalid',encoding='utf8')
+    errors=[]
+    monkeypatch.setattr(window,'choose_path',lambda *_:str(broken))
+    monkeypatch.setattr(window,'ask_question',lambda *_:QMessageBox.Discard)
+    monkeypatch.setattr(window,'show_error',errors.append)
+    window.open_file()
+    assert errors
+    assert window.read_project()==before and window.result is result
+    assert window.dirty
+    assert broken.read_text(encoding='utf8')=='{invalid'
+
+
+def test_table_edit_save_roundtrip_preserves_long_focal_precision(user_window,user_app,monkeypatch,tmp_path):
+    from gaussian_lab.model import load_project
+    window=user_window
+    item=window.table.item(0,2)
+    window.table.setCurrentCell(0,2)
+    window.table.editItem(item)
+    user_app.processEvents()
+    editor=window.table.findChild(QLineEdit)
+    assert editor is not None
+    editor.setFocus()
+    user_app.processEvents()
+    QTest.keyClick(editor,Qt.Key_A,Qt.ControlModifier)
+    QTest.keyClicks(editor,'120.123456789')
+    QTest.keyClick(editor,Qt.Key_Return)
+    user_app.processEvents()
+    assert item.text() == '120.123456789'
+    target=tmp_path/'precision.json'
+    monkeypatch.setattr(window,'choose_path',lambda *_:str(target))
+    assert window.save_file()
+    assert load_project(target).elements[0].value == pytest.approx(.120123456789,abs=1e-15)
+
+
+def test_invalid_axis_input_is_atomic_and_restore_recovers_auto_range(user_window):
+    window=user_window
+    plot=window.spot_plot
+    original=plot.ax.get_xlim()
+    plot.edit_axes()
+    editor=plot.axis_editor
+    auto,low,high,*_=editor.fields['x']
+    auto.setChecked(False)
+    low.setText('nan')
+    high.setText('1')
+    QTest.mouseClick(editor.apply_button,Qt.LeftButton)
+    assert plot.ax.get_xlim()==original
+    assert '无法应用' in editor.error.text()
+    low.setText('-1')
+    QTest.mouseClick(editor.apply_button,Qt.LeftButton)
+    assert plot.ax.get_xlim()==(-1,1)
+    QTest.mouseClick(editor.reset_button,Qt.LeftButton)
+    assert plot.ax.get_xlim()==original
+
+
+def test_cancel_plot_exports_keeps_source_and_export_selection(user_window,monkeypatch):
+    window=user_window
+    window.pin_baseline()
+    window.compare_results()
+    window.show_longitudinal()
+    result,comparison=window.result,window.comparison
+    selected=window.export_target.currentIndex()
+    monkeypatch.setattr(window,'choose_path',lambda *_:'')
+    for key in ('spot','profile','surface','energy','beam','compare','longitudinal'):
+        window.export_named(key)
+        assert window.export_target.currentIndex()==selected
+        assert window.result is result and window.comparison is comparison
+        assert window.longitudinal_result is result

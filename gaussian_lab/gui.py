@@ -1578,8 +1578,9 @@ class MainWindow(QMainWindow):
                     raise ValueError("请先完成参数扫描")
                 kind = self.scan_project.elements[self.scan_options[0]].kind
                 scan_rows = self.scan_rows
-                self.scan_plot.scanning(scan_rows, kind)
                 plot = self.scan_plot
+                if not plot.figure.axes:
+                    plot.scanning(scan_rows, kind)
             else:
                 if self.result is None:
                     raise ValueError("请先完成光场计算")
@@ -1590,11 +1591,13 @@ class MainWindow(QMainWindow):
                 index = min(self.plane_slider.value(), len(r.z) - 1)
                 plot = {"spot": self.spot_plot, "profile": self.profile_plot, "surface": self.surface_plot,
                         "energy": self.energy_plot, "beam": self.beam_plot}[key]
-                if key == "spot":
-                    plot.spot(r, index, logarithmic, smooth=smooth)
-                else:
-                    method = {"profile": "profile", "surface": "intensity_surface", "energy": "energy", "beam": "beam"}[key]
-                    getattr(plot, method)(r, index)
+                # 未打开的标签只初始化一次；已有画布保留设置窗口和未应用的草稿。
+                if not plot.figure.axes:
+                    if key == "spot":
+                        plot.spot(r, index, logarithmic, smooth=smooth)
+                    else:
+                        method = {"profile": "profile", "surface": "intensity_surface", "energy": "energy", "beam": "beam"}[key]
+                        getattr(plot, method)(r, index)
             axis_limits = copy.deepcopy(plot.axis_limits)
             path = self.choose_path("导出" + labels[key], key + ("-preview.png" if preview else ".png"), "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)")
             if path:

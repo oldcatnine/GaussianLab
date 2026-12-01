@@ -166,7 +166,7 @@
   },
   {
     "path": "docs/USER_GUIDE-v4.0.20.md",
-    "purpose": "V4.0.20 使用流程修复指南。",
+    "purpose": "V4.0.20 比较状态与操作可达性说明。",
     "optional_local": false
   },
   {
@@ -182,6 +182,11 @@
   {
     "path": "docs/USER_GUIDE-v4.0.23.md",
     "purpose": "V4.0.23 使用流程修复指南。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/USER_GUIDE-v4.0.24.md",
+    "purpose": "V4.0.24 使用流程修复指南。",
     "optional_local": false
   },
   {
@@ -536,7 +541,7 @@
   },
   {
     "path": "docs/release-notes-v4.0.20.md",
-    "purpose": "V4.0.20 使用流程缺陷修复记录。",
+    "purpose": "V4.0.20 内部比较状态一致性补强说明。",
     "optional_local": false
   },
   {
@@ -552,6 +557,11 @@
   {
     "path": "docs/release-notes-v4.0.23.md",
     "purpose": "V4.0.23 使用流程缺陷修复记录。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.0.24.md",
+    "purpose": "V4.0.24 使用流程缺陷修复记录。",
     "optional_local": false
   },
   {
