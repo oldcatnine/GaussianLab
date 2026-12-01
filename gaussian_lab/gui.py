@@ -942,9 +942,13 @@ class MainWindow(QMainWindow):
             self.status.setText(f"最多支持 {MAX_ELEMENTS} 个元件，请先移除一个元件。")
             return
         selected = self.scan_target.currentData()
-        n = self.table.rowCount() + 1
+        prefix = "L" if kind == "lens" else "A"
+        used = {self.table.item(row, 3).text() for row in range(self.table.rowCount())}
+        n = 1
+        while prefix + str(n) in used:
+            n += 1
         self.insert_element(Element(kind, min(.1, self.length.value()/2000),
-                                    .1 if kind == "lens" else .001, ("L" if kind == "lens" else "A")+str(n)))
+                                    .1 if kind == "lens" else .001, prefix + str(n)))
         self.refresh_targets(keep_row=selected)
 
     def remove_element(self):

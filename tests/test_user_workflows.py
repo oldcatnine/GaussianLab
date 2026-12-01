@@ -377,3 +377,21 @@ def test_restore_axis_ranges_clears_previous_validation_error(user_window):
     assert '无法应用' not in editor.error.text()
     assert '已恢复' in editor.error.text()
     assert auto.isChecked()
+
+
+
+@pytest.mark.parametrize('kind',['lens','aperture'])
+def test_new_element_default_label_does_not_duplicate_remaining_element(user_window,kind):
+    window=user_window
+    label='＋透镜' if kind=='lens' else '＋光阑'
+    add=next(button for button in window.findChildren(QPushButton) if button.text()==label)
+    remove=next(button for button in window.findChildren(QPushButton) if button.text()=='移除选中')
+    QTest.mouseClick(add,Qt.LeftButton)
+    kept=window.table.item(1,3).text()
+    window.table.selectRow(0)
+    QTest.mouseClick(remove,Qt.LeftButton)
+    assert window.table.item(0,3).text()==kept
+    QTest.mouseClick(add,Qt.LeftButton)
+    labels=[window.table.item(row,3).text() for row in range(window.table.rowCount())]
+    assert labels[0]==kept
+    assert len(labels)==len(set(labels))
