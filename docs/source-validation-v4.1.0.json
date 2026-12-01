@@ -1,0 +1,265 @@
+{
+  "version": "4.1.0",
+  "date": "2026-12-01",
+  "status": "passed",
+  "scope": "source",
+  "source_base_commit": "6155a4fcd5c5dea0c6423e2ba0570ff1f7c2cb27",
+  "commit_subject": "release: 更新至 V4.1.0 并完成最终全量源码检测",
+  "tests": {
+    "worktree": {
+      "tests": "278",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "297.993",
+      "timestamp": "2026-12-01T23:06:09.760452+08:00"
+    },
+    "isolated": {
+      "tests": "274",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "245.097",
+      "timestamp": "2026-12-01T23:11:44.942626+08:00"
+    },
+    "user_audits": {
+      "tests": "16",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "27.539",
+      "timestamp": "2026-12-01T23:15:51.782287+08:00"
+    }
+  },
+  "environment": {
+    "python": "3.10.11 (tags/v3.10.11:7d4cc5a, Apr  5 2023, 00:38:17) [MSC v.1929 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.2.6",
+      "scipy": "1.15.3",
+      "PySide6": "6.12.0",
+      "matplotlib": "3.10.9",
+      "pyvista": "0.49.2",
+      "pyvistaqt": "0.13.2",
+      "vtk": "9.7.2",
+      "pytest": "9.2.0",
+      "LightPipes": "2.1.5"
+    }
+  },
+  "commands": [
+    {
+      "name": "isolated-full",
+      "exit_code": 0,
+      "seconds": 246.832,
+      "log": "outputs\\v410-final\\isolated-full.log"
+    },
+    {
+      "name": "user-audits",
+      "exit_code": 0,
+      "seconds": 29.241,
+      "log": "outputs\\v410-final\\user-audits.log"
+    },
+    {
+      "name": "smoke-cpu",
+      "exit_code": 0,
+      "seconds": 49.935,
+      "log": "outputs\\v410-final\\smoke-cpu.log"
+    },
+    {
+      "name": "smoke-cuda",
+      "exit_code": 0,
+      "seconds": 22.474,
+      "log": "outputs\\v410-final\\smoke-cuda.log"
+    }
+  ],
+  "smoke": {
+    "cpu": {
+      "version": "4.1.0",
+      "frozen": false,
+      "cases": [
+        {
+          "name": "单透镜聚焦",
+          "seconds": 8.775401100007002,
+          "backend": {
+            "requested": "cpu",
+            "used": "cpu",
+            "device": "CPU",
+            "reason": "兼容 CPU 计算",
+            "precision": "complex128 / float64"
+          },
+          "transmission": 1.0000000000000009
+        },
+        {
+          "name": "双透镜扩束",
+          "seconds": 8.406018700014101,
+          "backend": {
+            "requested": "cpu",
+            "used": "cpu",
+            "device": "CPU",
+            "reason": "兼容 CPU 计算",
+            "precision": "complex128 / float64"
+          },
+          "transmission": 1.0000000000000009
+        },
+        {
+          "name": "光阑衍射",
+          "seconds": 8.380487499991432,
+          "backend": {
+            "requested": "cpu",
+            "used": "cpu",
+            "device": "CPU",
+            "reason": "兼容 CPU 计算",
+            "precision": "complex128 / float64"
+          },
+          "transmission": 0.6159289042441446
+        }
+      ],
+      "preview": {
+        "quality": "preview",
+        "grid": 256,
+        "backend": {
+          "requested": "cpu",
+          "used": "cpu",
+          "device": "CPU",
+          "reason": "兼容 CPU 计算",
+          "precision": "complex128 / float64"
+        }
+      },
+      "coherent_input": {
+        "modes": 2,
+        "phase_deg": 90,
+        "backend": {
+          "requested": "cpu",
+          "used": "cpu",
+          "device": "CPU",
+          "reason": "兼容 CPU 计算",
+          "precision": "complex128 / float64"
+        }
+      },
+      "higher_modes": [
+        "HG12",
+        "LG12"
+      ],
+      "scan_points": 3,
+      "scan_statuses": [
+        "warning",
+        "warning",
+        "warning"
+      ],
+      "exported_plots": [
+        "spot",
+        "profile",
+        "surface",
+        "energy",
+        "beam",
+        "scan"
+      ],
+      "formats": [
+        "png",
+        "svg",
+        "pdf"
+      ],
+      "theme": "white",
+      "window_title": "GaussianLab · 高斯光束传输与光斑分析 V4.1.0",
+      "status": "passed",
+      "backend": "cpu"
+    },
+    "cuda": {
+      "version": "4.1.0",
+      "frozen": false,
+      "cases": [
+        {
+          "name": "单透镜聚焦",
+          "seconds": 3.579194900012226,
+          "backend": {
+            "requested": "cuda",
+            "used": "cuda",
+            "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "reason": "CUDA 光场与 FFT",
+            "precision": "complex128 / float64"
+          },
+          "transmission": 1.0000000000000007
+        },
+        {
+          "name": "双透镜扩束",
+          "seconds": 1.6364254999934928,
+          "backend": {
+            "requested": "cuda",
+            "used": "cuda",
+            "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "reason": "CUDA 光场与 FFT",
+            "precision": "complex128 / float64"
+          },
+          "transmission": 1.0000000000000009
+        },
+        {
+          "name": "光阑衍射",
+          "seconds": 1.5087366000079783,
+          "backend": {
+            "requested": "cuda",
+            "used": "cuda",
+            "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "reason": "CUDA 光场与 FFT",
+            "precision": "complex128 / float64"
+          },
+          "transmission": 0.6159289042441447
+        }
+      ],
+      "preview": {
+        "quality": "preview",
+        "grid": 256,
+        "backend": {
+          "requested": "cuda",
+          "used": "cuda",
+          "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+          "reason": "CUDA 光场与 FFT",
+          "precision": "complex128 / float64"
+        }
+      },
+      "coherent_input": {
+        "modes": 2,
+        "phase_deg": 90,
+        "backend": {
+          "requested": "cuda",
+          "used": "cuda",
+          "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+          "reason": "CUDA 光场与 FFT",
+          "precision": "complex128 / float64"
+        }
+      },
+      "higher_modes": [
+        "HG12",
+        "LG12"
+      ],
+      "scan_points": 3,
+      "scan_statuses": [
+        "warning",
+        "warning",
+        "warning"
+      ],
+      "exported_plots": [
+        "spot",
+        "profile",
+        "surface",
+        "energy",
+        "beam",
+        "scan"
+      ],
+      "formats": [
+        "png",
+        "svg",
+        "pdf"
+      ],
+      "theme": "white",
+      "window_title": "GaussianLab · 高斯光束传输与光斑分析 V4.1.0",
+      "status": "passed",
+      "backend": "cuda"
+    }
+  },
+  "known_warnings": [
+    "CuPy CUDA_PATH 探测提示，实际 CUDA 用例执行通过。",
+    "Matplotlib 初始尺寸下 constrained_layout 提示；最终图像另行目检。"
+  ],
+  "portable_executable_built": false,
+  "uploaded": false
+}

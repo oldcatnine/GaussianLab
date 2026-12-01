@@ -36,6 +36,10 @@ EXTRA_FILES += ['docs/USER_GUIDE-v4.0.24.md', 'docs/release-notes-v4.0.24.md', '
 EXTRA_FILES += ['docs/USER_GUIDE-v4.0.25.md', 'docs/release-notes-v4.0.25.md', 'tests/test_user_workflows.py']
 EXTRA_FILES += ['docs/USER_GUIDE-v4.0.26.md', 'docs/release-notes-v4.0.26.md', 'tests/test_user_workflows.py']
 
+EXTRA_FILES += ['docs/USER_GUIDE-v4.1.0.md', 'docs/release-notes-v4.1.0.md', 'docs/release-validation-v4.1.0.md']
+
+EXTRA_FILES += ['docs/source-validation-v4.1.0.json']
+
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode('utf-8').split('\0')

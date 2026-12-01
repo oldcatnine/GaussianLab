@@ -180,5 +180,9 @@
   "docs/USER_GUIDE-v4.0.25.md": "V4.0.25 使用流程修复指南。",
   "docs/release-notes-v4.0.25.md": "V4.0.25 使用流程缺陷修复记录。",
   "docs/USER_GUIDE-v4.0.26.md": "V4.0.26 使用流程修复指南。",
-  "docs/release-notes-v4.0.26.md": "V4.0.26 使用流程缺陷修复记录。"
+  "docs/release-notes-v4.0.26.md": "V4.0.26 使用流程缺陷修复记录。",
+  "docs/USER_GUIDE-v4.1.0.md": "V4.1.0 源码操作入口、版本汇总及交付限制。",
+  "docs/release-notes-v4.1.0.md": "V4.1.0 版本同步、历史修复汇总与验证入口。",
+  "docs/release-validation-v4.1.0.md": "V4.1.0 最后一轮源码全量检测的实际证据与边界。",
+  "docs/source-validation-v4.1.0.json": "V4.1.0 全量源码、专项及实际 CPU/CUDA 冒烟的机器可读证据。"
 }
