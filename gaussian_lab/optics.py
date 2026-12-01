@@ -203,7 +203,8 @@ class Propagation:
         self.warnings = []
         dx = project.window / project.grid
         f = self.fft.fftfreq(project.grid, dx)
-        self.phase_rate = -1j * np.pi * project.wavelength * (f[:, None]**2 + f[None, :]**2)
+        # 方形等距网格的菲涅耳传递函数可分离，两个方向共用一条频率轴。
+        self.axis_phase_rate = -1j * np.pi * project.wavelength * f**2
         for element in project.ordered():
             check_cancel(cancel)
             value = self.at(element.z)
@@ -231,7 +232,10 @@ class Propagation:
             return self.fields[i].copy()
         if self.spectra[i] is None:
             self.spectra[i] = self.fft.fft2(self.fields[i])
-        return self.fft.ifft2(self.spectra[i] * self.xp.exp(self.phase_rate * distance))
+        axis_phase = self.xp.exp(self.axis_phase_rate * distance)
+        spectrum = self.spectra[i] * axis_phase[None, :]
+        spectrum *= axis_phase[:, None]
+        return self.fft.ifft2(spectrum)
 
 
 def field_at(project, z, r2, cancel=None, propagation=None):

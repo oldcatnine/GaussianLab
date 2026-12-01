@@ -2,6 +2,7 @@
 import pytest
 import threading
 import time
+import numpy as np
 from shiboken6 import isValid
 from PySide6.QtCore import Qt, QCoreApplication, QEvent
 from PySide6.QtTest import QTest
@@ -59,6 +60,38 @@ def test_observer_change_closes_outdated_axis_editor(user_window, user_app):
     window.plane_slider.setValue(0)
     user_app.processEvents()
     assert not isValid(editor) or not editor.isVisible()
+
+
+def test_3d_plane_browsing_reuses_render_objects_and_updates_visible_data(user_window):
+    """切换观察面和显示选项时沿用场景对象，绘制新的坐标和强度。"""
+    window = user_window
+    window.display_mode.setCurrentIndex(window.display_mode.findData("3d"))
+    scene = window.scene
+    screen = scene.screen_actor
+    label = scene.actors["mode_label"]
+    entrance = scene.input_actor
+    result = window.result
+    for index, log, smooth in ((0, False, True), (result.focus_index, True, False),
+                               (len(result.z) - 1, False, True)):
+        window.log_scale.setChecked(log)
+        window.spot_render.setChecked(smooth)
+        window.plane_slider.setValue(index)
+        assert scene.actors["observation_screen"] is screen
+        assert scene.actors["mode_label"] is label
+        assert scene.actors["input_screen"] is entrance
+        assert bool(entrance.GetVisibility()) == (index != 0)
+        assert f"当前屏 z={result.z[index]*1e3:.4f} mm" in label.GetText(0)
+        for actor, plane, indices in ((screen, index, scene.screen_indices),
+                                      (entrance, 0, scene.input_indices)):
+            mapper = actor.mapper
+            raw = result.intensity[plane]
+            expected = raw[np.ix_(indices, indices)] / raw.max()
+            if log:
+                expected = 10 * np.log10(np.maximum(expected, 1e-6))
+            np.testing.assert_array_equal(mapper.dataset["Intensity"], expected.ravel(order="F"))
+            np.testing.assert_allclose(mapper.dataset.points[:, 0], result.z[plane] * 1e3)
+            assert mapper.scalar_range == ((-50, 0) if log else (0, 1))
+            assert mapper.interpolate_before_map == smooth
 
 
 def test_cache_clear_removes_longitudinal_canvas_and_editor(user_window, user_app):

@@ -17,6 +17,8 @@ class OpticalScene(QtInteractor):
         self.scale_transverse = 25
         self.result = None
         self.screen_actor = None
+        self.input_actor = None
+        self.mode_label = None
         self.screen_options = None
         font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msyh.ttc"
         self.text_font = {"font_file": str(font)} if font.is_file() else {}
@@ -28,8 +30,8 @@ class OpticalScene(QtInteractor):
             index = getattr(self,"plane_index",None)
             self._set_result(result)
             self.update_mode_volume()
-            self.update_input_screen()
-            self.set_plane(min(index if index is not None else result.focus_index,len(result.z)-1))
+            log, smooth = self.screen_options or (False, True)
+            self.set_plane(min(index if index is not None else result.focus_index,len(result.z)-1), log, smooth)
         finally:
             self.suppress_rendering = previous
         self.render()
@@ -58,6 +60,8 @@ class OpticalScene(QtInteractor):
         self.geometry_signature = signature
         self.clear()
         self.screen_actor = None
+        self.input_actor = None
+        self.mode_label = None
         mesh = pv.StructuredGrid(zz, yy, hh)
         self.envelope_meshes = [(mesh, 1.0)]
         mesh["energy"] = np.broadcast_to(result.transmission[:, None], zz.shape).ravel(order="F")
@@ -151,8 +155,8 @@ class OpticalScene(QtInteractor):
             self.add_mesh(self.mode_surface,scalars="Intensity",cmap=INTENSITY_CMAP,clim=(0,1),
                           opacity=.45,lighting=False,show_scalar_bar=False,name="mode_intensity",reset_camera=False,render=False)
 
-    def make_screen(self, index, name, log=False, smooth=True):
-        """观察屏点值对应原始采样；零强度透明，避免黑底平面遮住多瓣主体。"""
+    def update_screen(self, index, name, actor, log, smooth):
+        """替换屏幕网格，保留渲染对象和透明度映射。"""
         r = self.result
         indices,image = self.plane_samples(index)
         coords = r.x[indices]*1e3*self.scale_transverse
@@ -161,14 +165,16 @@ class OpticalScene(QtInteractor):
         if log:
             image = 10*np.log10(np.maximum(image,1e-6))
         mesh["Intensity"] = image.ravel(order="F")
-        actor = self.add_mesh(mesh,scalars="Intensity",cmap=INTENSITY_CMAP,clim=(-50,0) if log else (0,1),
-                              opacity=[0,.12,.35,.7,1],lighting=False,show_scalar_bar=False,
-                              interpolate_before_map=smooth,name=name,reset_camera=False,render=False)
+        limits = (-50, 0) if log else (0, 1)
+        if actor is None:
+            actor = self.add_mesh(mesh, scalars="Intensity", cmap=INTENSITY_CMAP, clim=limits,
+                                  opacity=[0,.12,.35,.7,1], lighting=False, show_scalar_bar=False,
+                                  interpolate_before_map=smooth, name=name, reset_camera=False, render=False)
+        else:
+            actor.mapper.dataset = mesh
+            actor.mapper.scalar_range = limits
+            actor.mapper.interpolate_before_map = smooth
         return actor, mesh, indices
-
-    def update_input_screen(self, log=False, smooth=True):
-        self.remove_actor("input_screen",reset_camera=False,render=False)
-        self.input_actor,self.input_mesh,self.input_indices = self.make_screen(0,"input_screen",log,smooth)
 
     def set_plane(self, index, log=False, smooth=True):
         r = self.result
@@ -176,16 +182,21 @@ class OpticalScene(QtInteractor):
             return
         if getattr(self, "plane_index", None) == index and self.screen_options == (log,smooth):
             return
-        if self.screen_options != (log,smooth):
-            self.update_input_screen(log,smooth)
+        if self.plane_index is None or self.screen_options != (log,smooth):
+            self.input_actor, self.input_mesh, self.input_indices = self.update_screen(
+                0, "input_screen", self.input_actor, log, smooth)
         self.plane_index = index
         self.screen_options = (log,smooth)
-        if self.screen_actor is not None:
-            self.remove_actor(self.screen_actor, reset_camera=False, render=False)
-        self.screen_actor,self.screen_mesh,self.screen_indices = self.make_screen(index,"observation_screen",log,smooth)
+        self.screen_actor, self.screen_mesh, self.screen_indices = self.update_screen(
+            index, "observation_screen", self.screen_actor, log, smooth)
         self.input_actor.SetVisibility(index != 0)
-        self.add_text(f"输入：{input_mode_label(r.project)}\n入口屏 z={r.z[0]*1e3:.4f} mm；当前屏 z={r.z[index]*1e3:.4f} mm\n当前屏与右侧二维图同一观察面、同一峰值归一化" + (" / dB" if log else ""),
-                      position="lower_left",font_size=9,color=TEXT,name="mode_label",render=False,**self.text_font)
+        caption = (f"输入：{input_mode_label(r.project)}\n入口屏 z={r.z[0]*1e3:.4f} mm；当前屏 z={r.z[index]*1e3:.4f} mm"
+                   "\n当前屏与右侧二维图同一观察面、同一峰值归一化" + (" / dB" if log else ""))
+        if self.mode_label is None:
+            self.mode_label = self.add_text(caption, position="lower_left", font_size=9, color=TEXT,
+                                            name="mode_label", render=False, **self.text_font)
+        else:
+            self.mode_label.set_text("lower_left", caption)
         self.render()
 
     def reset_view(self):

@@ -155,6 +155,7 @@ class _Owner:
     def __init__(self, path):
         self.path = path
         self.mappings = []
+        self.checkpoint_planes = None
         self.finalizer = weakref.finalize(self, _cleanup, path, self.mappings)
 
 
@@ -194,10 +195,13 @@ def checkpoint_intensity(images, project, completed, force=False):
     """仅在尚未发布的求解数组上写回并重映射，不在结果发布后关闭其活动视图。"""
     if not isinstance(images, DiskIntensity):
         return images
-    planes = max(1, project.resident_result_bytes() // (project.grid**2 * 4))
-    if not force and completed % planes:
+    owner = images._owner
+    # 同一次计算的网格和内存预算固定，后续映射沿用首次写入的批次大小。
+    if owner.checkpoint_planes is None:
+        owner.checkpoint_planes = max(1, project.resident_result_bytes() // (project.grid**2 * 4))
+    if not force and completed % owner.checkpoint_planes:
         return images
-    owner, shape = images._owner, images.shape
+    shape = images.shape
     images.flush()
     images._mmap.close()
     result = DiskIntensity(owner.path, dtype=np.float32, mode="r+", shape=shape)

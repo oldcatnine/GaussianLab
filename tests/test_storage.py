@@ -3,6 +3,7 @@ import gc
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 import numpy as np
 import pytest
 from gaussian_lab.model import Project, Mode, MODE_PRESET_KEYS, mode_preset, from_dict, save_project, load_project
@@ -206,6 +207,27 @@ def test_disk_ram_identical_refined_focus_and_view_lifetime(monkeypatch):
     del view
     gc.collect()
     assert not path.exists() and not path.parent.exists()
+
+
+def test_disk_checkpoints_reuse_sampling_plan_across_remaps(monkeypatch):
+    project = Project(grid=128, samples=641, elements=[], memory_limit_mib=32)
+    sampling_positions = Mock(wraps=project.sampling_positions)
+    monkeypatch.setattr(project, "sampling_positions", sampling_positions)
+    images = storage.allocate_intensity(project)
+    images[0, 0, 0] = 37
+    first_mapping = images._mmap
+    images = storage.checkpoint_intensity(images, project, completed=1)
+    initial_count = sampling_positions.call_count
+    images = storage.checkpoint_intensity(images, project, completed=511)
+    assert images._mmap is first_mapping
+    # 32 MiB 可容纳 512 张该网格的平面，越过边界后写入值仍能读回。
+    images = storage.checkpoint_intensity(images, project, completed=512)
+    assert first_mapping.closed and images[0, 0, 0] == 37
+    second_mapping = images._mmap
+    images[512, 0, 0] = 41
+    images = storage.checkpoint_intensity(images, project, completed=513, force=True)
+    assert second_mapping.closed and images[512, 0, 0] == 41
+    assert sampling_positions.call_count == initial_count
 
 
 def test_auto_exceeds_ram_budget_without_reducing_sampling():

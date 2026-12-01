@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from gaussian_lab.model import Project, Element, Mode, preset, save_project, load_project
-from gaussian_lab.optics import (analytic, output_gaussian, simulate, scan, convergence,
+from gaussian_lab.optics import (Propagation, analytic, output_gaussian, simulate, scan, convergence,
                                  fresnel, coordinates, initial_field, encircled_radius, field_at, result_metadata, export_result, radial_energy, Cancelled, export_csv)
 
 
@@ -13,6 +13,30 @@ def small(**kwargs):
     args = dict(grid=256, samples=17, elements=[])
     args.update(kwargs)
     return Project(**args)
+
+
+def test_propagation_uses_only_one_axis_of_phase_exponentials_per_plane(monkeypatch):
+    p = small(grid=128)
+    _, r2 = coordinates(p)
+    rng = np.random.default_rng(7)
+    entrance = rng.normal(size=r2.shape) + 1j * rng.normal(size=r2.shape)
+    propagation = Propagation(p, r2, entrance=entrance)
+    distances = (.13, .03, .13)
+    expected = [fresnel(entrance, p.wavelength, p.window / p.grid, z) for z in distances]
+    exponential_sizes = []
+    real_exp = np.exp
+
+    def measured_exp(value):
+        exponential_sizes.append(value.size)
+        return real_exp(value)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(np, "exp", measured_exp)
+        for z, reference in zip(distances, expected):
+            exponential_sizes.clear()
+            actual = propagation.at(z)
+            np.testing.assert_allclose(actual, reference, rtol=1e-12, atol=1e-12)
+            assert sum(exponential_sizes) <= p.grid
 
 
 @pytest.mark.parametrize("amplitude", [1e-30, 1e-200])

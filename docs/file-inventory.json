@@ -240,6 +240,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.1.1.md",
+    "purpose": "V4.1.1 启动、传播计算、磁盘存储和观察面切换的操作说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -627,6 +632,11 @@
   {
     "path": "docs/release-notes-v4.1.0.md",
     "purpose": "V4.1.0 版本同步、历史修复汇总与验证入口。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.1.1.md",
+    "purpose": "V4.1.1 的传播、磁盘写入和三维交互改动及性能实测。",
     "optional_local": false
   },
   {
