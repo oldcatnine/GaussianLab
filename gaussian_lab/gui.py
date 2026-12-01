@@ -716,7 +716,10 @@ class MainWindow(QMainWindow):
             kind = self.scan_project.elements[self.scan_options[0]].kind
             self.scan_plot.scanning(self.scan_rows, kind)
         if mode != "none" and self.comparison is not None:
-            self.draw_comparison()
+            if self.comparison[-1] != self.compare_mode.currentText():
+                self.compare_results()
+            else:
+                self.draw_comparison()
         if self.result is not None:
             self.draw_plane()
         if hasattr(self, "project_name"):

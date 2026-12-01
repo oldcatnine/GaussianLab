@@ -189,3 +189,16 @@ def test_load_case_during_active_task_has_effect_or_clear_feedback(user_window, 
             time.sleep(.01)
         assert window.result.project.name == '双透镜扩束'
         assert not window.cancel_button.isEnabled()
+
+
+def test_comparison_mode_changed_in_compute_only_is_applied_when_graphics_return(user_window):
+    window = user_window
+    window.pin_baseline()
+    window.compare_results()
+    window.display_mode.setCurrentIndex(window.display_mode.findData('none'))
+    window.compare_mode.setCurrentIndex(1)
+    window.display_mode.setCurrentIndex(window.display_mode.findData('2d'))
+    a, i, b, j, mode = window.comparison
+    assert mode == window.compare_mode.currentText() == '各自最小光斑面'
+    assert (i, j) == (a.focus_index, b.focus_index)
+    assert window.compare_plot.figure._suptitle.get_text() == mode
