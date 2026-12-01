@@ -967,3 +967,12 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 验证命令：`.venv/Scripts/python.exe -m pytest outputs/test_userhunt3_audits.py -k round4 -q -p no:faulthandler`。应用代码仍为已全量 278 项通过的 V4.0.26，日志变更另做文档检查。
 - 关联与提交：本地脚本 outputs/test_userhunt3_audits.py、docs/development-log.md；提交主题 `docs: 记录第四轮扫描边界与批次导出复查`。保留原有工作区和暂存改动，不构建或发布 EXE。
 - 报告素材与下一步：部分失败扫描的状态传播、模型快照与当前输入分离、校验失败后的恢复；第 5 轮做文件替换故障注入和重试。
+
+### DEV-057｜2026-12-01｜第三组使用者查错第 5/5 轮
+
+- 目标与操作：为 2D/3D 截图及图表导出注入目标文件替换 PermissionError，检查原文件保留、错误提示、恢复后重试，以及未应用坐标草稿的保留。
+- 结果：3 项专项通过，15.87 秒。失败时原目标字节未变，重试生成有效 PNG；坐标窗口及草稿在失败与成功重试期间均保留。预期注入的文件故障不计为产品 bug，本轮未发现新的可复现应用缺陷。
+- 工具与方法：真实 Qt 按钮、Matplotlib 文件生成、定向 Path.replace 故障注入、pytest、Python、Git；命令 `.venv/Scripts/python.exe -m pytest outputs/test_userhunt3_audits.py -k round5 -q -p no:faulthandler`。后三轮共 9 条扩展操作检查通过，本地脚本位于 outputs/test_userhunt3_audits.py。
+- 最终验证：应用代码自第 2 轮后未变，默认全量 278 项通过，336.39 秒，真实 CUDA 执行，保留此前 CUDA_PATH 与初始 constrained_layout 两类提示。独立提交树操作回归另行实测 29 项通过，证明修复不依赖用户原有未提交改动。日志提交前再次执行文档/中文策略检查、pip check 和差异空白检查，具体终端结果随本次提交验证。
+- 关联与提交：docs/development-log.md；提交主题 `docs: 记录第五轮导出故障恢复与最终验证`。采用独立提交树及临时 Git index，保留原有 staged/unstaged 改动；验证记录不递增应用版本。
+- 报告素材与结论：文件替换失败的原子性、失败后重试、用户未应用输入保留。本组已执行 5 轮，前两轮修复 2 个用户可达缺陷，后三轮未发现新缺陷，源码为 V4.0.26；没有打包、上传或替换 EXE，也不宣称已穷尽全部 bug。
