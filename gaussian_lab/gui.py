@@ -629,7 +629,18 @@ class MainWindow(QMainWindow):
         exports.addWidget(button("导出图片", self.export_plot))
         rv.addLayout(exports)
         splitter.addWidget(right)
-        splitter.setSizes([340, 1130])
+        parameter_width = 340
+        splitter.setSizes([parameter_width, 1130])
+
+        def restore_parameters():
+            available = sum(splitter.sizes())
+            splitter.setSizes([parameter_width, available - parameter_width])
+            restore_button.hide()
+
+        restore_button = button("展开参数栏", restore_parameters)
+        restore_button.hide()
+        toolbar.insertWidget(1, restore_button)
+        splitter.splitterMoved.connect(lambda _position, _index: restore_button.setVisible(splitter.sizes()[0] == 0))
         root.addWidget(splitter, 1)
         self.status = QLabel("标量近轴模型 · 所有数值结果需按网格与窗口验证 · 元件外形为示意")
         self.status.setWordWrap(True)

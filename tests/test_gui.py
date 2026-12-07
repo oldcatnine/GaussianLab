@@ -5,9 +5,9 @@ import json
 import time
 from pathlib import Path
 import numpy as np
-from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QPoint, QTimer, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton
 from gaussian_lab.gui import MainWindow, Job
 from gaussian_lab.model import MAX_ELEMENTS, preset, load_project, save_project
 from gaussian_lab.optics import simulate, scan
@@ -671,6 +671,34 @@ def test_parameters_remain_accessible_at_minimum_window_height(window, app):
     viewport = window.parameter_scroll.viewport()
     position = window.convergence_button.mapTo(viewport, window.convergence_button.rect().center())
     assert viewport.rect().contains(position)
+
+
+def test_restore_parameters_after_dragging_sidebar_closed(window, app):
+    window.resize(1180, 780)
+    app.processEvents()
+    splitter = window.parameter_scroll.parentWidget()
+    handle = splitter.handle(1)
+    window.manual_m2_inputs["x"].setText("2.75")
+
+    for workspace in (0, 1, 2):
+        start = handle.rect().center()
+        end = handle.mapFrom(splitter, QPoint(0, handle.pos().y() + start.y()))
+        QTest.mousePress(handle, Qt.LeftButton, pos=start)
+        QTest.mouseMove(handle, end)
+        QTest.mouseRelease(handle, Qt.LeftButton)
+        app.processEvents()
+        assert splitter.sizes()[0] == 0
+
+        window.workspace.setCurrentIndex(workspace)
+        app.processEvents()
+        entry = next((item for item in window.findChildren(QPushButton)
+                      if item.text() == "展开参数栏"), None)
+        assert entry is not None and entry.isVisible()
+        QTest.mouseClick(entry, Qt.LeftButton)
+        app.processEvents()
+        assert splitter.sizes()[0] >= window.parameter_scroll.minimumWidth()
+        assert not entry.isVisible()
+        assert window.manual_m2_inputs["x"].text() == "2.75"
 
 
 
