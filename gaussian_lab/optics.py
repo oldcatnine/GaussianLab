@@ -25,7 +25,7 @@ from bisect import bisect_right
 from functools import lru_cache
 
 
-ALGORITHM_VERSION = "fresnel-coherent-modes-v3.2"
+ALGORITHM_VERSION = "fresnel-coherent-modes-d4sigma-v1"
 
 
 def source_fingerprint():
@@ -161,6 +161,51 @@ def encircled_radius(intensity, radii, fraction=.86, order=None):
     return float(radii.ravel()[order[min(i, len(order) - 1)]])
 
 
+def _center_variance(coordinates, weights):
+    """对整幅图沿正交方向积分后的分布计算质心和中心二阶矩。"""
+    normalized = weights / weights.sum()
+    center = np.sum(coordinates * normalized)
+    return center, float(np.sum((coordinates - center)**2 * normalized))
+
+
+def _projected_sigmas(coordinates, intensity, engine):
+    """数组列对应实验室 x 轴，行对应 y 轴。显卡只回传两条边缘分布。"""
+    return tuple(math.sqrt(_center_variance(coordinates, engine.host(intensity.sum(axis=axis)))[1])
+                 for axis in (0, 1))
+
+
+def _input_beam_quality(field, coordinates, wavelength, dx, engine, cancel):
+    """由入口复场的位置和近轴角度协方差计算固定投影轴的 M²。"""
+    xp = engine.xp
+    angles = wavelength * engine.fft.fftfreq(len(coordinates), dx)
+    intensity = abs(field)**2
+    power = float(intensity.sum())
+    quality = {}
+    for name, axis in (("x", 1), ("y", 0)):
+        check_cancel(cancel)
+        marginal = engine.host(intensity.sum(axis=1-axis))
+        center, variance = _center_variance(coordinates, marginal)
+        quality[name] = None
+        if variance <= 0 or not math.isfinite(variance):
+            continue
+        shape = (1, -1) if axis == 1 else (-1, 1)
+        spectrum = engine.fft.fft(field, axis=axis)
+        spectrum *= angles.reshape(shape)
+        angular_field = engine.fft.ifft(spectrum, axis=axis)
+        del spectrum
+        momentum = engine.host((field.conj() * angular_field).real.sum(axis=1-axis)) / power
+        centered = coordinates - center
+        slope = np.sum(centered * momentum) / variance
+        # 先去掉平均倾角和线性波前斜率，再求剩余角方差，避免强曲率时两大项相减。
+        trend = momentum.sum() + slope * centered
+        angular_field -= field * xp.asarray(trend).reshape(shape)
+        residual = float((abs(angular_field)**2).sum()) / power
+        m2 = 4 * np.pi / wavelength * math.sqrt(variance * residual)
+        if math.isfinite(m2) and m2 >= 1 - 1e-10:
+            quality[name] = max(1.0, m2)
+    return quality
+
+
 @dataclass
 class Result:
     project: Project
@@ -175,6 +220,7 @@ class Result:
     warnings: list[str]
     focus: dict = field(default_factory=dict)
     provenance: dict = field(default_factory=dict)
+    beam_axes: dict = field(default_factory=dict)
 
     @property
     def focus_index(self):
@@ -359,12 +405,18 @@ def _simulate(project, cancel, progress, engine):
         amplitude_scale *= peak
     input_energy = float(xp.sum(abs(field)**2))
     dx = p.window / p.grid
+    input_m2 = _input_beam_quality(field, x, p.wavelength, dx, engine, cancel)
     zs = np.asarray(p.sampling_positions())
     images = allocate_intensity(p)
     propagation = Propagation(p, r2, engine, cancel, entrance=field)
     sizes, powers, warnings = [], [], list(propagation.warnings)
+    spatial_sigmas = []
+    if None in input_m2.values():
+        warnings.append("部分入口 M² 无法可靠计算，请加密网格并扩大窗口复核")
+    if any(e.kind == "aperture" or e.clear_diameter is not None for e in p.ordered()):
+        warnings.append("硬边截光时二阶矩对窗口和网格敏感，出射半角可能随加密增大，请结合 θ86 复核")
     if len(p.modes) != 1 or p.modes[0].n or p.modes[0].m:
-        warnings.append("高阶/相干叠加输入：高斯 w、束腰与 θ 仅为基模包络参考；实际指标使用 r86 与 θ86")
+        warnings.append("高阶/相干叠加输入：高斯 w、束腰与 θ 仅为基模包络参考，可查看 r86、θ86 和双轴二阶矩")
     order = xp.argsort(rr.ravel())
     border = xp.ones(r2.shape, bool)
     border[8:-8, 8:-8] = False
@@ -376,6 +428,7 @@ def _simulate(project, cancel, progress, engine):
         images[i] = engine.host(intensity)
         images = checkpoint_intensity(images, p, i + 1)
         sizes.append(encircled_radius(intensity, rr, order=order))
+        spatial_sigmas.append(_projected_sigmas(x, intensity, engine))
         powers.append(float(intensity.sum() / input_energy))
         if float(intensity[border].sum()) / max(float(intensity.sum()), 1e-300) > .005:
             warnings.append("边界能量超过 0.5%：可能发生窗口截断/周期回绕，请扩大窗口并复核")
@@ -385,6 +438,7 @@ def _simulate(project, cancel, progress, engine):
     angular_r = xp.sqrt(frequencies[:, None]**2 + frequencies[None, :]**2)
     angular_i = abs(transforms.fftshift(transforms.fft2(last_element_field)))**2
     theta = encircled_radius(angular_i, angular_r)
+    angular_sigmas = _projected_sigmas(engine.host(frequencies), angular_i, engine)
     if theta > .7 * p.wavelength / (2 * dx):
         warnings.append("远场角谱接近采样边界：θ86 可能欠采样")
     reference = output_gaussian(p)
@@ -404,10 +458,21 @@ def _simulate(project, cancel, progress, engine):
             warnings.append("细化焦区边界能量超过 0.5%：请扩大窗口并复核")
         zs = np.insert(zs, j, selected)
         sizes = np.insert(sizes, j, focus["r86_m"])
+        spatial_sigmas.insert(j, _projected_sigmas(x, selected_intensity, engine))
         powers = np.insert(powers, j, float(selected_intensity.sum() / input_energy))
     images = checkpoint_intensity(images, p, len(zs), force=True)
     result = Result(p, zs, x, images[:len(zs)], analytic(p, zs), sizes, np.asarray(powers),
                     theta, reference, list(dict.fromkeys(warnings)), focus, calculation_provenance())
+    start = int(np.searchsorted(zs, propagation.starts[-1]))
+    for axis, diameters, angular_sigma in zip("xy", 4 * np.asarray(spatial_sigmas).T, angular_sigmas):
+        index = start + int(np.argmin(diameters[start:]))
+        minimum = float(diameters[index])
+        result.beam_axes[axis] = {
+            "input_m2": input_m2[axis], "diameter_m": diameters,
+            "min_diameter_m": minimum, "min_z_m": float(zs[index]),
+            "boundary_minimum": bool(min(diameters[start], diameters[-1]) <= minimum),
+            "half_angle_rad": 2 * angular_sigma,
+        }
     result.provenance["backend"] = engine.information()
     result.provenance["input_power_integral"] = input_energy * dx**2
     result.provenance["input_amplitude_scale"] = amplitude_scale
@@ -422,6 +487,19 @@ def _simulate(project, cancel, progress, engine):
     if progress:
         progress(100)
     return result
+
+
+def _scan_beam_axes(axes):
+    """失败点也保留相同列，便于首行失败时导出完整扫描。"""
+    columns = {}
+    for name in "xy":
+        values = axes.get(name, {})
+        columns[f"input_m2_{name}"] = values.get("input_m2")
+        columns[f"min_d4sigma_{name}_m"] = values.get("min_diameter_m")
+        columns[f"min_d4sigma_{name}_z_m"] = values.get("min_z_m")
+        columns[f"d4sigma_{name}_boundary_minimum"] = values.get("boundary_minimum")
+        columns[f"half_angle_{name}_rad"] = values.get("half_angle_rad")
+    return columns
 
 
 def scan(project, element_index, low, high, count=11, cancel=None, progress=None, backend="cpu"):
@@ -449,6 +527,7 @@ def scan(project, element_index, low, high, count=11, cancel=None, progress=None
                          "transmission": float(r.transmission[-1]), "theta86_rad": r.theta86,
                          "focus_bracket_m": r.focus["axial_bracket_width_m"],
                          "boundary_minimum": r.focus["boundary_minimum"],
+                         **_scan_beam_axes(r.beam_axes),
                          "backend": r.provenance["backend"]["used"],
                          "backend_reason": r.provenance["backend"]["reason"],
                          "status": "warning" if r.warnings else "ok", "note": "；".join(r.warnings)})
@@ -457,6 +536,7 @@ def scan(project, element_index, low, high, count=11, cancel=None, progress=None
             rows.append({"value_m": float(value), "min_r86_m": float("nan"), "focus_z_m": float("nan"),
                          "transmission": float("nan"), "theta86_rad": float("nan"),
                          "focus_bracket_m": float("nan"), "boundary_minimum": None,
+                         **_scan_beam_axes({}),
                          "backend": "not_run", "backend_reason": "参数或能量无效",
                          "status": "error", "note": str(exc)})
         if progress:
@@ -488,6 +568,8 @@ def result_summary(result):
                "energy_inside_2r86": float(np.interp(2 * result.r86[k], radii, energy))}
     return {"quality": quality, "provenance": result.provenance, "endpoint_r86_m": float(result.r86[-1]), "focus_r86_m": float(result.r86[k]),
             "focus_z_m": float(result.z[k]), "theta86_rad": result.theta86,
+            "beam_axes": {axis: {**values, "diameter_m": values["diameter_m"].tolist()}
+                          for axis, values in result.beam_axes.items()},
             "transmission": float(result.transmission[-1]), "focus": result.focus,
             "profile_x_m": profile_x.tolist(), "focus_profile": profile.tolist(),
             "warnings": result.warnings, "project": asdict(p)}
@@ -551,6 +633,12 @@ def result_metadata(result, convergence_report=None):
             "definitions": {"gaussian_w_m": "无截断理想高斯强度 1/e² 半径参考",
                             "r86_m": "以光轴为圆心的 86% 包围能量半径",
                             "theta86_rad": "末个启用元件出射角谱的 86% 包围能量半角",
+                            "beam_axes": "固定实验室 x/y 投影，全部光斑共同按质心计算，未旋转至主轴",
+                            "input_m2": "元件前入口相干复场的投影 M²，按位置与角度协方差计算，不可用时为空",
+                            "diameter_m": "沿传播 CSV 的 z 顺序排列，d4sigma_x_m 和 d4sigma_y_m 为各轴 4σ 全直径",
+                            "min_diameter_m": "末个启用元件面至终点各轴独立的最小采样直径，无元件时从入口起算",
+                            "min_z_m": "该轴首次取得最小采样直径的位置，boundary_minimum 表示边界也取得最小值",
+                            "half_angle_rad": "出射近轴角谱绕该轴平均角的 2σ 半角，硬边截光时需复核采样",
                             "intensity": "相对强度，未标定绝对功率",
                             "input_amplitude_scale": "求解时所有输入振幅除以此系数",
                             "input_power_integral": "按求解时的振幅尺度计算，和保存的强度处于同一尺度"},
@@ -564,6 +652,9 @@ def export_result(result, path, convergence_report=None, *, expected=None):
     from .model import save_project
     rows = [{"z_m": float(z), "gaussian_w_m": float(w), "r86_m": float(r), "transmission": float(t)}
             for z, w, r, t in zip(result.z, result.gaussian_w, result.r86, result.transmission)]
+    for axis, values in result.beam_axes.items():
+        for row, diameter in zip(rows, values["diameter_m"]):
+            row[f"d4sigma_{axis}_m"] = float(diameter)
 
     def write_files(csv_path, project_path, meta_path, energy_path):
         export_csv(rows, csv_path)

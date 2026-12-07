@@ -1,4 +1,5 @@
 """验证计算内核和模型，覆盖解析基准、衍射、扫描、取消与导出。"""
+import csv
 import threading
 import json
 from pathlib import Path
@@ -13,6 +14,93 @@ def small(**kwargs):
     args = dict(grid=256, samples=17, elements=[])
     args.update(kwargs)
     return Project(**args)
+
+
+@pytest.mark.parametrize(("modes", "factors"), [
+    ([Mode()], (1, 1)),
+    ([Mode("HG", 1, 0)], (3, 1)),
+    ([Mode("HG", 0, 1)], (1, 3)),
+    ([Mode("LG", 1, -1)], (4, 4)),
+    ([Mode("HG", 1, 0), Mode("HG", 0, 1)], (2, 2)),
+])
+def test_projected_beam_axes_match_free_modes_away_from_waist(modes, factors):
+    p = small(grid=128, waist_z=.15, modes=modes, focus_refinement=0)
+    result = simulate(p)
+    for axis, factor in zip("xy", factors):
+        values = result.beam_axes[axis]
+        assert values["input_m2"] == pytest.approx(factor, rel=1e-9)
+        assert values["half_angle_rad"] == pytest.approx(np.sqrt(factor) * p.wavelength / (np.pi * p.waist))
+        np.testing.assert_allclose(values["diameter_m"], 2 * np.sqrt(factor) * result.gaussian_w, rtol=1e-9)
+        assert values["min_diameter_m"] == pytest.approx(2 * np.sqrt(factor) * p.waist)
+        assert values["min_z_m"] == pytest.approx(.15)
+        assert values["boundary_minimum"] is False
+
+
+@pytest.mark.parametrize(("phase", "width_factor", "angle_factor"), [(0, 1, 2), (90, 2, 1)])
+def test_coherent_beam_centers_position_and_angle_separately(phase, width_factor, angle_factor):
+    p = small(grid=128, modes=[Mode(), Mode("HG", 1, 0, phase_deg=phase)])
+    axis = simulate(p).beam_axes["x"]
+    assert axis["input_m2"] == pytest.approx(np.sqrt(2))
+    assert axis["diameter_m"][0] == pytest.approx(2 * p.waist * np.sqrt(width_factor))
+    assert axis["half_angle_rad"] == pytest.approx(p.wavelength * np.sqrt(angle_factor) / (np.pi * p.waist))
+
+
+def test_beam_axes_find_separate_sampled_minima_after_last_enabled_element():
+    p = small(grid=128, length=.8, modes=[Mode(), Mode("HG", 2, 0, phase_deg=-90)],
+              elements=[Element("aperture", .1, .005), Element("lens", .7, .15, enabled=False)])
+    result = simulate(p)
+    assert result.beam_axes["x"]["min_z_m"] > .1
+    assert result.beam_axes["y"]["min_z_m"] == .1
+    assert result.beam_axes["x"]["boundary_minimum"] is False
+    assert result.beam_axes["y"]["boundary_minimum"] is True
+    for axis, projection in zip("xy", (1, 2)):
+        marginal = result.intensity.sum(axis=projection, dtype=np.float64)
+        center = (marginal @ result.x) / marginal.sum(axis=1)
+        diameter = 4 * np.sqrt(np.average((result.x - center[:, None])**2, axis=1, weights=marginal))
+        values = result.beam_axes[axis]
+        np.testing.assert_allclose(values["diameter_m"], diameter, rtol=1e-7)
+        assert values["min_diameter_m"] == pytest.approx(diameter[result.z >= .1].min())
+
+
+def test_input_quality_precedes_entrance_lens_and_output_angle_includes_it():
+    p = small(grid=256, elements=[Element("lens", 0, .2)])
+    result = simulate(p)
+    for axis in result.beam_axes.values():
+        assert axis["input_m2"] == pytest.approx(1)
+        assert axis["half_angle_rad"] == pytest.approx(result.reference["divergence"])
+        assert len(axis["diameter_m"]) == len(result.z)
+    assert len(result.z) > p.samples
+
+
+def test_unresolved_input_quality_is_json_null_and_blocked_beam_still_fails():
+    result = simulate(small(grid=128, waist=1e-7, focus_refinement=0))
+    metadata = json.loads(json.dumps(result_metadata(result), allow_nan=False))
+    assert metadata["metrics"]["beam_axes"]["x"]["input_m2"] is None
+    assert any("M²" in warning for warning in result.warnings)
+    blocked = small(grid=128, modes=[Mode("HG", 1, 0)], elements=[Element("aperture", 0, 1e-7)])
+    with pytest.raises(ValueError, match="光场能量"):
+        simulate(blocked)
+
+
+def test_beam_axis_exports_include_curves_and_failed_scan_columns(tmp_path):
+    p = small(grid=128, elements=[Element()], modes=[Mode("HG", 1, 0)])
+    result = simulate(p)
+    path = tmp_path / "beam.csv"
+    export_result(result, path)
+    metadata = json.loads((tmp_path / "beam.csv.meta.json").read_text(encoding="utf-8"))
+    with path.open(encoding="utf-8-sig") as stream:
+        planes = list(csv.DictReader(stream))
+    for axis in "xy":
+        summary = metadata["metrics"]["beam_axes"][axis]
+        assert summary["input_m2"] == pytest.approx(3 if axis == "x" else 1)
+        assert [float(row[f"d4sigma_{axis}_m"]) for row in planes] == summary["diameter_m"]
+    rows = scan(p, 0, 0, .24, count=3)
+    export_csv(rows, tmp_path / "scan.csv")
+    assert rows[0]["status"] == "error"
+    assert rows[0]["input_m2_x"] is None
+    assert rows[1]["min_d4sigma_y_m"] == result.beam_axes["y"]["min_diameter_m"]
+    assert rows[1]["min_d4sigma_x_z_m"] == result.beam_axes["x"]["min_z_m"]
+    assert rows[1]["half_angle_y_rad"] == result.beam_axes["y"]["half_angle_rad"]
 
 
 def test_propagation_uses_only_one_axis_of_phase_exponentials_per_plane(monkeypatch):

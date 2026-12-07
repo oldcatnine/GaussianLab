@@ -186,5 +186,7 @@
   "docs/release-validation-v4.1.0.md": "V4.1.0 最后一轮源码全量检测的实际证据与边界。",
   "docs/source-validation-v4.1.0.json": "V4.1.0 全量源码、专项及实际 CPU/CUDA 冒烟的机器可读证据。",
   "docs/USER_GUIDE-v4.1.1.md": "V4.1.1 启动、传播计算、磁盘存储和观察面切换的操作说明。",
-  "docs/release-notes-v4.1.1.md": "V4.1.1 的传播、磁盘写入和三维交互改动及性能实测。"
+  "docs/release-notes-v4.1.1.md": "V4.1.1 的传播、磁盘写入和三维交互改动及性能实测。",
+  "docs/USER_GUIDE-v4.1.2.md": "V4.1.2 教学用 CPU 启动、双轴光斑读数与参数扫描操作。",
+  "docs/release-notes-v4.1.2.md": "V4.1.2 指标定义、工作区调整与发行验证记录。"
 }

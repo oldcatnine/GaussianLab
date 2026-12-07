@@ -185,6 +185,12 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.beam_result = r
         ax.plot(r.z * 1e3, r.gaussian_w * 1e6, color=BLUE, lw=1.7, label="理想高斯参考 w")
         ax.plot(r.z * 1e3, r.r86 * 1e6, color=ORANGE, lw=1.5, label="衍射 r86")
+        for axis, color, style in (("x", "#047857", "--"), ("y", "#7c3aed", "-.")):
+            values = r.beam_axes.get(axis)
+            if values:
+                ax.plot(r.z * 1e3, values["diameter_m"] * .5e6, color=color, ls=style,
+                        lw=1.4, label=f"{axis} · D4σ/2")
+
         self.beam_cursor = ax.axvline(r.z[index] * 1e3, color="#64748b", ls="--", lw=.9)
         for e in r.project.ordered():
             ax.axvline(e.z * 1e3, color="#94a3b8", alpha=.5, lw=.7)

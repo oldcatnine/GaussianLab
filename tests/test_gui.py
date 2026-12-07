@@ -185,20 +185,89 @@ def test_scan_export_keeps_batch_selected_before_dialog(window, monkeypatch, tmp
     assert (metadata["low_m"], metadata["high_m"], metadata["count"]) == (.1, .14, 5)
 
 
-def test_scan_table_exports_its_rows_from_results_workspace(window, app, monkeypatch, tmp_path):
+def test_scan_table_has_one_csv_export_after_switching_workspaces(window, app, monkeypatch, tmp_path):
     p = window.read_project()
     options = (0, .1, .14, 3)
     window.job = Job("scan", p, options)
     window.job_done(scan(p, *options))
-    window.workspace.setCurrentIndex(1)
     window.bottom.setCurrentIndex(2)
+    window.workspace.setCurrentIndex(1)
+    assert not window.bottom.isTabVisible(2)
+    window.workspace.setCurrentIndex(2)
     app.processEvents()
     assert window.scan_table.isVisible()
-    path = tmp_path / "scan-from-results.csv"
+    assert not window.bottom.cornerWidget().isVisible()
+    path = tmp_path / "scan-table.csv"
     monkeypatch.setattr(window, "choose_path", lambda *_: str(path))
-    window.export_bottom()
+    QTest.mouseClick(window.export_csv_button, Qt.LeftButton)
     lines = path.read_text(encoding="utf-8-sig").splitlines()
     assert len(lines) == 4 and lines[0].startswith("value_m,")
+
+
+def test_workspace_tabs_follow_task_and_restore_each_selection(window):
+    def pages():
+        return [i for i in range(window.bottom.count()) if window.bottom.isTabVisible(i)]
+
+    result = window.result
+    window.workspace.setCurrentIndex(1)
+    assert pages() == [0, window.compare_tab, 4]
+    window.bottom.setCurrentIndex(4)
+    window.workspace.setCurrentIndex(2)
+    assert pages() == [1, 2]
+    assert window.bottom.currentWidget() is window.scan_plot
+    assert window.bottom.cornerWidget().isVisible()
+    window.display_mode.setCurrentIndex(window.display_mode.findData("none"))
+    assert pages() == [2]
+    assert window.bottom.currentWidget() is window.scan_table
+    window.display_mode.setCurrentIndex(window.display_mode.findData("2d"))
+    assert window.bottom.currentWidget() is window.scan_plot
+    window.workspace.setCurrentIndex(1)
+    assert window.bottom.currentIndex() == 4
+    window.job = Job("simulate", result.project)
+    window.job_done(result)
+    assert window.bottom.currentIndex() == 4
+    assert window.result is result
+
+
+def test_projected_metrics_show_full_width_and_plot_radius_in_micrometres(window):
+    """用非对称读数区分直径、半径、边界最小值和不可用的输入品质。"""
+    result = simulate(window.result.project)
+    result.beam_axes = {
+        "x": dict(input_m2=3., diameter_m=np.full(len(result.z), 120e-6),
+                  min_diameter_m=120e-6, min_z_m=.125, boundary_minimum=False, half_angle_rad=.003),
+        "y": dict(input_m2=None, diameter_m=np.full(len(result.z), 80e-6),
+                  min_diameter_m=80e-6, min_z_m=.4, boundary_minimum=True, half_angle_rad=.002),
+    }
+    window.job = Job("simulate", result.project)
+    window.job_done(result)
+    assert window.axis_summary.isHidden()
+    window.workspace.setCurrentIndex(1)
+    assert window.axis_summary.isVisible()
+    x, y = ([label.text() for label in window.axis_values[axis]] for axis in ("x", "y"))
+    assert list(map(float, x)) == pytest.approx([3, 120, 125, 3])
+    assert y[0] == "—" and "边界" in y[2] and "400" in y[2]
+    curves = {line.get_label(): line.get_ydata() for line in window.beam_plot.ax.lines}
+    np.testing.assert_allclose(curves["x · D4σ/2"], 60)
+    np.testing.assert_allclose(curves["y · D4σ/2"], 40)
+    legacy = simulate(result.project)
+    legacy.beam_axes = {}
+    window.job = Job("simulate", legacy.project)
+    window.job_done(legacy)
+    assert all(label.text() == "—" for row in window.axis_values.values() for label in row)
+    assert len(window.beam_plot.ax.get_legend().get_texts()) == 2
+
+
+def test_scan_rows_explain_projected_widths_without_hiding_status(window):
+    p = window.result.project
+    options = (0, .1, .14, 3)
+    rows = scan(p, *options)
+    rows[0].update(min_d4sigma_x_m=123e-6, min_d4sigma_x_z_m=.15, d4sigma_x_boundary_minimum=True,
+                   min_d4sigma_y_m=85e-6, min_d4sigma_y_z_m=.16, d4sigma_y_boundary_minimum=False)
+    window.job = Job("scan", p, options)
+    window.job_done(rows)
+    hint = window.scan_table.item(0, 1).toolTip()
+    assert all(value in hint for value in ("D4σ", "123", "μm", "150", "mm", "边界", "85", "160"))
+    assert window.scan_table.item(0, 4).text() in ("成功", "警告")
 
 
 def test_export_refuses_sidecar_appearing_after_confirmation_check(window, monkeypatch, tmp_path):

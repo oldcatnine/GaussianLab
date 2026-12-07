@@ -24,6 +24,8 @@ def run(output: Path):
     requested = os.environ.get("GAUSSIANLAB_SMOKE_BACKEND", "cpu")
     try:
         assert f"V{__version__}" in window.windowTitle()
+        report["default_backend"] = window.backend_choice.currentData()
+        assert report["default_backend"] == "cpu"
         for name, slug in (("单透镜聚焦", "focus"), ("双透镜扩束", "expander"), ("光阑衍射", "diffraction")):
             p = preset(name)
             start = time.perf_counter()
@@ -31,6 +33,7 @@ def run(output: Path):
             assert result.provenance["backend"]["used"] == requested, result.provenance["backend"]
             assert result.intensity.shape[1:] == (p.grid, p.grid) == (1024, 1024)
             assert result.r86.min() > 0
+            assert all(abs(result.beam_axes[axis]["input_m2"] - 1) < 1e-5 for axis in "xy")
             assert .1 < result.transmission[-1] < 1.000001
             if slug == "focus":
                 assert abs(result.reference['waist_z'] - .21971515816) < 1e-8
@@ -52,6 +55,7 @@ def run(output: Path):
         rows = scan(p, 0, .0006, .0012, 3, backend=requested)
         assert all(r["status"] in ("ok", "warning") for r in rows)
         assert rows[0]["transmission"] < rows[-1]["transmission"]
+        assert all(row["min_d4sigma_x_m"] > 0 and row["half_angle_y_rad"] > 0 for row in rows)
         export_csv(rows, output / "scan.csv")
         window.plane_slider.setValue(0)
         window.advance_plane()
@@ -117,6 +121,11 @@ def run(output: Path):
             result = simulate(q, backend=requested)
             assert result.provenance["backend"]["used"] == requested
             assert result.r86.min() > 0
+            if family == "HG":
+                axes = result.beam_axes
+                assert abs(axes["x"]["input_m2"] - 3) < .01 and abs(axes["y"]["input_m2"] - 5) < .01
+                assert axes["x"]["diameter_m"][0] < axes["y"]["diameter_m"][0]
+                report["asymmetric_input"] = {axis: axes[axis]["input_m2"] for axis in "xy"}
         report["higher_modes"] = ["HG12", "LG12"]
         report.update({"scan_points": len(rows), "scan_statuses": [row["status"] for row in rows],
                        "exported_plots": exported, "formats": ["png", "svg", "pdf"],

@@ -17,6 +17,28 @@ def user_app():
     return QApplication.instance() or QApplication([])
 
 
+def test_fresh_window_requests_cpu_for_full_calculation(user_app):
+    """首次完整计算直接请求 CPU，同时允许手动选择自动或 CUDA。"""
+    window = MainWindow(auto_compute=False, display_mode='none')
+    try:
+        assert window.backend_choice.currentData() == 'cpu'
+        assert window.backend_choice.findData('auto') >= 0
+        assert window.backend_choice.findData('cuda') >= 0
+        window.fill_project(Project(grid=128, samples=17, focus_refinement=0))
+        window.run_button.click()
+        assert window.job.wait(10000)
+        user_app.processEvents()
+        assert window.result is not None, window.status.text()
+        backend = window.result.provenance['backend']
+        assert backend['requested'] == backend['used'] == 'cpu'
+    finally:
+        window.confirm_project_replacement = lambda: True
+        window.close()
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        user_app.processEvents()
+
+
 @pytest.fixture
 def user_window(user_app):
     window = MainWindow(auto_compute=False, display_mode='2d')

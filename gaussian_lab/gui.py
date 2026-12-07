@@ -12,10 +12,10 @@ from pathlib import Path
 import threading
 import sys
 import numpy as np
-from PySide6.QtCore import Qt, QThread, Signal, Slot, QTimer, QSettings
+from PySide6.QtCore import Qt, QThread, Signal, Slot, QTimer, QSettings, QSignalBlocker
 from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QInputDialog, QComboBox, QDoubleSpinBox, QSpinBox, QTableWidget, QTableWidgetItem,
+    QLabel, QPushButton, QInputDialog, QGridLayout, QComboBox, QDoubleSpinBox, QSpinBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QTabWidget, QSlider, QFileDialog, QMessageBox, QProgressBar, QSplitter,
     QFormLayout, QGroupBox, QCheckBox, QAbstractItemView, QScrollArea, QStackedWidget,
     QStyle, QStyleOptionSpinBox, QAbstractSpinBox)
@@ -344,7 +344,7 @@ class MainWindow(QMainWindow):
         performance_box = QGroupBox("计算与交互")
         performance_form = QFormLayout(performance_box)
         self.backend_choice = RefinedComboBox()
-        for text, key in (("自动选择", "auto"), ("CPU 兼容模式", "cpu"), ("CUDA 优先", "cuda")):
+        for text, key in (("CPU（默认）", "cpu"), ("自动选择", "auto"), ("CUDA 优先", "cuda")):
             self.backend_choice.addItem(text, key)
         self.backend_choice.setToolTip("CUDA 不可用时回退 CPU；自动模式小网格优先 CPU。便携版首次 CUDA 需联网补充约 3.6 MB 头文件并建立缓存。")
         self.backend_choice.currentIndexChanged.connect(self.mark_dirty)
@@ -474,6 +474,19 @@ class MainWindow(QMainWindow):
             self.cards.append(card)
             metrics.addWidget(card)
         rv.addLayout(metrics)
+        self.axis_summary = QGroupBox("双轴光束指标 · 固定 x/y 投影")
+        self.axis_summary.setToolTip("入射 M² 由相干复光场计算；最小直径取最后启用元件后的已计算观察面。")
+        axis_layout = QGridLayout(self.axis_summary)
+        for col, title in enumerate(("方向", "入射 M²", "最小 D4σ / μm", "最小值 z / mm", "出射半角 / mrad")):
+            axis_layout.addWidget(QLabel(title), 0, col)
+        self.axis_values = {}
+        for row, axis in enumerate("xy", 1):
+            axis_layout.addWidget(QLabel(axis), row, 0)
+            values = [QLabel("—") for _ in range(4)]
+            for col, label in enumerate(values, 1):
+                axis_layout.addWidget(label, row, col)
+            self.axis_values[axis] = values
+        rv.addWidget(self.axis_summary)
         main_views = QSplitter(Qt.Horizontal)
         self.scene_frame = QWidget()
         sv = QVBoxLayout(self.scene_frame)
@@ -539,7 +552,7 @@ class MainWindow(QMainWindow):
         self.bottom = QTabWidget()
         self.beam_plot, self.scan_plot = PlotCanvas(), PlotCanvas()
         self.bottom.addTab(self.beam_plot, "轴向传播")
-        self.bottom.addTab(self.scan_plot, "参数扫描")
+        self.bottom.addTab(self.scan_plot, "扫描曲线")
         self.scan_table = QTableWidget()
         self.scan_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.bottom.addTab(self.scan_table, "扫描数据")
@@ -568,7 +581,6 @@ class MainWindow(QMainWindow):
         self.compare_plot = PlotCanvas()
         compare_layout.addWidget(self.compare_plot, 1)
         self.compare_tab = self.bottom.addTab(compare_panel, "A/B 对比")
-        self.bottom.currentChanged.connect(lambda _: self.update_workspace_views())
         longitudinal_panel = QWidget()
         longitudinal_layout = QVBoxLayout(longitudinal_panel)
         longitudinal_layout.addWidget(button("从当前结果生成纵向强度图", self.show_longitudinal), 0, Qt.AlignLeft)
@@ -577,6 +589,8 @@ class MainWindow(QMainWindow):
         longitudinal_layout.addWidget(self.longitudinal_plot, 1)
         self.bottom.addTab(longitudinal_panel, "纵向强度")
         self.bottom.setCornerWidget(button("导出本页", self.export_bottom))
+        self.workspace_pages = {1: 0, 2: 1}
+        self.bottom.currentChanged.connect(lambda _: self.update_workspace_views())
         self.bottom.setMinimumHeight(200)
         views.addWidget(self.bottom)
         views.setStretchFactor(0, 5)
@@ -633,10 +647,25 @@ class MainWindow(QMainWindow):
         self.scan_panel.setVisible(index == 2)
         self.source_panel.setVisible(index != 2)
         self.element_panel.setVisible(index != 2)
-        if index == 2:
-            self.bottom.setCurrentIndex(2 if self.display_mode.currentData() == "none" else 1)
-        elif index == 1 and self.bottom.currentIndex() in (1, 2):
-            self.bottom.setCurrentIndex(0)
+        self.sync_workspace_tabs()
+
+    def sync_workspace_tabs(self):
+        """每个工作区记住自己的分析页，仅计算时临时切到扫描表。"""
+        workspace = self.workspace.currentIndex()
+        compute_only = self.display_mode.currentData() == "none"
+        if workspace == 2:
+            pages = (2,) if compute_only else (1, 2)
+        else:
+            pages = () if compute_only else (0, self.compare_tab, 4)
+        with QSignalBlocker(self.bottom):
+            for page in pages:
+                self.bottom.setTabVisible(page, True)
+            if pages:
+                selected = self.workspace_pages.get(workspace, 0)
+                self.bottom.setCurrentIndex(selected if selected in pages else pages[0])
+            for page in range(self.bottom.count()):
+                if page not in pages:
+                    self.bottom.setTabVisible(page, False)
         self.update_workspace_views()
 
     def update_workspace_views(self):
@@ -644,11 +673,18 @@ class MainWindow(QMainWindow):
             return
         index = self.workspace.currentIndex()
         compute_only = self.display_mode.currentData() == "none"
+        page = self.bottom.currentIndex()
+        if index in self.workspace_pages and not compute_only:
+            self.workspace_pages[index] = page
+        export = self.bottom.cornerWidget()
+        export.setVisible(page != 2)
+        export.setText("导出扫描图" if index == 2 else "导出本页")
         show_upper = index == 0 or (index == 1 and (compute_only or self.bottom.currentIndex() != self.compare_tab))
         self.scene_frame.setVisible(index == 0 or (index == 1 and compute_only))
         self.bottom.setVisible(index == 2 or (index == 1 and not compute_only))
         self.upper_view.setVisible(show_upper)
         self.main_views.setVisible(show_upper)
+        self.axis_summary.setVisible(index == 1)
         self.observer_bar.setVisible(index != 2)
         self.export_csv_button.setText("导出扫描表" if index == 2 else "导出传播数据")
 
@@ -700,11 +736,7 @@ class MainWindow(QMainWindow):
         else:
             self.scene_stack.setCurrentWidget(self.schematic_plot if mode == "2d" else self.compute_placeholder)
         self.tabs.setVisible(mode != "none")
-        for tab in (0, 1, self.compare_tab, 4):
-            self.bottom.setTabVisible(tab, mode != "none")
-        if mode == "none" and self.workspace.currentIndex() == 2:
-            self.bottom.setCurrentIndex(2)
-        self.update_workspace_views()
+        self.sync_workspace_tabs()
         self.reset_view_button.setEnabled(mode == "3d")
         self.scene_caption.setText({"3d":"3D 光路 · r86 示意 · 横向 ×25", "2d":"2D 光路 · 无 VTK 渲染", "none":"仅计算 · 保留数值结果"}[mode])
         if mode == "none":
@@ -1163,7 +1195,21 @@ class MainWindow(QMainWindow):
                     f"{item['transmission']*100:.2f}")
                 label = {"ok": "成功", "warning": "警告", "error": "失败"}[item["status"]]
                 for col, value in enumerate((f"{item['value_m']*1e3:.12g}", *metrics, label, item["note"])):
-                    self.scan_table.setItem(row, col, QTableWidgetItem(value))
+                    cell = QTableWidgetItem(value)
+                    if col == 1 and not failed:
+                        axes = []
+                        for axis in "xy":
+                            diameter = item.get(f"min_d4sigma_{axis}_m")
+                            position = item.get(f"min_d4sigma_{axis}_z_m")
+                            angle = item.get(f"half_angle_{axis}_rad")
+                            if diameter is not None and position is not None:
+                                boundary = "（边界）" if item.get(f"d4sigma_{axis}_boundary_minimum") else ""
+                                text = f"{axis}：最小 D4σ {diameter*1e6:.2f} μm，z={position*1e3:.2f} mm{boundary}"
+                                if angle is not None:
+                                    text += f"，出射半角 {angle*1e3:.3g} mrad"
+                                axes.append(text)
+                        cell.setToolTip("\n".join(axes))
+                    self.scan_table.setItem(row, col, cell)
             self.scan_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
             self.workspace.setCurrentIndex(2)
             self.bottom.setCurrentIndex(2 if self.display_mode.currentData() == "none" else 1)
@@ -1214,6 +1260,17 @@ class MainWindow(QMainWindow):
             self.cards[1].setToolTip(f"焦区细化 {result.focus['levels']} 级；括区宽 {result.focus['axial_bracket_width_m']*1e3:.4f} mm。横向分位平台仍需复核。")
             self.cards[2].setText(f"参考 θ / 衍射 θ86\n{ref['divergence']*1e3:.2f} / {result.theta86*1e3:.2f} mrad")
             self.cards[3].setText(f"系统透过率 / 末端\n{result.transmission[-1]*100:.2f} %")
+            for axis, labels in self.axis_values.items():
+                measurements = result.beam_axes.get(axis, {})
+                columns = (("input_m2", 1), ("min_diameter_m", 1e6),
+                           ("min_z_m", 1e3), ("half_angle_rad", 1e3))
+                for label, (key, scale) in zip(labels, columns):
+                    value = measurements.get(key)
+                    display = "—" if value is None else f"{value*scale:.5g}"
+                    if key == "min_z_m" and value is not None and measurements.get("boundary_minimum"):
+                        display += "（边界）"
+                    label.setText(display)
+
             if changed:
                 self.plane_slider.blockSignals(True)
                 self.plane_slider.setRange(0, len(result.z)-1)
@@ -1222,8 +1279,6 @@ class MainWindow(QMainWindow):
                 self.draw_plane()
             self.status.setText("；".join(result.warnings) if result.warnings else
                                 "计算完成 · 采样诊断无明显异常；尚需网格与窗口收敛验证 · 高斯与 r86 指标不同")
-            if self.workspace.currentIndex() != 2:
-                self.bottom.setCurrentIndex(0)
         if self.job.kind == "scan":
             self.result_state.setText("扫描为任务参数快照 · 主场景与指标卡保留上次光场结果")
         elif self.job.kind == "convergence":
