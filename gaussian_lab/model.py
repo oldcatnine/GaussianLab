@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass, field
 import json
 import math
 from pathlib import Path
+from sys import float_info
 from tempfile import TemporaryDirectory
 
 
@@ -46,6 +47,9 @@ class Project:
     modes: list[Mode] = field(default_factory=lambda: [Mode()])
     memory_limit_mib: int = 384
     storage_mode: str = "auto"
+    # 空值沿用相干模式的自动读数，手动值用于该轴的等效二阶矩参考传播。
+    input_m2_x: float | None = None
+    input_m2_y: float | None = None
 
     def validate(self):
         if not isinstance(self.name, str):
@@ -55,6 +59,9 @@ class Project:
             raise ValueError("光源与距离参数必须为有限数值")
         if min(self.wavelength, self.waist, self.length, self.window) <= 0:
             raise ValueError("波长、束腰、传播长度和窗口必须大于零")
+        for axis, value in (("x", self.input_m2_x), ("y", self.input_m2_y)):
+            if value is not None and (type(value) not in (int, float) or not 1 <= value <= float_info.max):
+                raise ValueError(f"{axis} 轴手动入射 M² 须为空或大于等于 1 的有限数")
         if type(self.grid) is not int or self.grid not in (128, 256, 512, 1024, 2048, 4096):
             raise ValueError("网格须为 128、256、512、1024、2048 或 4096")
         if type(self.samples) is not int or not 17 <= self.samples <= 2049:
@@ -149,6 +156,9 @@ def from_dict(data):
 def save_project(project, path):
     project.validate()
     data = asdict(project)
+    for key in ("input_m2_x", "input_m2_y"):
+        if data[key] is None:
+            del data[key]
     for element in data["elements"]:
         if element["clear_diameter"] is None:
             del element["clear_diameter"]

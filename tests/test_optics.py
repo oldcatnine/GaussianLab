@@ -16,6 +16,89 @@ def small(**kwargs):
     return Project(**args)
 
 
+def test_manual_m2_roundtrip_and_legacy_auto(tmp_path):
+    path = tmp_path / "光束.json"
+    path.write_text(json.dumps({"schema_version": 1, "units": "SI", "project": {"grid": 128, "samples": 17}}),
+                    encoding="utf-8")
+    project = load_project(path)
+    assert project.input_m2_x is None and project.input_m2_y is None
+    assert simulate(project).reference["manual_m2_axes"] == {}
+    project.input_m2_y = 1.75
+    save_project(project, path)
+    assert "input_m2_x" not in json.loads(path.read_text(encoding="utf-8"))["project"]
+    assert load_project(path).input_m2_y == 1.75
+    assert load_project(path).clone() == project
+
+
+@pytest.mark.parametrize("value", [0.99, np.inf, np.nan, True, "2"])
+def test_manual_m2_rejects_invalid_values(value):
+    project = small()
+    project.input_m2_y = value
+    with pytest.raises(ValueError, match="M²"):
+        project.validate()
+
+
+def test_manual_m2_free_reference_uses_input_waist_without_changing_coherent_field():
+    project = small(grid=128, waist_z=.15, focus_refinement=0, modes=[Mode("HG", 1, 0)])
+    baseline = simulate(project)
+    project.input_m2_x, project.input_m2_y = 1., 3.
+    result = simulate(project)
+    np.testing.assert_array_equal(result.intensity, baseline.intensity)
+    np.testing.assert_array_equal(result.gaussian_w, baseline.gaussian_w)
+    for axis, factor in (("x", 1.), ("y", 3.)):
+        actual = result.beam_axes[axis]
+        assert actual["input_m2"] == pytest.approx(3 if axis == "x" else 1)
+        np.testing.assert_array_equal(actual["diameter_m"], baseline.beam_axes[axis]["diameter_m"])
+        reference = result.reference["manual_m2_axes"][axis]
+        angle = factor * project.wavelength / (np.pi * project.waist)
+        assert reference["input_m2"] == factor
+        assert reference["half_angle_rad"] == pytest.approx(angle)
+        assert reference["waist_z_m"] == pytest.approx(project.waist_z)
+        assert reference["waist_diameter_m"] == pytest.approx(2 * project.waist)
+        expected = 2 * np.hypot(project.waist, angle * (result.z - project.waist_z))
+        np.testing.assert_allclose(reference["diameter_m"], expected, rtol=1e-12)
+
+
+def test_manual_m2_lens_reference_exports_and_ignores_clipping(tmp_path):
+    lens = Element("lens", 0, .2)
+    project = small(grid=128, elements=[lens])
+    project.input_m2_x = 2.
+    result = simulate(project)
+    assert len(result.z) > project.samples
+    axes = result.reference["manual_m2_axes"]
+    assert set(axes) == {"x"}
+    reference = axes["x"]
+    # 腰面贴近透镜时，由入射位置与发散角的独立方差相加得到各面宽度。
+    divergence = 2 * project.wavelength / (np.pi * project.waist)
+    outgoing = np.hypot(project.waist / lens.value, divergence)
+    expected = 2 * np.hypot(project.waist * (1 - result.z / lens.value), divergence * result.z)
+    np.testing.assert_allclose(reference["diameter_m"], expected, rtol=1e-12)
+    assert reference["half_angle_rad"] == pytest.approx(outgoing)
+    assert reference["waist_z_m"] == pytest.approx(project.waist**2 / (lens.value * outgoing**2))
+    assert reference["waist_diameter_m"] == pytest.approx(2 * project.waist * divergence / outgoing)
+    lens.clear_diameter = .0006
+    clipped = simulate(project)
+    assert clipped.transmission[-1] < .9
+    assert clipped.reference["manual_m2_axes"]["x"]["waist_diameter_m"] == reference["waist_diameter_m"]
+    assert any("手动 M²" in warning and "截光" in warning for warning in clipped.warnings)
+
+    path = tmp_path / "manual.csv"
+    export_result(result, path)
+    metadata = json.loads((tmp_path / "manual.csv.meta.json").read_text(encoding="utf-8"))
+    assert metadata["reference"]["manual_m2_axes"] == axes
+    assert load_project(tmp_path / "manual.project.json").input_m2_x == 2.
+    with path.open(encoding="utf-8-sig") as stream:
+        rows = list(csv.DictReader(stream))
+    assert all(float(row["manual_input_m2_x"]) == 2 for row in rows)
+    assert [float(row["manual_d4sigma_x_m"]) for row in rows] == reference["diameter_m"]
+    scan_rows = scan(project, 0, 0, .4, count=3)
+    export_csv(scan_rows, tmp_path / "manual-scan.csv")
+    assert scan_rows[0]["manual_waist_z_x_m"] is None
+    assert scan_rows[1]["manual_waist_z_x_m"] == reference["waist_z_m"]
+    assert scan_rows[1]["manual_input_m2_x"] == 2.
+    assert scan_rows[1]["input_m2_x"] == pytest.approx(1.)
+
+
 @pytest.mark.parametrize(("modes", "factors"), [
     ([Mode()], (1, 1)),
     ([Mode("HG", 1, 0)], (3, 1)),

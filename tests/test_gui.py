@@ -1644,3 +1644,32 @@ def test_memory_details_never_clip_when_panel_width_or_text_changes(window, app)
         following = form.itemAt(row + 1, type(form).ItemRole.SpanningRole).widget()
         assert label.geometry().bottom() < following.geometry().top()
         assert "结果数据" in label.text() and "结果超出上限" in label.text()
+
+
+def test_mode_family_text_fits_cell_and_popup_at_both_sidebar_widths(window, app):
+    """窄栏和宽栏都完整显示当前横模类型，弹出列表可直接辨认并点选两种模式。"""
+    from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+
+    window.mode_panel.show()
+    combo = window.mode_table.cellWidget(0, 0)
+    for width, family in ((330, "LG"), (420, "HG")):
+        window.parameter_scroll.setFixedWidth(width)
+        app.processEvents()
+        window.parameter_scroll.ensureWidgetVisible(combo)
+        app.processEvents()
+        option = QStyleOptionComboBox()
+        combo.initStyleOption(option)
+        field = combo.style().subControlRect(
+            QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo)
+        assert field.width() >= combo.fontMetrics().horizontalAdvance("HG") + 4
+        assert field.height() >= combo.fontMetrics().height()
+        combo.showPopup()
+        view = combo.view()
+        try:
+            assert QTest.qWaitForWindowExposed(view.window(), 3000)
+            assert view.viewport().width() >= view.sizeHintForColumn(0) + 2 * view.spacing()
+            index = combo.model().index(combo.findText(family), 0)
+            QTest.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(index).center())
+            assert combo.currentText() == family
+        finally:
+            combo.hidePopup()

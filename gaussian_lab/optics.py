@@ -3,7 +3,7 @@
 光场采用 exp(-r²/w²)，薄透镜相位为 -i k r²/(2f)。
 快速傅里叶传播具有周期性；诊断警告不能代替收敛验证。
 """
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import csv
 import json
 import hashlib
@@ -25,7 +25,7 @@ from bisect import bisect_right
 from functools import lru_cache
 
 
-ALGORITHM_VERSION = "fresnel-coherent-modes-d4sigma-v1"
+ALGORITHM_VERSION = "fresnel-coherent-modes-d4sigma-v2"
 
 
 def source_fingerprint():
@@ -86,6 +86,29 @@ def output_gaussian(p):
     w0 = np.sqrt(p.wavelength * q.imag / np.pi)
     return {"waist_z": float(last - q.real), "waist": float(w0),
             "divergence": float(p.wavelength / (np.pi * w0)), "last_z": last}
+
+
+def _manual_m2_axes(project, positions):
+    """单独对手动轴做等效 q 传播。腰面 4σ 直径为两倍输入腰半径，末段束腰允许回推。"""
+    axes = {}
+    for axis, factor in (("x", project.input_m2_x), ("y", project.input_m2_y)):
+        if factor is None:
+            continue
+        # M²λ 仅用于无截光的参考曲线，相干场、衍射和角谱继续使用真实波长。
+        equivalent = replace(project, wavelength=project.wavelength * factor)
+        error = f"{axis} 轴手动 M² 参考超出数值范围，请检查输入参数"
+        try:
+            with np.errstate(over="raise", divide="raise", invalid="raise"):
+                diameter = 2 * analytic(equivalent, positions)
+                output = output_gaussian(equivalent)
+        except ArithmeticError as exc:
+            raise ValueError(error) from exc
+        if not np.isfinite(diameter).all() or not all(map(math.isfinite, output.values())):
+            raise ValueError(error)
+        axes[axis] = {"input_m2": float(factor), "diameter_m": diameter.tolist(),
+                      "waist_z_m": output["waist_z"], "waist_diameter_m": 2 * output["waist"],
+                      "half_angle_rad": output["divergence"]}
+    return axes
 
 
 def coordinates(p):
@@ -415,6 +438,8 @@ def _simulate(project, cancel, progress, engine):
         warnings.append("部分入口 M² 无法可靠计算，请加密网格并扩大窗口复核")
     if any(e.kind == "aperture" or e.clear_diameter is not None for e in p.ordered()):
         warnings.append("硬边截光时二阶矩对窗口和网格敏感，出射半角可能随加密增大，请结合 θ86 复核")
+        if p.input_m2_x is not None or p.input_m2_y is not None:
+            warnings.append("手动 M² 参考按理想薄透镜传播，忽略光阑和透镜口径造成的截光与衍射")
     if len(p.modes) != 1 or p.modes[0].n or p.modes[0].m:
         warnings.append("高阶/相干叠加输入：高斯 w、束腰与 θ 仅为基模包络参考，可查看 r86、θ86 和双轴二阶矩")
     order = xp.argsort(rr.ravel())
@@ -461,6 +486,7 @@ def _simulate(project, cancel, progress, engine):
         spatial_sigmas.insert(j, _projected_sigmas(x, selected_intensity, engine))
         powers = np.insert(powers, j, float(selected_intensity.sum() / input_energy))
     images = checkpoint_intensity(images, p, len(zs), force=True)
+    reference["manual_m2_axes"] = _manual_m2_axes(p, zs)
     result = Result(p, zs, x, images[:len(zs)], analytic(p, zs), sizes, np.asarray(powers),
                     theta, reference, list(dict.fromkeys(warnings)), focus, calculation_provenance())
     start = int(np.searchsorted(zs, propagation.starts[-1]))
@@ -489,7 +515,7 @@ def _simulate(project, cancel, progress, engine):
     return result
 
 
-def _scan_beam_axes(axes):
+def _scan_beam_axes(axes, project, manual_axes):
     """失败点也保留相同列，便于首行失败时导出完整扫描。"""
     columns = {}
     for name in "xy":
@@ -499,6 +525,13 @@ def _scan_beam_axes(axes):
         columns[f"min_d4sigma_{name}_z_m"] = values.get("min_z_m")
         columns[f"d4sigma_{name}_boundary_minimum"] = values.get("boundary_minimum")
         columns[f"half_angle_{name}_rad"] = values.get("half_angle_rad")
+        factor = getattr(project, f"input_m2_{name}")
+        if factor is not None:
+            reference = manual_axes.get(name, {})
+            columns[f"manual_input_m2_{name}"] = factor
+            columns[f"manual_waist_z_{name}_m"] = reference.get("waist_z_m")
+            columns[f"manual_waist_diameter_{name}_m"] = reference.get("waist_diameter_m")
+            columns[f"manual_half_angle_{name}_rad"] = reference.get("half_angle_rad")
     return columns
 
 
@@ -527,7 +560,7 @@ def scan(project, element_index, low, high, count=11, cancel=None, progress=None
                          "transmission": float(r.transmission[-1]), "theta86_rad": r.theta86,
                          "focus_bracket_m": r.focus["axial_bracket_width_m"],
                          "boundary_minimum": r.focus["boundary_minimum"],
-                         **_scan_beam_axes(r.beam_axes),
+                         **_scan_beam_axes(r.beam_axes, p, r.reference["manual_m2_axes"]),
                          "backend": r.provenance["backend"]["used"],
                          "backend_reason": r.provenance["backend"]["reason"],
                          "status": "warning" if r.warnings else "ok", "note": "；".join(r.warnings)})
@@ -536,7 +569,7 @@ def scan(project, element_index, low, high, count=11, cancel=None, progress=None
             rows.append({"value_m": float(value), "min_r86_m": float("nan"), "focus_z_m": float("nan"),
                          "transmission": float("nan"), "theta86_rad": float("nan"),
                          "focus_bracket_m": float("nan"), "boundary_minimum": None,
-                         **_scan_beam_axes({}),
+                         **_scan_beam_axes({}, p, {}),
                          "backend": "not_run", "backend_reason": "参数或能量无效",
                          "status": "error", "note": str(exc)})
         if progress:
@@ -635,6 +668,7 @@ def result_metadata(result, convergence_report=None):
                             "theta86_rad": "末个启用元件出射角谱的 86% 包围能量半角",
                             "beam_axes": "固定实验室 x/y 投影，全部光斑共同按质心计算，未旋转至主轴",
                             "input_m2": "元件前入口相干复场的投影 M²，按位置与角度协方差计算，不可用时为空",
+                            "manual_m2_axes": "手动轴用输入腰位、腰半径和 M²λ 做无截光参考传播。直径与传播 CSV 的 z 对齐，末段束腰可回推，半角为该段远场发散半角。相干复场和自动 M² 独立计算",
                             "diameter_m": "沿传播 CSV 的 z 顺序排列，d4sigma_x_m 和 d4sigma_y_m 为各轴 4σ 全直径",
                             "min_diameter_m": "末个启用元件面至终点各轴独立的最小采样直径，无元件时从入口起算",
                             "min_z_m": "该轴首次取得最小采样直径的位置，boundary_minimum 表示边界也取得最小值",
@@ -655,6 +689,10 @@ def export_result(result, path, convergence_report=None, *, expected=None):
     for axis, values in result.beam_axes.items():
         for row, diameter in zip(rows, values["diameter_m"]):
             row[f"d4sigma_{axis}_m"] = float(diameter)
+    for axis, values in result.reference.get("manual_m2_axes", {}).items():
+        for row, diameter in zip(rows, values["diameter_m"]):
+            row[f"manual_input_m2_{axis}"] = values["input_m2"]
+            row[f"manual_d4sigma_{axis}_m"] = diameter
 
     def write_files(csv_path, project_path, meta_path, energy_path):
         export_csv(rows, csv_path)

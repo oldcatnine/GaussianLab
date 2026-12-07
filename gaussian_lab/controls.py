@@ -59,6 +59,10 @@ class RefinedComboBox(QComboBox):
             QAbstractItemView::item {min-height:28px;padding:3px 8px;border-radius:5px;}
             QAbstractItemView::item:hover {background:#f1f5fa;}
             QAbstractItemView::item:selected {background:#e8f0fc;color:#174477;}
+            QTableWidget QComboBox {padding:2px 0 2px 3px;min-height:20px;border-radius:5px;}
+            QTableWidget QComboBox::drop-down {width:15px;}
+            QTableWidget QComboBox QAbstractItemView {padding:1px;}
+            QTableWidget QComboBox QAbstractItemView::item {padding:3px 2px;}
         """)
 
     def paintEvent(self, event):

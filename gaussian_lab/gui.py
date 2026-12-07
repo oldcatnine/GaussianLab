@@ -15,7 +15,7 @@ import numpy as np
 from PySide6.QtCore import Qt, QThread, Signal, Slot, QTimer, QSettings, QSignalBlocker
 from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QInputDialog, QGridLayout, QComboBox, QDoubleSpinBox, QSpinBox, QTableWidget, QTableWidgetItem,
+    QLabel, QPushButton, QInputDialog, QGridLayout, QLineEdit, QComboBox, QDoubleSpinBox, QSpinBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QTabWidget, QSlider, QFileDialog, QMessageBox, QProgressBar, QSplitter,
     QFormLayout, QGroupBox, QCheckBox, QAbstractItemView, QScrollArea, QStackedWidget,
     QStyle, QStyleOptionSpinBox, QAbstractSpinBox)
@@ -310,6 +310,16 @@ class MainWindow(QMainWindow):
                 widget.currentTextChanged.connect(self.mark_dirty)
             else:
                 widget.valueChanged.connect(self.mark_dirty)
+        self.manual_m2_inputs = {}
+        for axis in "xy":
+            editor = QLineEdit()
+            editor.setPlaceholderText("留空：按横模计算")
+            label = f"入射 M² {axis}"
+            editor.setAccessibleName(label)
+            editor.setToolTip("输入不小于 1 的实测值，计算该方向的二阶矩参考传播。留空时显示横模自动值。")
+            editor.textChanged.connect(self.mark_dirty)
+            self.manual_m2_inputs[axis] = editor
+            form.addRow(label, editor)
         left_layout.addWidget(source_box)
         self.sampling_info = QLabel()
         self.sampling_info.setWordWrap(True)
@@ -475,9 +485,9 @@ class MainWindow(QMainWindow):
             metrics.addWidget(card)
         rv.addLayout(metrics)
         self.axis_summary = QGroupBox("双轴光束指标 · 固定 x/y 投影")
-        self.axis_summary.setToolTip("入射 M² 由相干复光场计算；最小直径取最后启用元件后的已计算观察面。")
+        self.axis_summary.setToolTip("表中复场 M² 由相干输入光场计算；最小直径取最后启用元件后的已计算观察面。")
         axis_layout = QGridLayout(self.axis_summary)
-        for col, title in enumerate(("方向", "入射 M²", "最小 D4σ / μm", "最小值 z / mm", "出射半角 / mrad")):
+        for col, title in enumerate(("方向", "复场入射 M²", "最小 D4σ / μm", "最小值 z / mm", "出射半角 / mrad")):
             axis_layout.addWidget(QLabel(title), 0, col)
         self.axis_values = {}
         for row, axis in enumerate("xy", 1):
@@ -486,6 +496,10 @@ class MainWindow(QMainWindow):
             for col, label in enumerate(values, 1):
                 axis_layout.addWidget(label, row, col)
             self.axis_values[axis] = values
+        self.manual_m2_summary = WrappingLabel()
+        self.manual_m2_summary.setToolTip("等效二阶矩传播沿用输入束腰参数，并忽略口径截光。")
+        self.manual_m2_summary.hide()
+        axis_layout.addWidget(self.manual_m2_summary, 3, 0, 1, 5)
         rv.addWidget(self.axis_summary)
         main_views = QSplitter(Qt.Horizontal)
         self.scene_frame = QWidget()
@@ -821,6 +835,9 @@ class MainWindow(QMainWindow):
                 self.presets.setCurrentText(p.name)
             for widget, field, _, scale, _ in self.source_fields:
                 widget.setValue(getattr(p, field) * scale)
+            for axis, editor in self.manual_m2_inputs.items():
+                value = getattr(p, f"input_m2_{axis}")
+                editor.setText("" if value is None else str(value))
             self.samples.setValue(p.samples)
             self.memory_limit.setValue(p.memory_limit_mib)
             self.focus_refinement.setValue(p.focus_refinement)
@@ -964,9 +981,17 @@ class MainWindow(QMainWindow):
         source = [self.loaded_values[widget] if widget in self.loaded_values else
                   float(Decimal(str(widget.value())) / int(scale))
                   for widget, _, _, scale, _ in self.source_fields]
+        manual_m2 = {}
+        for axis, editor in self.manual_m2_inputs.items():
+            entry = editor.text().strip()
+            try:
+                manual_m2[f"input_m2_{axis}"] = float(entry) if entry else None
+            except ValueError as exc:
+                raise ValueError(f"入射 M² {axis} 请输入数值或留空") from exc
         project = Project(self.project_name, *source,
                        int(self.grid.currentText()), self.samples.value(), elements, self.focus_refinement.value(),
-                       modes=modes, memory_limit_mib=self.memory_limit.value(), storage_mode=self.storage_mode.currentData())
+                       modes=modes, memory_limit_mib=self.memory_limit.value(), storage_mode=self.storage_mode.currentData(),
+                       **manual_m2)
         return project.validate() if validate else project
 
     def add_element(self, kind):
@@ -1271,6 +1296,15 @@ class MainWindow(QMainWindow):
                         display += "（边界）"
                     label.setText(display)
 
+            manual = ref.get("manual_m2_axes", {})
+            lines = [
+                f"{axis} M²={values['input_m2']:g} · 束腰直径 {values['waist_diameter_m']*1e6:.4g} μm"
+                f" · z={values['waist_z_m']*1e3:.4g} mm · 半角 {values['half_angle_rad']*1e3:.4g} mrad"
+                for axis, values in manual.items()
+            ]
+            self.manual_m2_summary.setText("手动输入参考（忽略截光）\n" + " ｜ ".join(lines) if lines else "")
+            self.manual_m2_summary.setVisible(bool(lines))
+
             if changed:
                 self.plane_slider.blockSignals(True)
                 self.plane_slider.setRange(0, len(result.z)-1)
@@ -1437,7 +1471,8 @@ class MainWindow(QMainWindow):
         for label, field in (("波长", "wavelength"), ("束腰", "waist"), ("束腰位置", "waist_z"),
                              ("传播长度", "length"), ("窗口", "window"), ("网格", "grid"),
                              ("采样点数", "samples"), ("焦区细化", "focus_refinement"),
-                             ("光路元件", "elements"), ("横模", "modes")):
+                             ("光路元件", "elements"), ("横模", "modes"),
+                             ("手动 M² x", "input_m2_x"), ("手动 M² y", "input_m2_y")):
             if getattr(a.project, field) != getattr(b.project, field):
                 changed.append(label)
         if changed:

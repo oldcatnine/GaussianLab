@@ -57,6 +57,31 @@ def user_window(user_app):
     user_app.processEvents()
 
 
+def test_manual_incident_m2_reaches_result_and_restores_automatic_input(user_window):
+    """输入实测 x/y M² 后，窗口应把两轴值传给参考传播并区分复场结果。"""
+    window = user_window
+    window.manual_m2_inputs["x"].setText("2.75")
+    window.manual_m2_inputs["y"].setText("1.5")
+    project = window.read_project()
+    assert (project.input_m2_x, project.input_m2_y) == (2.75, 1.5)
+    window.job = Job("simulate", project)
+    result = simulate(project)
+    window.job_done(result)
+    window.workspace.setCurrentIndex(1)
+    assert "x M²=2.75" in window.manual_m2_summary.text()
+    assert "y M²=1.5" in window.manual_m2_summary.text()
+    assert "x · 手动 M² 参考" in [line.get_label() for line in window.beam_plot.ax.lines]
+    assert window.axis_values["x"][0].text() == "1"
+
+    window.fill_project(project)
+    assert window.manual_m2_inputs["x"].text() == "2.75"
+    window.manual_m2_inputs["x"].clear()
+    assert window.read_project().input_m2_x is None
+    window.manual_m2_inputs["x"].setText("0.9")
+    with pytest.raises(ValueError, match="M²"):
+        window.read_project()
+
+
 def test_comparison_survives_display_mode_roundtrip(user_window, tmp_path, monkeypatch):
     window = user_window
     window.pin_baseline()

@@ -105,6 +105,7 @@ def run(output: Path):
         window.mode_preset.setCurrentIndex(window.mode_preset.findData("TEM01+TEM10"))
         window.apply_mode_preset()
         window.mode_table.item(1, 4).setText("90")
+        window.manual_m2_inputs["x"].setText("2.75")
         window.compute()
         deadline = time.monotonic() + 90
         while (window.job.isRunning() or window.dirty) and time.monotonic() < deadline:
@@ -113,6 +114,11 @@ def run(output: Path):
         assert not window.job.isRunning() and not window.dirty, errors
         assert window.result.project.modes == [Mode("HG", 0, 1), Mode("HG", 1, 0, 1, 90)]
         assert window.result.provenance["backend"]["used"] == requested
+        reference = window.result.reference["manual_m2_axes"]
+        assert set(reference) == {"x"} and reference["x"]["input_m2"] == 2.75
+        assert len(reference["x"]["diameter_m"]) == len(window.result.z)
+        assert "x M²=2.75" in window.manual_m2_summary.text()
+        report["manual_input_m2"] = {"x": reference["x"]["input_m2"]}
         report["coherent_input"] = {"modes": 2, "phase_deg": 90,
                                      "backend": window.result.provenance["backend"]}
         for family in ("HG", "LG"):
