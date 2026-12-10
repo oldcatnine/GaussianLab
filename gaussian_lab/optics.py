@@ -683,7 +683,7 @@ def result_metadata(result, convergence_report=None):
 
 def export_result(result, path, convergence_report=None, *, expected=None):
     """将传播曲线、参数快照、完整指标及焦面包围能量曲线一并保存。"""
-    from .model import save_project
+    from .model import project_json
     rows = [{"z_m": float(z), "gaussian_w_m": float(w), "r86_m": float(r), "transmission": float(t)}
             for z, w, r, t in zip(result.z, result.gaussian_w, result.r86, result.transmission)]
     for axis, values in result.beam_axes.items():
@@ -696,7 +696,7 @@ def export_result(result, path, convergence_report=None, *, expected=None):
 
     def write_files(csv_path, project_path, meta_path, energy_path):
         export_csv(rows, csv_path)
-        save_project(result.project, project_path)
+        project_path.write_text(project_json(result.project), encoding="utf-8")
         meta_path.write_text(json.dumps(result_metadata(result, convergence_report), ensure_ascii=False, indent=2),
                              encoding="utf-8")
         rr = np.sqrt(np.add.outer(result.x**2, result.x**2))

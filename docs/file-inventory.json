@@ -235,6 +235,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.1.6.md",
+    "purpose": "V4.1.6 包围能量对比、图表分隔线和项目打开操作。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -647,6 +652,11 @@
   {
     "path": "docs/release-notes-v4.1.5.md",
     "purpose": "V4.1.5 滚轮防误改参数与折叠菜单布局修复记录。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v4.1.6.md",
+    "purpose": "V4.1.6 图表范围、布局与项目编码修复记录。",
     "optional_local": false
   },
   {

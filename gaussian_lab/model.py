@@ -153,7 +153,8 @@ def from_dict(data):
     return Project(**data).validate()
 
 
-def save_project(project, path):
+def project_json(project):
+    """校验项目并生成包含版本、单位与参数的 JSON 文本。"""
     project.validate()
     data = asdict(project)
     for key in ("input_m2_x", "input_m2_y"):
@@ -162,9 +163,13 @@ def save_project(project, path):
     for element in data["elements"]:
         if element["clear_diameter"] is None:
             del element["clear_diameter"]
+    return json.dumps({"schema_version": 1, "units": "SI", "project": data},
+                      ensure_ascii=False, indent=2)
+
+
+def save_project(project, path):
+    payload = project_json(project)
     target = Path(path).resolve()
-    payload = json.dumps({"schema_version": 1, "units": "SI", "project": data},
-                         ensure_ascii=False, indent=2)
     # 在同一文件系统写完并关闭临时文件，再替换目标。
     with TemporaryDirectory(prefix=".gaussianlab-save-", dir=target.parent) as directory:
         staged = Path(directory) / target.name
@@ -173,7 +178,7 @@ def save_project(project, path):
 
 
 def load_project(path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if data.get("schema_version") != 1 or data.get("units") != "SI":
         raise ValueError("不支持的项目版本或单位")
     return from_dict(data["project"])

@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 from gaussian_lab.model import Project, Mode, MODE_PRESET_KEYS, mode_preset, from_dict, save_project, load_project
-from gaussian_lab.optics import simulate, coordinates, initial_field, Cancelled
+from gaussian_lab.optics import simulate, coordinates, initial_field, Cancelled, export_result
 from gaussian_lab.memory import estimate_memory
 from gaussian_lab import storage
 
@@ -47,6 +47,25 @@ def test_export_stops_when_confirmed_target_changes_during_staging(tmp_path):
         storage.write_export_bundle((csv, sidecar), stage, expected=expected)
     assert not csv.exists()
     assert sidecar.read_bytes() == b"updated by another program"
+
+
+def test_propagation_export_uses_only_one_staging_directory_for_project(tmp_path, monkeypatch):
+    project = Project(grid=128, samples=17, focus_refinement=0)
+    result = simulate(project)
+    target = tmp_path / "propagation.csv"
+    # 以目标目录的相对长度模拟 Windows 常规路径预算，兼容已启用长路径的机器。
+    limit = len(str(tmp_path)) + 65
+    write_text = Path.write_text
+
+    def write_with_path_limit(path, *args, **kwargs):
+        if len(str(path)) > limit:
+            raise FileNotFoundError("模拟 Windows 路径超过处理上限")
+        return write_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", write_with_path_limit)
+    export_result(result, target)
+    assert all(path.is_file() for path in storage.csv_export_paths(target))
+    assert load_project(target.with_suffix(".project.json")) == project
 
 
 def test_parallel_export_rejects_second_process_in_same_directory(tmp_path, monkeypatch):

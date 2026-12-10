@@ -14,6 +14,14 @@ rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Microsoft YaH
                  "axes.unicode_minus": False, "font.size": 9})
 
 
+def _energy_radius_limit(result, index, radii):
+    """兼顾紧凑光斑的可读性，并在横轴内保留 86% 能量位置。"""
+    marker = result.r86[index]
+    window = result.project.window
+    return min(radii[-1], max(min(window / 2, marker * 4), marker * 1.05,
+                             window / result.project.grid))
+
+
 class PlotCanvas(FigureCanvasQTAgg):
     def __init__(self, surface=False):
         self.figure = Figure(facecolor=BACKGROUND, layout="constrained")
@@ -269,6 +277,16 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax2.set_ylabel("透过率 / %", color=BLUE)
         ax2.set_ylim(0, 105)
         ax2.tick_params(colors=BLUE, labelsize=8)
+        failed = np.array([r["status"] == "error" for r in rows])
+        if failed.any():
+            margin = .05 * (values.max() - values.min())
+            ax.set_xlim(values.min() - margin, values.max() + margin)
+            ax.scatter(values[failed], np.full(failed.sum(), .05), transform=ax.get_xaxis_transform(),
+                       marker="x", color=ORANGE, label="失败点")
+            if failed.all():
+                ax.text(.5, .5, "全部扫描点失败，请查看扫描数据。", ha="center", va="center",
+                        transform=ax.transAxes)
+            ax.legend()
         self.draw_idle()
 
 
@@ -280,8 +298,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.plot(radii * 1e6, fraction * 100, color=BLUE, label="包围能量")
         ax.axhline(86, color=ORANGE, ls="--", lw=.9)
         ax.axvline(r.r86[index] * 1e6, color=ORANGE, ls="--", lw=.9)
-        radius_limit = min(radii[-1], max(min(r.project.window / 2, r.r86[index] * 4),
-                                         r.r86[index] * 1.05, r.project.window / r.project.grid))
+        radius_limit = _energy_radius_limit(r, index, radii)
         ax.set(xlabel="距光轴半径 / μm", ylabel="包围能量 / %", ylim=(0, 101),
                xlim=(0, radius_limit * 1e6),
                title=f"z = {r.z[index]*1e3:.2f} mm · 虚线为 r86")
@@ -309,16 +326,18 @@ class PlotCanvas(FigureCanvasQTAgg):
             self.figure.colorbar(plot, ax=axes, label=r"单位入射功率的强度 / $\mathrm{mm}^{-2}$")
         else:
             ax = self.figure.subplots()
+            radius_limit = 0.0
             for (r, k, name, color), image in zip(pairs, images):
                 if view == 1:
                     ax.plot(r.x * 1e3, image[r.project.grid // 2], color=color, label=name)
                 else:
                     radii, fraction = radial_energy(image, np.sqrt(np.add.outer(r.x**2, r.x**2)))
                     ax.plot(radii * 1e3, fraction * 100, color=color, label=f"{name} · r86 {r.r86[k]*1e6:.1f} μm")
+                    radius_limit = max(radius_limit, _energy_radius_limit(r, k, radii))
             if view == 1:
                 ax.set(xlim=(-limit, limit), xlabel="x / mm", ylabel=r"中心剖面 / $\mathrm{mm}^{-2}$")
             else:
-                ax.set(xlim=(0, limit), ylim=(0, 101), xlabel="距光轴半径 / mm", ylabel="各自观察面的包围能量 / %")
+                ax.set(xlim=(0, radius_limit * 1e3), ylim=(0, 101), xlabel="距光轴半径 / mm", ylabel="各自观察面的包围能量 / %")
             ax.grid(alpha=.35)
             ax.legend()
         self.figure.suptitle(mode)

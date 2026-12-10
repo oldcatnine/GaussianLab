@@ -660,6 +660,47 @@ def test_active_energy_curve_can_be_exported(window, app, monkeypatch, tmp_path)
 
 
 
+def test_ab_energy_axis_shows_both_r86_values_for_different_windows(window):
+    narrow = window.read_project()
+    narrow.elements = []
+    narrow.window, narrow.waist = .2e-3, 10e-3
+    wide = narrow.clone()
+    wide.window = 1e-3
+    a, b = simulate(narrow), simulate(wide)
+    assert b.r86[0] > wide.window / 2
+
+    window.compare_plot.compare(a, 0, b, 0, "共用观察面", view=2)
+
+    ax = window.compare_plot.data_axes()[0]
+    assert ax.get_xlim()[1] > b.r86[0] * 1e3
+    assert len(ax.lines) == 2
+    for line, result in zip(ax.lines, (a, b)):
+        radii, fraction = line.get_data()
+        assert radii[np.searchsorted(fraction, 86)] == pytest.approx(result.r86[0] * 1e3)
+
+
+@pytest.mark.parametrize("width", [1180, 1400])
+def test_result_splitter_keeps_both_views_accessible_at_each_edge(window, app, width):
+    window.resize(width, 800)
+    app.processEvents()
+    splitter = window.main_views
+    handle = splitter.handle(1)
+    widths = []
+    for target in (0, splitter.width() - 1):
+        start = handle.rect().center()
+        end = handle.mapFrom(splitter, QPoint(target, handle.pos().y() + start.y()))
+        QTest.mousePress(handle, Qt.LeftButton, pos=start)
+        QTest.mouseMove(handle, end)
+        QTest.mouseRelease(handle, Qt.LeftButton)
+        app.processEvents()
+        assert all(size > 0 for size in splitter.sizes())
+        for pane in (window.scene_frame, window.tabs):
+            assert splitter.rect().contains(pane.geometry())
+        assert window.tabs.tabText(0) == "光斑"
+        widths.append(splitter.sizes()[0])
+    assert widths[0] < widths[1]
+
+
 def test_parameters_remain_accessible_at_minimum_window_height(window, app):
     window.resize(1180, 780)
     app.processEvents()
@@ -1630,6 +1671,23 @@ def test_element_controls_stop_at_project_limit(window):
     window.add_element("aperture")
     assert window.table.rowCount() == window.scan_target.count() == MAX_ELEMENTS
     assert window.read_project().elements[-1].kind == "aperture"
+
+
+def test_failed_scan_chart_uses_requested_range_and_marks_failed_points(window):
+    from gaussian_lab.model import Element, Mode
+
+    project = window.read_project()
+    project.modes = [Mode("LG", 0, 1)]
+    project.elements = [Element("aperture", 0, 2e-5, "A1")]
+    options = (0, 10e-6, 30e-6, 3)
+    rows = scan(project, *options)
+    assert all(row["status"] == "error" for row in rows)
+    window.job = Job("scan", project, options)
+    window.job_done(rows)
+    axes = window.scan_plot.ax
+    assert axes.get_xlim() == pytest.approx((.009, .031))
+    np.testing.assert_allclose(axes.collections[0].get_offsets()[:, 0], [.01, .02, .03])
+    assert "全部扫描点失败" in axes.texts[0].get_text()
 
 
 def test_long_focal_length_default_scan_brackets_selected_lens(window, app):

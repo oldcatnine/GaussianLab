@@ -334,6 +334,15 @@ def test_project_round_trip_and_units(tmp_path):
         load_project(path)
 
 
+def test_load_project_accepts_utf8_with_a_windows_bom(tmp_path):
+    project = preset("双透镜扩束")
+    path = tmp_path / "带编码标记的项目.json"
+    save_project(project, path)
+    path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8-sig")
+
+    assert load_project(path) == project
+
+
 def test_failed_project_overwrite_preserves_previous_file(tmp_path, monkeypatch):
     previous = preset("光阑衍射")
     replacement = preset("双透镜扩束")

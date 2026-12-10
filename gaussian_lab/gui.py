@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QFormLayout, QGroupBox, QCheckBox, QAbstractItemView, QScrollArea, QStackedWidget,
     QStyle, QStyleOptionSpinBox, QAbstractSpinBox)
 from . import __version__
-from .model import Project, Element, Mode, preset, load_project, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
+from .model import Project, Element, Mode, preset, load_project, project_json, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
 from .optics import simulate, scan, convergence, export_csv, export_result, ALGORITHM_VERSION, Cancelled
 from .charts import PlotCanvas
 from .backend import preview_project
@@ -513,6 +513,7 @@ class MainWindow(QMainWindow):
         axis_layout.addWidget(self.manual_m2_summary, 3, 0, 1, 5)
         rv.addWidget(self.axis_summary)
         main_views = QSplitter(Qt.Horizontal)
+        main_views.setChildrenCollapsible(False)
         self.scene_frame = QWidget()
         sv = QVBoxLayout(self.scene_frame)
         sv.setContentsMargins(0, 0, 0, 0)
@@ -526,6 +527,7 @@ class MainWindow(QMainWindow):
         sv.addWidget(self.scene_stack)
         scene_toolbar = QHBoxLayout()
         self.scene_caption = QLabel("2D 光路 · r86 示意")
+        self.scene_caption.setWordWrap(True)
         scene_toolbar.addWidget(self.scene_caption)
         scene_toolbar.addStretch()
         self.play_button = button("播放传播", self.toggle_play)
@@ -1635,7 +1637,7 @@ class MainWindow(QMainWindow):
                 if is_scan:
                     def write_files(csv_path, project_path, meta_path):
                         export_csv(scan_rows, csv_path)
-                        save_project(project, project_path)
+                        project_path.write_text(project_json(project), encoding="utf-8")
                         meta_path.write_text(json.dumps({"element_index": scan_options[0],
                             "low_m": scan_options[1], "high_m": scan_options[2], "count": scan_options[3],
                             "algorithm_version": ALGORITHM_VERSION,
