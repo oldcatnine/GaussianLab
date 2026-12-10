@@ -611,7 +611,7 @@ def result_summary(result):
 
 
 def convergence(project, cancel=None, backend="cpu"):
-    """分别改变横向网格、窗口与轴向分辨率；报告多指标变化，不自动宣称通过。"""
+    """使用统一后端比较横向网格、窗口与轴向分辨率的变化。"""
     project.validate()
     if project.grid > 2048 or project.focus_refinement >= 4 or project.samples > 1025:
         raise ValueError("收敛检查基准网格最多 2048、轴向最多 1025 点，焦区细化级数最多 3；工作内存和磁盘仍需足够")
@@ -629,12 +629,24 @@ def convergence(project, cancel=None, backend="cpu"):
     # 先校验所有配置，避免执行到一半才遇到结果体积限制。
     for p in variants.values():
         p.validate()
-    summaries = {}
-    for name, p in variants.items():
-        check_cancel(cancel)
-        result = simulate(p, cancel, backend=backend)
-        summaries[name] = result_summary(result)
-        del result
+
+    def calculate_variants(requested):
+        summaries = {}
+        for name, p in variants.items():
+            check_cancel(cancel)
+            result = simulate(p, cancel, backend=requested)
+            actual = result.provenance["backend"]
+            if summaries and actual["used"] != requested:
+                return None, actual["reason"]
+            # 自动选择以基准计算为准，避免网格变化同时改变计算后端。
+            requested = actual["used"]
+            summaries[name] = result_summary(result)
+            del result
+        return summaries, None
+
+    summaries, fallback_reason = calculate_variants(backend)
+    if summaries is None:
+        summaries, _ = calculate_variants("cpu")
     base = summaries["base"]
     changes = {}
     for name in ("grid", "window", "axial"):
@@ -646,6 +658,8 @@ def convergence(project, cancel=None, backend="cpu"):
         profile = np.interp(base["profile_x_m"], other["profile_x_m"], other["focus_profile"])
         changes[name]["focus_profile_rms"] = float(np.sqrt(np.mean((profile - base["focus_profile"])**2)))
     return {"algorithm_version": ALGORITHM_VERSION, "variants": summaries, "changes": changes,
+            "backend_requested": backend, "backend_used": base["provenance"]["backend"]["used"],
+            "backend_fallback_reason": fallback_reason,
             "base_r86_m": base["endpoint_r86_m"], "fine_r86_m": summaries["grid"]["endpoint_r86_m"],
             "wide_r86_m": summaries["window"]["endpoint_r86_m"],
             "grid_change": changes["grid"]["endpoint_r86_m_relative"],

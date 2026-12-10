@@ -468,6 +468,52 @@ def test_fresnel_identity_and_power():
     assert np.sum(abs(f)**2) == pytest.approx(np.sum(abs(out)**2), rel=1e-12)
 
 
+def test_convergence_auto_uses_baseline_backend_for_all_variants(monkeypatch):
+    from gaussian_lab import optics
+
+    project = small(grid=256, focus_refinement=0)
+    requests = []
+
+    def simulate_with_auto_backend(configuration, cancel, *, backend):
+        requests.append(backend)
+        result = simulate(configuration, cancel)
+        result.provenance["backend"].update(requested=backend,
+                                            used="cuda" if backend == "auto" and configuration.grid >= 512 else "cpu")
+        return result
+
+    monkeypatch.setattr(optics, "simulate", simulate_with_auto_backend)
+    report = convergence(project, backend="auto")
+
+    assert requests == ["auto", "cpu", "cpu", "cpu"]
+    assert report["backend_requested"] == "auto"
+    assert {entry["provenance"]["backend"]["used"] for entry in report["variants"].values()} == {"cpu"}
+
+
+def test_convergence_restarts_on_cpu_after_intermediate_cuda_fallback(monkeypatch):
+    from gaussian_lab import optics
+
+    project = small(grid=128, focus_refinement=0)
+    requests = []
+
+    def simulate_with_device_failure(configuration, cancel, *, backend):
+        requests.append((configuration.grid, configuration.window, configuration.samples, backend))
+        result = simulate(configuration, cancel)
+        if backend == "cuda":
+            fallback = configuration.window > project.window
+            result.provenance["backend"].update(requested=backend, used="cpu" if fallback else "cuda",
+                                                reason="模拟 CUDA 执行失败" if fallback else "CUDA 光场与 FFT")
+        return result
+
+    monkeypatch.setattr(optics, "simulate", simulate_with_device_failure)
+    report = convergence(project, backend="cuda")
+
+    assert [entry[-1] for entry in requests] == ["cuda"] * 3 + ["cpu"] * 4
+    assert requests[0][:-1] == requests[3][:-1]
+    assert report["backend_requested"] == "cuda"
+    assert report["backend_fallback_reason"] == "模拟 CUDA 执行失败"
+    assert {entry["provenance"]["backend"]["used"] for entry in report["variants"].values()} == {"cpu"}
+
+
 def test_convergence_and_csv(tmp_path):
     p = small(grid=128)
     check = convergence(p)
