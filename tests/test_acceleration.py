@@ -24,6 +24,26 @@ def test_no_device_falls_back_with_reason(monkeypatch):
     assert "无设备" in r.provenance["backend"]["reason"]
 
 
+@pytest.mark.parametrize("during_backend_selection", [False, True])
+def test_simulate_honors_cancellation_before_initial_field(monkeypatch, during_backend_selection):
+    from threading import Event
+    from gaussian_lab import optics
+
+    cancel = Event()
+    if during_backend_selection:
+        def select_and_cancel(*args):
+            cancel.set()
+            return backend.Backend()
+        monkeypatch.setattr(optics, "select_backend", select_and_cancel)
+    else:
+        cancel.set()
+    project = Project(grid=128, samples=17, focus_refinement=0, elements=[],
+                      modes=[Mode(), Mode(phase_deg=180)])
+
+    with pytest.raises(Cancelled):
+        simulate(project, cancel=cancel)
+
+
 def test_cuda_execution_error_retries_cpu_but_never_swallows_cancellation(monkeypatch):
     import gaussian_lab.optics as optics
     engine = backend.Backend(name="cuda", requested="cuda")

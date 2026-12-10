@@ -396,8 +396,10 @@ def calculation_provenance():
 
 def simulate(project, cancel=None, progress=None, backend="cpu"):
     """按所选后端执行；仅 CUDA 执行错误回退，不吞掉参数错误或取消。"""
+    check_cancel(cancel)
     project.validate()
     engine = select_backend(backend, project.grid)
+    check_cancel(cancel)
     try:
         return _simulate(project, cancel, progress, engine)
     except Cancelled:
