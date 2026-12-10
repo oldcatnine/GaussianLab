@@ -271,6 +271,50 @@ def test_load_case_during_active_task_has_effect_or_clear_feedback(user_window, 
         assert not window.cancel_button.isEnabled()
 
 
+@pytest.mark.parametrize('action', ['定位最小光斑', '计算 B 并比较'])
+def test_view_action_does_not_cancel_active_scan(user_window, user_app, monkeypatch, action):
+    """需要重新计算的视图操作提示等待，保留已启动的参数扫描。"""
+    import gaussian_lab.gui as gui
+
+    window = user_window
+    window.pin_baseline()
+    window.add_element('lens')
+    window.workspace.setCurrentIndex(2)
+    window.scan_count.setValue(3)
+    user_app.processEvents()
+    entered, release = threading.Event(), threading.Event()
+    original_scan = gui.scan
+
+    def paused_scan(*args, **kwargs):
+        entered.set()
+        assert release.wait(10)
+        return original_scan(*args, **kwargs)
+
+    monkeypatch.setattr(gui, 'scan', paused_scan)
+    QTest.mouseClick(window.scan_button, Qt.LeftButton)
+    job = window.job
+    try:
+        assert entered.wait(5)
+        if action == '定位最小光斑':
+            window.workspace.setCurrentIndex(0)
+        else:
+            window.workspace.setCurrentIndex(1)
+            window.bottom.setCurrentIndex(window.compare_tab)
+        user_app.processEvents()
+        control = next(button for button in window.findChildren(QPushButton) if button.text() == action)
+        assert control.isVisible() and control.isEnabled()
+        QTest.mouseClick(control, Qt.LeftButton)
+        assert not job.cancel.is_set()
+        assert not window.pending_full and window.compare_revision is None
+        assert '等待' in window.status.text() or '取消后' in window.status.text()
+    finally:
+        release.set()
+        assert job.wait(15000)
+    user_app.processEvents()
+    assert window.job is job
+    assert len(window.scan_rows) == 3
+
+
 def test_comparison_mode_changed_in_compute_only_is_applied_when_graphics_return(user_window):
     window = user_window
     window.pin_baseline()

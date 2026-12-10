@@ -573,7 +573,7 @@ def test_comparison_recomputes_after_backend_request_changes(window, app):
     assert "后端 AUTO → CPU" in window.compare_details.text()
 
 
-def test_compare_resumes_after_cancelling_active_scan(window, app):
+def test_compare_runs_after_explicitly_cancelling_active_scan(window, app):
     window.auto_preview.setChecked(False)
     window.pin_baseline()
     window.compare_mode.setCurrentIndex(1)
@@ -581,6 +581,9 @@ def test_compare_resumes_after_cancelling_active_scan(window, app):
     window.scan_count.setValue(21)
     window.start_scan()
     assert window.job.isRunning()
+    QTest.mouseClick(window.cancel_button, Qt.LeftButton)
+    wait_until(app, lambda: not window.cancel_button.isEnabled())
+    assert not window.scan_rows
     window.compare_results()
     deadline = time.monotonic() + 10
     while window.comparison is None and time.monotonic() < deadline:

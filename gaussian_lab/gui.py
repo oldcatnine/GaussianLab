@@ -1134,10 +1134,16 @@ class MainWindow(QMainWindow):
         self.status.setText("预览更新中 · 可继续修改参数" if kind == "preview" else "完整任务计算中 · 可继续操作视图")
         self.job.start()
 
-    def compute(self):
+    def compute(self, *, compare_after=False):
+        running = self.job is not None and self.job.isRunning()
+        if running and self.job.kind != "preview":
+            self.status.setText("请等待当前任务完成或取消后再计算光场。")
+            return
+        if compare_after:
+            self.compare_revision = self.revision
         self.preview_timer.stop()
         self.pending_preview = False
-        if self.job and self.job.isRunning():
+        if running:
             self.pending_full = True
             self.job.cancel.set()
             return
@@ -1441,8 +1447,7 @@ class MainWindow(QMainWindow):
         try:
             current = self.read_project()
             if self.full_project != current or self.full_backend != self.backend_choice.currentData():
-                self.compare_revision = self.revision
-                self.compute()
+                self.compute(compare_after=True)
                 return
             b = self.full_snapshot()
             mode = self.compare_mode.currentText()
