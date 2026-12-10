@@ -106,11 +106,13 @@ def test_preview_does_not_modify_input_and_cache_is_bounded():
 
 
 def test_repository_state_is_captured_once_while_calculation_time_is_per_result(monkeypatch):
+    from pathlib import Path
     import gaussian_lab.optics as optics
     calls = []
     def git(*args, **kwargs):
         calls.append(args)
-        return b"test-revision" if len(calls) == 1 else b""
+        root = Path(optics.__file__).resolve().parents[1]
+        return f"{root.as_posix()}\ntest-revision\n".encode() if len(calls) == 1 else b""
     optics.source_revision.cache_clear()
     monkeypatch.setattr(optics.subprocess, "check_output", git)
     try:
@@ -118,6 +120,31 @@ def test_repository_state_is_captured_once_while_calculation_time_is_per_result(
         assert len(calls) == 2
         assert first["source_state_captured_at"] == second["source_state_captured_at"]
         assert first["source_revision"] == "test-revision" and first["source_dirty"] is False
+    finally:
+        optics.source_revision.cache_clear()
+
+
+@pytest.mark.parametrize("frozen", [False, True])
+def test_packaged_or_extracted_application_ignores_enclosing_git_checkout(monkeypatch, frozen):
+    from pathlib import Path
+    from gaussian_lab import optics
+
+    git_calls = []
+
+    def git(command, **kwargs):
+        git_calls.append(command)
+        if "--show-toplevel" in command:
+            root = Path(optics.__file__).resolve().parents[2]
+            return f"{root.as_posix()}\nunrelated-revision\n".encode()
+        return b"unrelated-revision"
+
+    optics.source_revision.cache_clear()
+    monkeypatch.setattr(optics.subprocess, "check_output", git)
+    monkeypatch.setattr("sys.frozen", frozen, raising=False)
+    try:
+        provenance = optics.calculation_provenance()
+        assert provenance["source_revision"] is None and provenance["source_dirty"] is None
+        assert len(git_calls) == (0 if frozen else 1)
     finally:
         optics.source_revision.cache_clear()
 

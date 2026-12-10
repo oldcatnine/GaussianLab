@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 import platform
 import subprocess
+import sys
 from datetime import datetime
 from decimal import Decimal
 import scipy
@@ -375,13 +376,16 @@ def source_revision():
     root = Path(__file__).resolve().parents[1]
     revision, dirty = None, None
     try:
-        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, stderr=subprocess.DEVNULL,
-                                           timeout=2, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).decode().strip()
-        changes = subprocess.check_output(["git", "status", "--porcelain", "--", "gaussian_lab"],
-                                          cwd=root, stderr=subprocess.DEVNULL, timeout=2,
-                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        dirty = bool(changes.strip())
-    except (OSError, subprocess.SubprocessError):
+        if not getattr(sys, "frozen", False):
+            options = {"cwd": root, "stderr": subprocess.DEVNULL, "timeout": 2,
+                       "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+            repository, commit = subprocess.check_output(
+                ["git", "rev-parse", "--show-toplevel", "HEAD"], **options).decode().splitlines()
+            if Path(repository).resolve() == root:
+                revision = commit
+                changes = subprocess.check_output(["git", "status", "--porcelain", "--", "gaussian_lab"], **options)
+                dirty = bool(changes.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return {"source_revision": revision, "source_dirty": dirty,
             "source_state_captured_at": datetime.now().astimezone().isoformat()}
