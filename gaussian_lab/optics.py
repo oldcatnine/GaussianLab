@@ -656,12 +656,19 @@ def convergence(project, cancel=None, backend="cpu"):
 
 
 def result_metadata(result, convergence_report=None):
-    """导出定义、输入与完整结果摘要；收敛记录只允许关联完全相同的输入。"""
-    matching = (convergence_report is not None and
-                convergence_report.get("algorithm_version") == ALGORITHM_VERSION and
-                convergence_report["variants"]["base"]["project"] == asdict(result.project) and
-                convergence_report["variants"]["base"].get("provenance", {}).get("source_sha256") ==
-                result.provenance.get("source_sha256"))
+    """导出结果摘要，仅关联匹配项目、源码和实际求解后端的收敛记录。"""
+    matching = False
+    if convergence_report is not None and convergence_report.get("algorithm_version") == ALGORITHM_VERSION:
+        base = convergence_report["variants"]["base"]
+        base_provenance = base.get("provenance", {})
+        base_backend = base_provenance.get("backend", {})
+        backend = result.provenance.get("backend", {})
+        matching = (
+            base["project"] == asdict(result.project)
+            and base_provenance.get("source_sha256") == result.provenance.get("source_sha256")
+            and all(field in backend and backend[field] == base_backend.get(field)
+                    for field in ("used", "device", "precision"))
+        )
     return {"schema_version": 2, "software_version": __version__, "algorithm_version": ALGORITHM_VERSION,
             "python": platform.python_version(), "numpy": np.__version__, "units": "SI",
             "project": asdict(result.project), "provenance": result.provenance, "metrics": result_summary(result),

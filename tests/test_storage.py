@@ -1,4 +1,5 @@
 """验证完整强度磁盘缓存、文件生命周期及新增模式的物理含义。"""
+from copy import deepcopy
 import gc
 import threading
 from pathlib import Path
@@ -7,7 +8,9 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 from gaussian_lab.model import Project, Mode, MODE_PRESET_KEYS, mode_preset, from_dict, save_project, load_project
-from gaussian_lab.optics import simulate, coordinates, initial_field, Cancelled, export_result
+from gaussian_lab.optics import (
+    simulate, coordinates, initial_field, Cancelled, export_result, convergence, result_metadata,
+)
 from gaussian_lab.memory import estimate_memory
 from gaussian_lab import storage
 
@@ -66,6 +69,21 @@ def test_propagation_export_uses_only_one_staging_directory_for_project(tmp_path
     export_result(result, target)
     assert all(path.is_file() for path in storage.csv_export_paths(target))
     assert load_project(target.with_suffix(".project.json")) == project
+
+
+def test_export_only_links_convergence_from_same_actual_backend():
+    project = Project(grid=128, samples=17, focus_refinement=0)
+    result = simulate(project)
+    report = convergence(project)
+    backend = report["variants"]["base"]["provenance"]["backend"]
+    backend["requested"] = "auto"
+    backend["reason"] = "小网格优先 CPU"
+    assert result_metadata(result, report)["convergence"] is report
+
+    for key, value in (("used", "cuda"), ("device", "另一设备"), ("precision", "complex64 / float32")):
+        unrelated = deepcopy(report)
+        unrelated["variants"]["base"]["provenance"]["backend"][key] = value
+        assert result_metadata(result, unrelated)["convergence"] is None
 
 
 def test_parallel_export_rejects_second_process_in_same_directory(tmp_path, monkeypatch):
