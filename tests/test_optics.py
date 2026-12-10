@@ -343,6 +343,35 @@ def test_load_project_accepts_utf8_with_a_windows_bom(tmp_path):
     assert load_project(path) == project
 
 
+@pytest.mark.parametrize("field, value", [
+    ("wavelength", True), ("waist", True), ("waist_z", False),
+    ("length", True), ("window", True),
+    ("modes", [{"amplitude": True}]), ("modes", [{"phase_deg": False}]),
+])
+def test_load_project_rejects_booleans_in_physical_fields(tmp_path, field, value):
+    path = tmp_path / "布尔参数.json"
+    path.write_text(json.dumps({"schema_version": 1, "units": "SI", "project": {field: value}}),
+                    encoding="utf-8")
+
+    with pytest.raises(ValueError, match="光源与距离|模式振幅须"):
+        load_project(path)
+
+
+@pytest.mark.parametrize("document, message", [
+    ([], "根节点"),
+    ({"schema_version": True, "units": "SI", "project": {}}, "版本或单位"),
+    ({"schema_version": 1.0, "units": "SI", "project": {}}, "版本或单位"),
+    ({"schema_version": 1, "units": "SI"}, "项目参数"),
+    ({"schema_version": 1, "units": "SI", "project": []}, "项目参数"),
+])
+def test_load_project_rejects_invalid_document_shape(tmp_path, document, message):
+    path = tmp_path / "错误项目.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        load_project(path)
+
+
 def test_failed_project_overwrite_preserves_previous_file(tmp_path, monkeypatch):
     previous = preset("光阑衍射")
     replacement = preset("双透镜扩束")

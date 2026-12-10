@@ -55,7 +55,7 @@ class Project:
         if not isinstance(self.name, str):
             raise ValueError("项目名称须为文本")
         numbers = (self.wavelength, self.waist, self.waist_z, self.length, self.window)
-        if not all(math.isfinite(x) for x in numbers):
+        if not all(type(x) is not bool and math.isfinite(x) for x in numbers):
             raise ValueError("光源与距离参数必须为有限数值")
         if min(self.wavelength, self.waist, self.length, self.window) <= 0:
             raise ValueError("波长、束腰、传播长度和窗口必须大于零")
@@ -82,8 +82,8 @@ class Project:
             if (type(mode.n) is not int or type(mode.m) is not int or not 0 <= mode.n <= 8
                     or not (-8 if mode.family == "LG" else 0) <= mode.m <= 8):
                 raise ValueError("HG 阶数 m、n 和 LG 径向阶数 p 为 0—8，LG 方位阶数 l 为 -8—8")
-            if (not math.isfinite(mode.amplitude) or not 0 <= mode.amplitude <= 100
-                    or not math.isfinite(mode.phase_deg)):
+            if (not all(type(x) is not bool and math.isfinite(x) for x in (mode.amplitude, mode.phase_deg))
+                    or not 0 <= mode.amplitude <= 100):
                 raise ValueError("模式振幅须为 0—100 的有限数，相位须为有限数")
         if not any(mode.amplitude > 0 for mode in self.modes):
             raise ValueError("至少一个输入模式的振幅须大于零")
@@ -179,9 +179,15 @@ def save_project(project, path):
 
 def load_project(path):
     data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-    if data.get("schema_version") != 1 or data.get("units") != "SI":
+    if not isinstance(data, dict):
+        raise ValueError("项目文件根节点须为 JSON 对象")
+    version = data.get("schema_version")
+    if type(version) is not int or version != 1 or data.get("units") != "SI":
         raise ValueError("不支持的项目版本或单位")
-    return from_dict(data["project"])
+    project = data.get("project")
+    if not isinstance(project, dict):
+        raise ValueError("项目参数须为 JSON 对象")
+    return from_dict(project)
 
 
 def preset(name):
