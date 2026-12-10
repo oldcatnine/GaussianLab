@@ -230,6 +230,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v4.1.5.md",
+    "purpose": "V4.1.5 参数滚轮与三处设置展开的操作说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -640,6 +645,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v4.1.5.md",
+    "purpose": "V4.1.5 滚轮防误改参数与折叠菜单布局修复记录。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -791,12 +801,12 @@
   },
   {
     "path": "gaussian_lab/controls.py",
-    "purpose": "统一下拉样式与动态换行说明标签，避免表单内容裁切。",
+    "purpose": "统一下拉样式、展开按钮与动态换行标签，控制下拉框的滚轮行为。",
     "optional_local": false
   },
   {
     "path": "gaussian_lab/gui.py",
-    "purpose": "构建白色桌面界面、调度后台计算并提供观察屏、扫描、A/B 对比、纵向强度及图像导出。 包含完整光场快照比较、按工作区导出和收敛记录。 管理项目保存状态、导出前检查与任务切换。",
+    "purpose": "构建白色桌面界面、调度后台计算并提供观察屏、扫描、A/B 对比、纵向强度及图像导出。 包含完整光场快照比较、按工作区导出和收敛记录。 管理参数栏展开顺序、数值输入的滚轮行为、项目保存状态及导出前检查。",
     "optional_local": false
   },
   {

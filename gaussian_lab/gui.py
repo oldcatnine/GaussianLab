@@ -1,5 +1,5 @@
 """桌面界面及任务调度，连接输入、后台计算、图表和三维场景。"""
-from .controls import RefinedComboBox, WrappingLabel
+from .controls import DisclosureButton, RefinedComboBox, WrappingLabel
 import os
 os.environ.setdefault("QT_API", "pyside6")
 import json
@@ -38,6 +38,8 @@ QGroupBox::title {subcontrol-origin:margin;left:12px;color:#334155;font-weight:b
 QPushButton {background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;padding:7px 11px;}
 QPushButton:hover {background:#eff6ff;border-color:#60a5fa;}
 QPushButton:disabled {color:#94a3b8;background:#f1f5f9;}
+QPushButton#sectionToggle {text-align:left;font-weight:bold;}
+QPushButton#sectionToggle:checked {color:#174477;background:#e8f0fc;border-color:#a7bad5;}
 QPushButton#primary {background:#2563eb;border-color:#1d4ed8;color:white;font-weight:bold;}
 QPushButton#primary:hover {background:#1d4ed8;}
 QPushButton#primary:disabled {background:#e2e8f0;border-color:#e2e8f0;color:#64748b;}
@@ -71,6 +73,10 @@ QToolTip {background:#ffffff;color:#1f2937;border:1px solid #94a3b8;}
 
 class ChevronStepper:
     """用抗锯齿细线绘制步进符号，点击、长按、键盘及无障碍行为由 Qt 保持。"""
+
+    def wheelEvent(self, event):
+        """让光标下的滚动区域接收滚轮，避免意外改值。"""
+        event.ignore()
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -276,6 +282,9 @@ class MainWindow(QMainWindow):
         left_layout.setContentsMargins(0, 0, 6, 0)
         source_box = QGroupBox("光源与传播")
         form = QFormLayout(source_box)
+        sampling_options = QWidget()
+        sampling_form = QFormLayout(sampling_options)
+        sampling_form.setContentsMargins(0, 0, 0, 0)
         self.wave = spin(632.8, 100, 20000, 2, " nm")
         self.waist = spin(.45, .005, 10, 4, " mm")
         self.waist_z = spin(0, -5000, 5000, 2, " mm")
@@ -300,11 +309,13 @@ class MainWindow(QMainWindow):
         self.focus_refinement = NumericSpinBox()
         self.focus_refinement.setRange(0, 4)
         self.focus_refinement.setValue(2)
-        for label, widget in (("波长 λ", self.wave), ("束腰半径 w₀", self.waist),
-                              ("束腰位置 z₀", self.waist_z), ("传播长度", self.length),
-                              ("计算窗口边长", self.window_size), ("横向网格 N×N", self.grid),
-                              ("轴向采样点", self.samples), ("焦区细化级数", self.focus_refinement)):
-            form.addRow(label, widget)
+        for label, widget, field_layout in (
+            ("波长 λ", self.wave, form), ("束腰半径 w₀", self.waist, form),
+            ("束腰位置 z₀", self.waist_z, form), ("传播长度", self.length, form),
+            ("计算窗口边长", self.window_size, sampling_form), ("横向网格 N×N", self.grid, sampling_form),
+            ("轴向采样点", self.samples, sampling_form), ("焦区细化级数", self.focus_refinement, sampling_form),
+        ):
+            field_layout.addRow(label, widget)
             widget.setAccessibleName(label)
             if isinstance(widget, QComboBox):
                 widget.currentTextChanged.connect(self.mark_dirty)
@@ -320,6 +331,11 @@ class MainWindow(QMainWindow):
             editor.textChanged.connect(self.mark_dirty)
             self.manual_m2_inputs[axis] = editor
             form.addRow(label, editor)
+        self.sampling_toggle = DisclosureButton("精细采样设置")
+        self.sampling_toggle.toggled.connect(sampling_options.setVisible)
+        form.addRow(self.sampling_toggle)
+        form.addRow(sampling_options)
+        sampling_options.hide()
         left_layout.addWidget(source_box)
         self.sampling_info = QLabel()
         self.sampling_info.setWordWrap(True)
@@ -350,7 +366,6 @@ class MainWindow(QMainWindow):
         mode_hint = QLabel("同波长、同轴、共用束腰。按复振幅相加，\n相位以入口面为参考；HG: n、m，LG: p、l。\n单模式等振幅具有相同理论功率；最多 8 项。")
         mode_hint.setWordWrap(True)
         mode_layout.addWidget(mode_hint)
-        left_layout.addWidget(mode_box)
         performance_box = QGroupBox("计算与交互")
         performance_form = QFormLayout(performance_box)
         self.backend_choice = RefinedComboBox()
@@ -397,7 +412,6 @@ class MainWindow(QMainWindow):
         self.auto_preview.setToolTip("停止输入 400 ms 后更新；预览最多 256 网格、33 个轴向点，不进行焦区细化。")
         self.auto_preview.toggled.connect(self.preview_toggled)
         performance_form.addRow(self.auto_preview)
-        left_layout.insertWidget(2, performance_box)
         element_box = QGroupBox("光路元件")
         el = QVBoxLayout(element_box)
         self.table = QTableWidget(0, 6)
@@ -420,6 +434,17 @@ class MainWindow(QMainWindow):
         hint.setStyleSheet("color:#64748b;font-size:10px;")
         el.addWidget(hint)
         left_layout.addWidget(element_box)
+        # 每组内容紧接自己的标题，展开时只推开下面的设置。
+        self.advanced_toggle = DisclosureButton("计算与性能设置")
+        self.advanced_toggle.toggled.connect(performance_box.setVisible)
+        left_layout.addWidget(self.advanced_toggle)
+        left_layout.addWidget(performance_box)
+        performance_box.hide()
+        self.mode_toggle = DisclosureButton("输入横模与相干叠加")
+        self.mode_toggle.toggled.connect(mode_box.setVisible)
+        left_layout.addWidget(self.mode_toggle)
+        left_layout.addWidget(mode_box)
+        mode_box.hide()
         scan_box = QGroupBox("单参数扫描")
         sf = QFormLayout(scan_box)
         self.scan_target = RefinedComboBox()
@@ -444,20 +469,6 @@ class MainWindow(QMainWindow):
         self.convergence_report_button.setEnabled(False)
         convergence_controls.addWidget(self.convergence_report_button)
         left_layout.addLayout(convergence_controls)
-        # 将常用光路置顶，专业设置按需展开。
-        left_layout.removeWidget(element_box)
-        left_layout.insertWidget(1, element_box)
-        self.advanced_toggle = button("计算与性能设置 ▸", lambda: performance_box.setVisible(not performance_box.isVisible()))
-        left_layout.insertWidget(2, self.advanced_toggle)
-        performance_box.hide()
-        self.mode_toggle = button("输入横模与相干叠加 ▸", lambda: mode_box.setVisible(not mode_box.isVisible()))
-        left_layout.insertWidget(3, self.mode_toggle)
-        mode_box.hide()
-        self.sampling_toggle = QCheckBox("精细采样设置")
-        for row_index in range(4, 8):
-            form.setRowVisible(row_index, False)
-        self.sampling_toggle.toggled.connect(lambda shown: [form.setRowVisible(i, shown) for i in range(4, 8)])
-        form.addRow(self.sampling_toggle)
         self.scan_panel = scan_box
         self.source_panel = source_box
         self.element_panel = element_box

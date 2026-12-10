@@ -1,7 +1,26 @@
 """共用界面控件：统一下拉样式，并让长说明按实际换行高度显示。"""
-from PySide6.QtCore import Qt, QEvent
+from PySide6.QtCore import Qt, QEvent, QSize
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QComboBox, QListView, QStyle, QStyleOptionComboBox, QLabel, QSizePolicy
+from PySide6.QtWidgets import QComboBox, QListView, QStyle, QStyleOptionComboBox, QLabel, QSizePolicy, QPushButton
+
+
+class DisclosureButton(QPushButton):
+    """使用箭头和动作文字标识同一节内容的展开状态。"""
+
+    def __init__(self, title, parent=None):
+        super().__init__(parent)
+        self._title = title
+        self.setObjectName("sectionToggle")
+        self.setCheckable(True)
+        self.setIconSize(QSize(14, 14))
+        self.toggled.connect(self._update_heading)
+        self._update_heading(False)
+
+    def _update_heading(self, shown):
+        action = "收起" if shown else "展开"
+        arrow = QStyle.SP_ArrowDown if shown else QStyle.SP_ArrowRight
+        self.setText(f"{action}{self._title}")
+        self.setIcon(self.style().standardIcon(arrow))
 
 
 class WrappingLabel(QLabel):
@@ -64,6 +83,10 @@ class RefinedComboBox(QComboBox):
             QTableWidget QComboBox QAbstractItemView {padding:1px;}
             QTableWidget QComboBox QAbstractItemView::item {padding:3px 2px;}
         """)
+
+    def wheelEvent(self, event):
+        """关闭时滚轮交给父级；弹出列表由 Qt 独立处理滚动。"""
+        event.ignore()
 
     def paintEvent(self, event):
         super().paintEvent(event)

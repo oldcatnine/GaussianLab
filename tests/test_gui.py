@@ -673,6 +673,88 @@ def test_parameters_remain_accessible_at_minimum_window_height(window, app):
     assert viewport.rect().contains(position)
 
 
+@pytest.mark.parametrize("field, read", [("grid", "currentIndex"), ("samples", "value"), ("length", "value")])
+def test_wheel_over_parameter_scrolls_sidebar_without_editing(window, app, field, read):
+    window.resize(1180, 780)
+    window.sampling_toggle.setChecked(True)
+    window.advanced_toggle.click()
+    window.samples.setValue(65)
+    widget = getattr(window, field)
+    widget.setFocus()
+    sidebar = window.parameter_scroll
+    sidebar.ensureWidgetVisible(widget)
+    app.processEvents()
+    scrollbar = sidebar.verticalScrollBar()
+    assert scrollbar.value() < scrollbar.maximum()
+    initial = getattr(widget, read)()
+    for delta in (-120, 120):
+        previous_scroll = scrollbar.value()
+        position = widget.mapTo(window, widget.rect().center())
+        QTest.wheelEvent(window.windowHandle(), position, QPoint(0, delta))
+        app.processEvents()
+        assert getattr(widget, read)() == initial
+        assert (scrollbar.value() - previous_scroll) * delta < 0
+
+
+def test_open_mode_dropdown_scrolls_its_list_and_allows_selection(window, app):
+    window.mode_toggle.click()
+    combo = window.mode_preset
+    sidebar = window.parameter_scroll
+    app.processEvents()
+    sidebar.ensureWidgetVisible(combo)
+    app.processEvents()
+    combo.showPopup()
+    view = combo.view()
+    popup = view.window()
+    try:
+        assert QTest.qWaitForWindowExposed(popup, 3000) and popup.windowType() == Qt.Popup
+        viewport = view.viewport()
+        point = popup.mapFromGlobal(viewport.mapToGlobal(viewport.rect().center()))
+        scrollbar = view.verticalScrollBar()
+        initial_scroll = scrollbar.value()
+        sidebar_scroll = sidebar.verticalScrollBar().value()
+        selected = combo.currentIndex()
+        QTest.wheelEvent(popup.windowHandle(), point, QPoint(0, -120))
+        app.processEvents()
+        assert scrollbar.value() > initial_scroll
+        assert sidebar.verticalScrollBar().value() == sidebar_scroll
+        assert combo.currentIndex() == selected
+        visible_options = [combo.model().index(row, 0) for row in range(combo.count()) if row != selected]
+        option = next((index for index in visible_options
+                       if viewport.rect().contains(view.visualRect(index).center())), None)
+        assert option is not None
+        position = view.visualRect(option).center()
+        QTest.mouseMove(viewport, position)
+        QTest.mouseClick(viewport, Qt.LeftButton, pos=position)
+        assert combo.currentIndex() == option.row()
+        assert not popup.isVisible()
+    finally:
+        combo.hidePopup()
+
+
+def test_sidebar_sections_open_in_place_and_show_their_next_action(window, app):
+    advanced, modes = window.advanced_toggle, window.mode_toggle
+    for toggle in (advanced, modes, window.sampling_toggle):
+        closed_arrow = toggle.icon().pixmap(16, 16)
+        assert not closed_arrow.isNull() and "展开" in toggle.text()
+        QTest.mouseClick(toggle, Qt.LeftButton)
+        open_arrow = toggle.icon().pixmap(16, 16)
+        assert not open_arrow.isNull() and "收起" in toggle.text()
+        assert open_arrow.toImage() != closed_arrow.toImage()
+    app.processEvents()
+
+    def y(widget):
+        return widget.mapTo(window.parameter_scroll.widget(), QPoint()).y()
+
+    assert y(advanced) < y(window.performance_panel) < y(modes) < y(window.mode_panel)
+    assert y(window.sampling_toggle) < y(window.grid)
+    QTest.mouseClick(advanced, Qt.LeftButton)
+    assert not window.performance_panel.isVisible() and window.mode_panel.isVisible()
+    assert "展开" in advanced.text()
+    QTest.mouseClick(window.sampling_toggle, Qt.LeftButton)
+    assert not window.grid.isVisible() and window.manual_m2_inputs["x"].isVisible()
+
+
 def test_restore_parameters_after_dragging_sidebar_closed(window, app):
     window.resize(1180, 780)
     app.processEvents()

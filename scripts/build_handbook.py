@@ -45,6 +45,8 @@ EXTRA_FILES += ['docs/USER_GUIDE-v4.1.3.md', 'docs/release-notes-v4.1.3.md']
 
 EXTRA_FILES += ['docs/USER_GUIDE-v4.1.4.md', 'docs/release-notes-v4.1.4.md']
 
+EXTRA_FILES += ['docs/USER_GUIDE-v4.1.5.md', 'docs/release-notes-v4.1.5.md']
+
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode('utf-8').split('\0')
