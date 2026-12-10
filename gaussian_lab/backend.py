@@ -31,22 +31,21 @@ def bundled_runtime(source, cache_root=None):
     if marker.is_file():
         return target
     root.mkdir(parents=True, exist_ok=True)
-    temporary = root / (key + "." + uuid.uuid4().hex[:8])
-    shutil.copytree(source, temporary)
     rows = json.loads(manifest.read_text(encoding="utf-8"))["files"]
-    for row in rows:
-        path = temporary / row["path"]
-        if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
-            raise RuntimeError("随包 CUDA 运行组件校验失败：" + row["path"])
-    (temporary / ".ready").write_text(key, encoding="ascii")
-    try:
-        temporary.rename(target)
-    except FileExistsError:
-        if not marker.is_file():
-            raise
-        # 并行进程先完成缓存时，保留已完成缓存，清理本进程创建的独立临时目录。
-        if temporary.resolve().parent == root.resolve() and temporary.name.startswith(key + "."):
-            shutil.rmtree(temporary)
+    with tempfile.TemporaryDirectory(prefix=key + ".", dir=root) as directory:
+        temporary = Path(directory)
+        shutil.copytree(source, temporary, dirs_exist_ok=True)
+        for row in rows:
+            path = temporary / row["path"]
+            if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
+                raise RuntimeError("随包 CUDA 运行组件校验失败：" + row["path"])
+        (temporary / ".ready").write_text(key, encoding="ascii")
+        try:
+            temporary.rename(target)
+        except FileExistsError:
+            # 并行进程先完成时沿用其缓存，本次暂存由上下文清理。
+            if not marker.is_file():
+                raise
     return target
 
 

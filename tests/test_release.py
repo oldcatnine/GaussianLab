@@ -158,6 +158,30 @@ def test_packaged_runtime_cache_validates_files_and_is_reusable(tmp_path):
         bundled_runtime(source, cache)
 
 
+def test_packaged_runtime_discards_failed_staging_and_can_retry(tmp_path):
+    import hashlib
+    import pytest
+    from gaussian_lab.backend import bundled_runtime
+
+    source = tmp_path / "runtime"
+    source.mkdir()
+    expected = b"known-runtime"
+    payload = source / "library.txt"
+    payload.write_bytes(b"incomplete data")
+    manifest = {"files": [{"path": payload.name, "sha256": hashlib.sha256(expected).hexdigest()}]}
+    (source / "RUNTIME-MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+    cache = tmp_path / "cache"
+
+    with pytest.raises(RuntimeError, match="校验失败"):
+        bundled_runtime(source, cache)
+    assert list(cache.iterdir()) == []
+
+    payload.write_bytes(expected)
+    target = bundled_runtime(source, cache)
+    assert list(cache.iterdir()) == [target]
+    assert (target / payload.name).read_bytes() == expected
+
+
 def test_cuda_headers_hash_failure_never_extracts(tmp_path, monkeypatch):
     from gaussian_lab.backend import ensure_cuda_headers
     import requests
