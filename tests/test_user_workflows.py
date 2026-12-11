@@ -99,6 +99,39 @@ def test_comparison_survives_display_mode_roundtrip(user_window, tmp_path, monke
     assert '<svg' in target.read_text(encoding='utf8')
 
 
+@pytest.mark.parametrize('destination', ['none', 1, 2])
+def test_hidden_propagation_view_stops_playback(user_window, user_app, destination):
+    """离开可见的传播场景时停止后台动画，回到场景后可显式重新播放。"""
+    window = user_window
+    window.plane_slider.setValue(0)
+    QTest.mouseClick(window.play_button, Qt.LeftButton)
+    assert window.play_timer.isActive()
+
+    if destination == 'none':
+        window.display_mode.setCurrentIndex(window.display_mode.findData('none'))
+    else:
+        window.workspace.setCurrentIndex(destination)
+    user_app.processEvents()
+    assert not window.play_timer.isActive()
+    assert not window.play_button.isEnabled()
+    assert window.play_button.text() == '播放传播'
+    selected_plane = window.plane_slider.value()
+    window.toggle_play()
+    assert not window.play_timer.isActive()
+    QTest.qWait(window.play_timer.interval() + 30)
+    assert window.plane_slider.value() == selected_plane
+
+    if destination == 'none':
+        window.display_mode.setCurrentIndex(window.display_mode.findData('2d'))
+    else:
+        window.workspace.setCurrentIndex(0)
+    user_app.processEvents()
+    assert window.play_button.isVisible() and window.play_button.isEnabled()
+    assert not window.play_timer.isActive()
+    QTest.mouseClick(window.play_button, Qt.LeftButton)
+    assert window.play_timer.isActive()
+
+
 def test_observer_change_closes_outdated_axis_editor(user_window, user_app):
     window = user_window
     window.spot_plot.edit_axes()

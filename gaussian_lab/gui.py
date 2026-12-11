@@ -724,6 +724,11 @@ class MainWindow(QMainWindow):
         self.main_views.setVisible(show_upper)
         self.axis_summary.setVisible(index == 1)
         self.observer_bar.setVisible(index != 2)
+        can_play = index == 0 and not compute_only
+        self.play_button.setEnabled(can_play)
+        if not can_play and self.play_timer.isActive():
+            self.play_timer.stop()
+            self.play_button.setText("播放传播")
         self.export_csv_button.setText("导出扫描表" if index == 2 else "导出传播数据")
 
     def reset_scene_view(self):
@@ -1530,7 +1535,7 @@ class MainWindow(QMainWindow):
         self.plane_slider.setValue(int(np.argmin(abs(self.result.z - event.xdata * 1e-3))))
 
     def toggle_play(self):
-        if self.result is None:
+        if self.result is None or not self.play_button.isEnabled():
             return
         if self.play_timer.isActive():
             self.play_timer.stop()
