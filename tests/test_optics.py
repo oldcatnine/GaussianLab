@@ -524,6 +524,21 @@ def test_convergence_and_csv(tmp_path):
     assert "grid_change" in path.read_text(encoding="utf-8-sig")
 
 
+@pytest.mark.parametrize(("waist", "variant", "metric", "absolute_key", "expected"), [
+    (30e-6, "grid", "focus_r86_m", "focus_r86_absolute_m", np.sqrt(2) * .006 / 256),
+    (.003, "window", "theta86_rad", "theta86_absolute_rad", np.sqrt(2) * 632.8e-9 / .012),
+])
+def test_convergence_zero_baseline_keeps_absolute_change(waist, variant, metric, absolute_key, expected):
+    project = small(grid=128, window=.006, length=.01, waist=waist, focus_refinement=0)
+    report = convergence(project)
+
+    assert report["variants"]["base"][metric] == 0
+    assert report["variants"][variant][metric] == pytest.approx(expected)
+    change = json.loads(json.dumps(report, allow_nan=False))["changes"][variant]
+    assert change[metric + "_relative"] is None
+    assert change[absolute_key] == pytest.approx(expected)
+
+
 def test_result_snapshot_survives_input_edits():
     p = small()
     r = simulate(p)

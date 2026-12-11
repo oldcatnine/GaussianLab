@@ -653,14 +653,20 @@ def convergence(project, cancel=None, backend="cpu"):
         summaries, _ = calculate_variants("cpu")
     base = summaries["base"]
     changes = {}
+    metrics = (("endpoint_r86_m", "endpoint_r86_absolute_m"), ("focus_r86_m", "focus_r86_absolute_m"),
+               ("theta86_rad", "theta86_absolute_rad"), ("transmission", "transmission_absolute"))
     for name in ("grid", "window", "axial"):
         other = summaries[name]
-        changes[name] = {key + "_relative": abs(other[key] - base[key]) / max(abs(base[key]), 1e-30)
-                         for key in ("endpoint_r86_m", "focus_r86_m", "theta86_rad", "transmission")}
-        changes[name]["focus_z_absolute_m"] = abs(other["focus_z_m"] - base["focus_z_m"])
+        change = changes[name] = {}
+        for key, absolute_key in metrics:
+            baseline = base[key]
+            absolute = abs(other[key] - baseline)
+            change[absolute_key] = absolute
+            change[key + "_relative"] = absolute / abs(baseline) if baseline else None
+        change["focus_z_absolute_m"] = abs(other["focus_z_m"] - base["focus_z_m"])
         # 插值到基准剖面的同一物理横坐标；各自焦面，不等同于同一固定 z 平面。
         profile = np.interp(base["profile_x_m"], other["profile_x_m"], other["focus_profile"])
-        changes[name]["focus_profile_rms"] = float(np.sqrt(np.mean((profile - base["focus_profile"])**2)))
+        change["focus_profile_rms"] = float(np.sqrt(np.mean((profile - base["focus_profile"])**2)))
     return {"algorithm_version": ALGORITHM_VERSION, "variants": summaries, "changes": changes,
             "backend_requested": backend, "backend_used": base["provenance"]["backend"]["used"],
             "backend_fallback_reason": fallback_reason,
@@ -670,7 +676,7 @@ def convergence(project, cancel=None, backend="cpu"):
             "window_change": changes["window"]["endpoint_r86_m_relative"],
             "status": "需结合警告与用途判断",
             "project": asdict(project),
-            "note": "分别比较网格、等间距扩大窗口及轴向细化；结果变化不是严格误差界，也不自动构成精度认证"}
+            "note": "分别比较网格、等间距扩大窗口及轴向细化。基准值为零时，相对变化不可定义。结果变化不是严格误差界，也不自动构成精度认证。"}
 
 
 def result_metadata(result, convergence_report=None):
