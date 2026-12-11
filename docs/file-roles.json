@@ -196,5 +196,7 @@
   "docs/USER_GUIDE-v4.1.5.md": "V4.1.5 参数滚轮与三处设置展开的操作说明。",
   "docs/release-notes-v4.1.5.md": "V4.1.5 滚轮防误改参数与折叠菜单布局修复记录。",
   "docs/USER_GUIDE-v4.1.6.md": "V4.1.6 包围能量对比、图表分隔线和项目打开操作。",
-  "docs/release-notes-v4.1.6.md": "V4.1.6 图表范围、布局与项目编码修复记录。"
+  "docs/release-notes-v4.1.6.md": "V4.1.6 图表范围、布局与项目编码修复记录。",
+  "docs/USER_GUIDE-v4.1.7.md": "V4.1.7 项目、任务、收敛与便携缓存操作说明。",
+  "docs/release-notes-v4.1.7.md": "V4.1.7 全方位审计修复记录。"
 }
