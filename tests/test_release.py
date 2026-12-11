@@ -182,6 +182,57 @@ def test_packaged_runtime_discards_failed_staging_and_can_retry(tmp_path):
     assert (target / payload.name).read_bytes() == expected
 
 
+def test_packaged_runtime_repairs_missing_file_without_touching_other_files(tmp_path, monkeypatch):
+    import hashlib
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    import pytest
+    from gaussian_lab.backend import bundled_runtime
+
+    source = tmp_path / "runtime"
+    source.mkdir()
+    missing, intact = source / "bin/library.dll", source / "runtime.txt"
+    missing.parent.mkdir()
+    missing.write_bytes(b"known library")
+    intact.write_bytes(b"known runtime")
+    rows = [{"path": path.relative_to(source).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+            for path in (missing, intact)]
+    (source / "RUNTIME-MANIFEST.json").write_text(json.dumps({"files": rows}), encoding="utf-8")
+    cache = tmp_path / "cache"
+    target = bundled_runtime(source, cache)
+    missing_in_cache = target / "bin/library.dll"
+    missing_in_cache.unlink()
+    missing_in_cache.parent.rmdir()
+    # 来源里的另一文件无需复制；已验证且完好的缓存保持可用。
+    intact.unlink()
+    missing.write_bytes(b"corrupt library")
+    with pytest.raises(RuntimeError, match="校验失败"):
+        bundled_runtime(source, cache)
+    assert not missing_in_cache.exists()
+    assert list(cache.iterdir()) == [target]
+
+    missing.write_bytes(b"known library")
+    ready = threading.Barrier(2)
+    replace = Path.replace
+
+    def publish_once_loaded(staged, destination):
+        if destination == missing_in_cache:
+            ready.wait(timeout=5)
+            if destination.is_file():
+                raise PermissionError("模拟 Windows 不允许替换已载入的 DLL")
+        return replace(staged, destination)
+
+    monkeypatch.setattr(Path, "replace", publish_once_loaded)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(bundled_runtime, source, cache) for _ in range(2)]
+        assert [future.result(timeout=10) for future in futures] == [target, target]
+
+    assert bundled_runtime(source, cache) == target
+    assert missing_in_cache.read_bytes() == b"known library"
+    assert (target / "runtime.txt").read_bytes() == b"known runtime"
+    assert list(cache.iterdir()) == [target]
+
+
 def test_cuda_headers_hash_failure_never_extracts(tmp_path, monkeypatch):
     from gaussian_lab.backend import ensure_cuda_headers
     import requests

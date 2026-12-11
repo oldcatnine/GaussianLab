@@ -18,27 +18,54 @@ from scipy import fft
 _cuda_failure = ""
 
 
+def _verify_runtime_file(path, row):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
+        raise RuntimeError("随包 CUDA 运行组件校验失败：" + row["path"])
+
+
+def _restore_missing_runtime_files(source, target, rows):
+    missing = [row for row in rows if not (target / row["path"]).is_file()]
+    if not missing:
+        return
+    with tempfile.TemporaryDirectory(prefix=target.name + ".", dir=target.parent) as directory:
+        staged = Path(directory) / "runtime-file"
+        for row in missing:
+            destination = target / row["path"]
+            if destination.is_file():
+                continue
+            shutil.copyfile(source / row["path"], staged)
+            _verify_runtime_file(staged, row)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.is_file():
+                continue
+            try:
+                staged.replace(destination)
+            except PermissionError:
+                # 并行进程已恢复并载入该文件时，Windows 可能禁止替换。
+                if not destination.is_file():
+                    raise
+
+
 def bundled_runtime(source, cache_root=None):
     """中文发行路径下将随包运行库复制到独立缓存；按内容摘要隔离且不修改第三方库。"""
     source = Path(source).resolve()
-    manifest = source / "RUNTIME-MANIFEST.json"
-    key = hashlib.sha256(manifest.read_bytes()).hexdigest()[:16]
+    manifest = (source / "RUNTIME-MANIFEST.json").read_bytes()
+    key = hashlib.sha256(manifest).hexdigest()[:16]
     root = Path(cache_root or os.environ.get("GAUSSIANLAB_CUDA_CACHE", str(Path(tempfile.gettempdir()) / "GaussianLab" / "runtimes")))
     if not str(root.resolve()).isascii():
         raise RuntimeError("CUDA 运行库需要英文路径，请解压至英文目录或设置 GAUSSIANLAB_CUDA_CACHE")
     target = root / key
     marker = target / ".ready"
+    rows = json.loads(manifest)["files"]
     if marker.is_file():
+        _restore_missing_runtime_files(source, target, rows)
         return target
     root.mkdir(parents=True, exist_ok=True)
-    rows = json.loads(manifest.read_text(encoding="utf-8"))["files"]
     with tempfile.TemporaryDirectory(prefix=key + ".", dir=root) as directory:
         temporary = Path(directory)
         shutil.copytree(source, temporary, dirs_exist_ok=True)
         for row in rows:
-            path = temporary / row["path"]
-            if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
-                raise RuntimeError("随包 CUDA 运行组件校验失败：" + row["path"])
+            _verify_runtime_file(temporary / row["path"], row)
         (temporary / ".ready").write_text(key, encoding="ascii")
         try:
             temporary.rename(target)
@@ -46,6 +73,7 @@ def bundled_runtime(source, cache_root=None):
             # 并行进程先完成时沿用其缓存，本次暂存由上下文清理。
             if not marker.is_file():
                 raise
+            _restore_missing_runtime_files(source, target, rows)
     return target
 
 
