@@ -315,6 +315,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/assets/kernel-calculation-walkthrough.png",
+    "purpose": "单透镜案例的复算图，标注传播曲线、焦面光斑及 86% 包围能量。",
+    "optional_local": false
+  },
+  {
     "path": "docs/assets/lg-tem-input-modes.png",
     "purpose": "真实计算的 LG01—LG05 与 TEM 各预设入口面峰值归一化强度图，不代表聚焦形状或等功率色标。",
     "optional_local": false
@@ -782,6 +787,11 @@
   {
     "path": "docs/validation-v2.md",
     "purpose": "数值增强的当前验收入口，解释焦区、多指标收敛、独立对照、孔径取舍和适用限制。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/软件内核计算说明.md",
+    "purpose": "V4.1.7 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {

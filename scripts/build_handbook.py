@@ -10,6 +10,7 @@ from markdown_it import MarkdownIt
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
 MANUAL = DOCS / '项目学习手册.md'
+KERNEL_GUIDE = DOCS / '软件内核计算说明.md'
 EXTRA_FILES = ['docs/项目学习手册.md', 'docs/项目学习手册.html', 'docs/file-roles.json',
                'docs/file-inventory.json', 'scripts/build_handbook.py', 'tests/test_text_policy.py',
                'docs/USER_GUIDE-v4.0.5.md', 'docs/release-notes-v4.0.5.md',
@@ -50,6 +51,7 @@ EXTRA_FILES += ['docs/USER_GUIDE-v4.1.5.md', 'docs/release-notes-v4.1.5.md']
 EXTRA_FILES += ['docs/USER_GUIDE-v4.1.6.md', 'docs/release-notes-v4.1.6.md']
 
 EXTRA_FILES += ['docs/USER_GUIDE-v4.1.7.md', 'docs/release-notes-v4.1.7.md']
+EXTRA_FILES += ['docs/软件内核计算说明.md', 'docs/assets/kernel-calculation-walkthrough.png']
 
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""
@@ -89,13 +91,18 @@ def build():
                   '<!-- FILE_INDEX_START -->\n'+table+'\n<!-- FILE_INDEX_END -->', text, flags=re.S)
     MANUAL.write_text(text, encoding='utf-8')
     md = MarkdownIt('commonmark', {'html':True}).enable('table')
-    tokens = md.parse(text)
+    # 纸面手册保留独立 Markdown 入口，离线网页将计算说明与插图一起嵌入。
+    kernel = KERNEL_GUIDE.read_text(encoding='utf-8')
+    kernel = re.sub(r'^(#{1,5})(?= )', r'#\1', kernel, flags=re.M)
+    offline_text = text.replace(f']({KERNEL_GUIDE.name})', '](#kernel-calculation)')
+    tokens = md.parse(offline_text + '\n\n' + kernel)
     toc = []
     for i, token in enumerate(tokens):
         if token.type == 'heading_open' and token.tag in ('h2','h3'):
-            anchor = 'section-' + str(len(toc)+1)
+            title = tokens[i+1].content
+            anchor = 'kernel-calculation' if title == f'GaussianLab {KERNEL_GUIDE.stem}' else 'section-' + str(len(toc)+1)
             token.attrSet('id', anchor)
-            toc.append((anchor, tokens[i+1].content, token.tag))
+            toc.append((anchor, title, token.tag))
     body = md.renderer.render(tokens, md.options, {})
     # 将本地插图嵌入网页，使复制阅读版时不依赖图片目录。
     def embed(match):

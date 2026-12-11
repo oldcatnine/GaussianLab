@@ -63,3 +63,18 @@ def test_handbook_has_complete_sections_and_offline_navigation():
     links = set(re.findall(r'href="#(section-\d+)"', page))
     assert len(ids) >= 24 and ids == links
     assert not re.search(r'<(?:script|img|link)[^>]+(?:src|href)="https?://', page)
+
+
+def test_kernel_calculation_reference_available_offline():
+    """离线手册嵌入内核说明、公式和原图，并提供稳定入口。"""
+    import base64
+
+    docs = ROOT / "docs"
+    manual = (docs / "项目学习手册.md").read_text(encoding="utf-8")
+    page = (docs / "项目学习手册.html").read_text(encoding="utf-8")
+    assert "(软件内核计算说明.md)" in manual
+    assert 'id="kernel-calculation"' in page and 'href="#kernel-calculation"' in page
+    assert "可复算的单透镜示例" in page
+    assert "U(z+Δz) = IFFT₂" in page
+    encoded = base64.b64encode((docs / "assets/kernel-calculation-walkthrough.png").read_bytes()).decode("ascii")
+    assert f'src="data:image/png;base64,{encoded}"' in page
