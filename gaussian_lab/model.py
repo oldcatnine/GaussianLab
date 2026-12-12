@@ -1,4 +1,5 @@
 """可序列化的项目数据模型；内部采用国际单位制，不依赖图形界面。"""
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 import json
 import math
@@ -53,7 +54,8 @@ class Project:
     input_m2_y: float | None = None
     probe_z: float | None = None  # 追加的精确观察面，与均匀采样和元件面合并。
 
-    def validate(self):
+    def validate(self, *, volume=True):
+        """校验物理参数。只汇总指标时，无需为全部观察面预留 RAM。"""
         if not isinstance(self.name, str):
             raise ValueError("项目名称须为文本")
         numbers = (self.wavelength, self.waist, self.waist_z, self.length, self.window)
@@ -116,6 +118,8 @@ class Project:
                 raise ValueError("初级球差系数须为有限数值，单位为波长")
             if e.spherical_waves and (e.kind != "lens" or e.clear_diameter is None):
                 raise ValueError("设置初级球差需要先指定透镜的有效通光口径")
+        if not volume:
+            return self
         required = self.result_storage_bytes()
         if self.storage_mode == "ram" and required > self.memory_limit_mib * 1024**2:
             raise ValueError(f"结果体积预计 {required / 1024**2:.1f} MiB，超过已设 {self.memory_limit_mib} MiB 上限；"
@@ -153,8 +157,9 @@ class Project:
     def ordered(self):
         return sorted((e for e in self.elements if e.enabled), key=lambda e: e.z)
 
-    def clone(self):
-        return from_dict(asdict(self))
+    def clone(self, *, volume=True):
+        """复制项目，独立保留模式和元件，避免试算改变输入。"""
+        return deepcopy(self).validate(volume=volume)
 
 
 def from_dict(data):

@@ -6,6 +6,7 @@ import threading
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
 from .analysis import longitudinal_data, phase_data
+from .scanning import ScanPlan
 from .optics import Cancelled, check_cancel, convergence, scan, simulate
 
 
@@ -27,9 +28,11 @@ class Job(QThread):
     def run(self):
         try:
             if self.kind == "scan":
-                result = scan(self.project, *self.options, cancel=self.cancel, progress=self.progress.emit, backend=self.backend)
+                plan = ScanPlan(*self.options)
+                result = scan(self.project, plan.index, plan.low, plan.high, plan.count, parameter=plan.parameter,
+                              cancel=self.cancel, progress=self.progress.emit, backend=self.backend)
             elif self.kind == "convergence":
-                result = convergence(self.project, self.cancel, backend=self.backend)
+                result = convergence(self.project, self.cancel, backend=self.backend, progress=self.progress.emit)
             else:
                 key = self.cache.key(self.request_project, self.backend, self.kind == "preview") if self.cache else None
                 result = self.cache.get(key) if self.cache else None

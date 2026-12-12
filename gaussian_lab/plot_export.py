@@ -4,6 +4,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from .charts import PlotCanvas
+from .scanning import ScanPlan
 from .storage import stage_image
 from .workbench import plot_phase
 
@@ -87,9 +88,11 @@ def capture_plot(window, key):
     elif key == "scan":
         if not window.scan_rows:
             raise ValueError("请先完成参数扫描")
-        kind = window.scan_project.elements[window.scan_options[0]].kind
-        fields = ("value_m", "min_r86_m", "transmission", "status")
-        rows = tuple(MappingProxyType({field: row[field] for field in fields}) for row in window.scan_rows)
+        kind = ScanPlan(*window.scan_options).kind(window.scan_project)
+        selected = window.scan_review.index
+        fields = ("value_m", "min_r86_m", "transmission", "status", "probe_z_m", "probe_r86_m")
+        rows = tuple(MappingProxyType({**{field: row.get(field) for field in fields}, "selected": i == selected})
+                     for i, row in enumerate(window.scan_rows))
         args = (rows, kind)
     elif key == "longitudinal":
         result = window.longitudinal_result

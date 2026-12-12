@@ -9,7 +9,8 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 from . import __version__
 from .model import Mode, preset, save_project, load_project
-from .optics import simulate, scan, export_csv, probe_summary
+from .optics import simulate, scan, export_csv, probe_summary, convergence
+from .scanning import best_index
 from .design import solve_lens
 from .gui import MainWindow, Job
 from .backend import preview_project
@@ -41,6 +42,31 @@ def check_lens_design(backend):
     assert abs(result.transmission[-1] + audit["lost_fraction"] - 1) < 1e-8
     assert result.focus["spot"]["area_radius_m"] > 0
     return {"solutions": measured, "pupil": audit, "spot": result.focus["spot"]}
+
+
+def check_comparison(backend):
+    """验证指定面扫描、条件选点，以及加密时只保留必要的图。"""
+    p = preset("单透镜聚焦")
+    p.grid, p.samples, p.storage_mode = 128, 17, "disk"
+    p.probe_z = .22
+    rows = scan(p, 0, .0005, .0015, 3, backend=backend, parameter="clear_diameter")
+    assert all(row["backend"] == backend and row["probe_r86_m"] > 0 for row in rows)
+    index = best_index(rows, "transmission", .85)
+    assert index == 2 and p.elements[0].clear_diameter is None
+    p.elements[0].clear_diameter = rows[index]["value_m"]
+    full = simulate(p, backend=backend)
+    assert full.provenance["backend"]["used"] == backend
+    assert rows[index]["probe_r86_m"] == probe_summary(full)["r86_m"]
+    percent = []
+    report = convergence(p, backend=backend, progress=percent.append)
+    assert report["backend_used"] == backend
+    assert percent == sorted(set(percent)) and percent[-1] == 100
+    variants = [record["provenance"] for record in report["variants"].values()]
+    retained = [item["sampling"]["stored_planes"] for item in variants]
+    disk = sum(item["memory_estimate"]["disk_bytes"] for item in variants)
+    assert len(retained) == 4 and max(retained) <= 2 and disk == 0
+    return {"retained": retained, "disk_bytes": disk, "probe_z_m": p.probe_z,
+            "selected_mm": rows[index]["value_m"] * 1e3, "progress_steps": len(percent)}
 
 
 def run(output: Path):
@@ -175,6 +201,7 @@ def run(output: Path):
                 assert axes["x"]["diameter_m"][0] < axes["y"]["diameter_m"][0]
                 report["asymmetric_input"] = {axis: axes[axis]["input_m2"] for axis in "xy"}
         report["lens_design"] = check_lens_design(requested)
+        report["comparison"] = check_comparison(requested)
         report["higher_modes"] = ["HG12", "LG12"]
         report.update({"scan_points": len(rows), "scan_statuses": [row["status"] for row in rows],
                        "exported_plots": exported, "formats": ["png", "svg", "pdf"],

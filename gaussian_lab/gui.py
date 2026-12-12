@@ -4,6 +4,8 @@ from .theme import STYLE
 from .diagnostics import diagnosis, DiagnosticDialog
 from .optical_tools import DesignDialog, ElementDialog, ElementTable, millimeters
 from .export_worker import ExportTask
+from .scan_view import ScanInput, ScanReview, ScanTable
+from .scanning import ScanPlan, PARAMETERS
 from .plot_export import PLANE_KEYS, PLOT_LABELS, capture_plot
 from .workbench import BeamMark, ConvergenceDialog, difference_rows, plot_phase
 from .controls import NumericDoubleSpinBox, NumericSpinBox, DisclosureButton, RefinedComboBox, WrappingLabel
@@ -22,7 +24,7 @@ from PySide6.QtCore import Qt, Slot, QTimer, QSettings, QSignalBlocker
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QInputDialog, QGridLayout, QLineEdit, QComboBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QTabWidget, QSlider, QFileDialog, QMessageBox, QProgressBar, QSplitter,
-    QFormLayout, QGroupBox, QCheckBox, QAbstractItemView, QScrollArea, QStackedWidget,
+    QFormLayout, QGroupBox, QCheckBox, QScrollArea, QStackedWidget,
     QTabBar, QSizePolicy)
 from . import __version__
 from .model import Project, Element, Mode, preset, load_project, project_json, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
@@ -399,22 +401,39 @@ class MainWindow(QMainWindow):
         left_layout.addWidget(element_box)
         return element_box
 
+    @staticmethod
+    def sync_probe(editor, text):
+        if editor.text() != text:
+            editor.setText(text)
+
     def _build_scan(self, left_layout):
         scan_box = QGroupBox("单参数扫描")
         sf = QFormLayout(scan_box)
         self.scan_target = RefinedComboBox()
         self.scan_target.currentIndexChanged.connect(self.scan_defaults)
-        self.scan_low = spin(60, -1e6, 1e6, 9, " mm")
-        self.scan_high = spin(180, -1e6, 1e6, 9, " mm")
+        self.scan_parameter = RefinedComboBox()
+        self.scan_parameter.setAccessibleName("扫描参数")
+        self.scan_parameter.currentIndexChanged.connect(self.scan_defaults)
+        self.scan_low = ScanInput(60)
+        self.scan_high = ScanInput(180)
         self.scan_default_range = None
         self.scan_count = NumericSpinBox()
         self.scan_count.setRange(3, 51)
         self.scan_count.setValue(9)
         sf.addRow("扫描元件", self.scan_target)
+        sf.addRow("扫描参数", self.scan_parameter)
         sf.addRow("起点", self.scan_low)
         sf.addRow("终点", self.scan_high)
         sf.addRow("点数", self.scan_count)
-        self.scan_button = button("开始扫描", self.start_scan)
+        self.scan_probe = QLineEdit()
+        self.scan_probe.setAccessibleName("扫描指定观察面")
+        self.scan_probe.setPlaceholderText("可选，全局 z / mm")
+        self.scan_probe.setToolTip("与光路搭建的指定观察面同步。留空时仅比较各自最小光斑。")
+        # 不把同一个值回写给正在输入的编辑器，否则会清空撤销历史并移动光标。
+        self.scan_probe.textChanged.connect(lambda text: self.sync_probe(self.probe_edit, text))
+        self.probe_edit.textChanged.connect(lambda text: self.sync_probe(self.scan_probe, text))
+        sf.addRow("指定观察面", self.scan_probe)
+        self.scan_button = button("开始扫描", self.start_scan, True)
         sf.addRow(self.scan_button)
         left_layout.addWidget(scan_box)
         self.convergence_button = button("检查多指标收敛", self.start_convergence)
@@ -431,6 +450,10 @@ class MainWindow(QMainWindow):
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
         self._build_metrics(rv)
+        self.scan_review = ScanReview()
+        self.scan_review.selected.connect(self.select_scan_point)
+        self.scan_review.apply_requested.connect(self.apply_scan_point)
+        rv.addWidget(self.scan_review)
         main_views = self._build_main_views()
         views = QSplitter(Qt.Horizontal)
         views.setChildrenCollapsible(False)
@@ -465,7 +488,10 @@ class MainWindow(QMainWindow):
             card.setAlignment(Qt.AlignCenter)
             self.cards.append(card)
             metrics.addWidget(card)
-        rv.addLayout(metrics)
+        self.field_header = QWidget()
+        header_layout = QVBoxLayout(self.field_header)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.addLayout(metrics)
         strip = QHBoxLayout()
         self.diagnostic_button = button("光场诊断", self.show_diagnostics)
         self.diagnostic_button.setObjectName("accentTool")
@@ -479,7 +505,8 @@ class MainWindow(QMainWindow):
         strip.addWidget(self.diagnostic_button)
         strip.addWidget(self.quality_line, 1)
         strip.addWidget(self.probe_button)
-        rv.addLayout(strip)
+        header_layout.addLayout(strip)
+        rv.addWidget(self.field_header)
         self.axis_summary = QGroupBox("双轴光束指标 · 固定 x/y 投影")
         self.axis_summary.setStyleSheet("QGroupBox {padding:24px 8px 4px;} QGroupBox::title {top:5px;}")
         self.axis_summary.setToolTip("表中复场 M² 由相干输入光场计算；最小直径取最后启用元件后的已计算观察面。")
@@ -579,8 +606,9 @@ class MainWindow(QMainWindow):
         self.beam_plot.mpl_connect("button_press_event", self.pick_observer)
         self.bottom.addTab(self.beam_plot, "轴向传播")
         self.bottom.addTab(self.scan_plot, "扫描曲线")
-        self.scan_table = QTableWidget()
-        self.scan_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.scan_table = ScanTable()
+        self.scan_plot.mpl_connect("button_press_event", self.pick_scan_point)
+        self.scan_table.currentCellChanged.connect(self.select_scan_point)
         self.bottom.addTab(self.scan_table, "扫描数据")
         compare_panel = QWidget()
         compare_layout = QVBoxLayout(compare_panel)
@@ -633,7 +661,8 @@ class MainWindow(QMainWindow):
 
     def _build_exports(self, rv):
         exports = QHBoxLayout()
-        self.result_state = QLabel("尚未计算")
+        self.field_state = "尚未计算"
+        self.result_state = QLabel(self.field_state)
         self.result_state.setStyleSheet("color:#475569;")
         exports.addWidget(self.result_state, 1)
         self.export_csv_button = button("导出传播数据", self.export_data)
@@ -653,7 +682,17 @@ class MainWindow(QMainWindow):
 
     def change_workspace(self, index):
         """共享输入和结果，只切换任务布局，不触发重新求解。"""
+        self.refresh_result_state()
         self.scan_panel.setVisible(index == 2)
+        self.field_header.setVisible(index != 2)
+        self.scan_review.setVisible(index == 2)
+        if index == 2:
+            self._previous_export = self.export_target.currentData()
+            self.export_target.setCurrentIndex(self.export_target.findData("scan"))
+        elif getattr(self, "_previous_export", None) is not None:
+            if self.export_target.currentData() == "scan":
+                self.export_target.setCurrentIndex(self.export_target.findData(self._previous_export))
+            self._previous_export = None
         self.source_panel.setVisible(index != 2)
         self.element_panel.setVisible(index != 2)
         self.sync_workspace_tabs()
@@ -782,8 +821,9 @@ class MainWindow(QMainWindow):
                 plot.clear_data()
         else:
             if self.scan_rows and not self.scan_plot.figure.axes:
-                kind = self.scan_project.elements[self.scan_options[0]].kind
+                kind = ScanPlan(*self.scan_options).kind(self.scan_project)
                 self.scan_plot.scanning(self.scan_rows, kind)
+                self.scan_plot.mark_scan_point(self.scan_review.index)
             if self.longitudinal_result is not None and not self.longitudinal_plot.figure.axes:
                 self.draw_longitudinal()
         if mode != "none" and self.comparison is not None:
@@ -798,6 +838,8 @@ class MainWindow(QMainWindow):
         if not self.loading:
             self.update_sampling_info()
             self.revision += 1
+            if self.scan_rows:
+                self.update_scan_context()
             try:
                 self.dirty = (self.result is None or self.read_project(validate=False) != self.result_request_project
                               or self.backend_choice.currentData() != self.result_request_backend)
@@ -812,9 +854,9 @@ class MainWindow(QMainWindow):
             if hasattr(self, "result_state"):
                 if self.result is not None and not self.dirty:
                     quality = "快速预览" if self.result.provenance.get("quality") == "preview" else "完整计算"
-                    self.result_state.setText(quality + " · 参数已恢复 · 显示已计算结果")
+                    self.refresh_result_state(quality + " · 参数已恢复 · 显示已计算结果")
                 else:
-                    self.result_state.setText("参数已修改 · 当前图为上次结果" if self.result is not None else "参数已修改 · 尚无光场结果")
+                    self.refresh_result_state("参数已修改 · 当前图为上次结果" if self.result is not None else "参数已修改 · 尚无光场结果")
             if hasattr(self, "auto_preview") and self.auto_preview.isChecked():
                 self.pending_preview = True
                 self.preview_timer.start()
@@ -1021,8 +1063,9 @@ class MainWindow(QMainWindow):
                 element.enabled = False
             else:
                 element.value = focal
-            with QSignalBlocker(self.probe_edit):
+            with QSignalBlocker(self.probe_edit), QSignalBlocker(self.scan_probe):
                 self.probe_edit.setText(millimeters(dialog.design.target_z))
+                self.scan_probe.setText(self.probe_edit.text())
             self.apply_element(row, element)
             self.workspace.setCurrentIndex(0)
             self.compute()
@@ -1111,11 +1154,12 @@ class MainWindow(QMainWindow):
     def element_changed(self, item):
         if not self.loading and item.column() == 4:
             self.refresh_targets(keep_row=self.scan_target.currentData())
-        if not self.loading and item.column() in (2, 3):
+        if not self.loading and item.column() in (1, 2, 3, 5):
             index = self.scan_target.findData(item.row())
             if item.column() == 3 and index >= 0:
                 self.scan_target.setItemText(index, self.scan_target_label(item.row()))
-            elif (item.column() == 2 and index >= 0 and index == self.scan_target.currentIndex()
+            elif (item.column() == {"z": 1, "value": 2, "clear_diameter": 5}.get(self.scan_parameter.currentData())
+                  and index >= 0 and index == self.scan_target.currentIndex()
                   and self.scan_default_range == (self.scan_low.value(), self.scan_high.value())):
                 self.scan_defaults()
         self.mark_dirty()
@@ -1123,10 +1167,31 @@ class MainWindow(QMainWindow):
     def scan_defaults(self, *_):
         i = self.scan_target.currentData()
         if i is None or not self.table.item(i, 2):
+            with QSignalBlocker(self.scan_parameter):
+                self.scan_parameter.clear()
             return
+        lens = self.table.item(i, 0).text() == "透镜"
+        kind = "lens" if lens else "aperture"
+        if self.scan_parameter.itemText(0) != PARAMETERS[kind]:
+            with QSignalBlocker(self.scan_parameter):
+                self.scan_parameter.clear()
+                self.scan_parameter.addItem(PARAMETERS[kind], "value")
+                if lens:
+                    self.scan_parameter.addItem(PARAMETERS["clear_diameter"], "clear_diameter")
+                self.scan_parameter.addItem(PARAMETERS["z"], "z")
+        parameter = self.scan_parameter.currentData()
         try:
-            value = float(self.table.item(i, 2).text())
-            a, b = sorted([value*.5, value*1.5])
+            if parameter == "z":
+                value = float(self.table.item(i, 1).text())
+                length = self.length.value()
+                a, b = max(0., value - .2*length), min(length, value + .2*length)
+            else:
+                if parameter == "clear_diameter":
+                    text = self.table.item(i, 5).text().strip()
+                    value = float(text) if text else 2 * self.waist.value()
+                else:
+                    value = float(self.table.item(i, 2).text())
+                a, b = sorted([value*.5, value*1.5])
             if not np.isfinite([a, b]).all():
                 return
             limit = max(1e6, abs(a), abs(b))
@@ -1177,10 +1242,13 @@ class MainWindow(QMainWindow):
         self.job.finished.connect(self.job_finished, Qt.QueuedConnection)
         self.run_button.setEnabled(kind == "preview")
         self.scan_button.setEnabled(False)
+        self.update_scan_context(busy=True)
         self.convergence_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self.progress.setValue(0)
-        self.status.setText("预览更新中 · 可继续修改参数" if kind == "preview" else "完整任务计算中 · 可继续操作视图")
+        self.status.setText({"preview": "预览更新中 · 可继续修改参数",
+                             "convergence": "正在比较基准、加密网格、扩大窗口与加密轴向采样 · 仅保留焦面和末面",
+                             "scan": "正在逐点扫描 · 仅保留指标和必要观察面"}.get(kind, "完整任务计算中 · 可继续操作视图"))
         self._awaiting_delivery = self.job
         self.job.start()
 
@@ -1206,7 +1274,7 @@ class MainWindow(QMainWindow):
             return
         low = float(Decimal(str(self.scan_low.value())).scaleb(-3))
         high = float(Decimal(str(self.scan_high.value())).scaleb(-3))
-        self.launch_job("scan", (target, low, high, self.scan_count.value()))
+        self.launch_job("scan", (target, low, high, self.scan_count.value(), self.scan_parameter.currentData()))
 
     def start_convergence(self):
         self.launch_job("convergence")
@@ -1233,6 +1301,7 @@ class MainWindow(QMainWindow):
         self.scan_button.setEnabled(self.scan_target.count() > 0)
         self.convergence_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
+        self.update_scan_context()
         if not self.closing:
             if self.pending_full:
                 QTimer.singleShot(0, lambda: self.compute()
@@ -1294,51 +1363,93 @@ class MainWindow(QMainWindow):
             self._present_field(result)
             backend = result.provenance.get("backend", {})
             quality = "快速预览 · 未完成精度验证" if self.job.kind == "preview" else "完整计算"
-            self.result_state.setText("参数已修改 · 显示任务快照结果" if self.dirty else
+            self.refresh_result_state("参数已修改 · 显示任务快照结果" if self.dirty else
                 f"{quality} · N={result.project.grid} · {backend.get('used', 'cpu').upper()}" +
                 (" · 复用缓存" if self.job.cache_hit else ""))
             self.result_state.setToolTip(backend.get("reason", ""))
         self.progress.setValue(100)
 
+    def refresh_result_state(self, field_message=None):
+        """切换扫描页仅切换显示状态，保留完整计算或预览的质量提示。"""
+        if field_message is not None:
+            self.field_state = field_message
+        message = self.field_state
+        if self.workspace.currentIndex() == 2 and self.scan_rows:
+            message = "扫描为任务参数快照 · 主场景保留上次光场结果"
+        self.result_state.setText(message)
+
     def _present_scan(self, result):
-        self.result_state.setText("扫描为任务参数快照 · 主场景与指标卡保留上次光场结果")
         self.scan_rows = result
+        self.refresh_result_state()
         self.scan_project = self.job.project.clone()
         self.scan_options = self.job.options
-        kind = self.job.project.elements[self.job.options[0]].kind
+        plan = ScanPlan(*self.scan_options)
+        kind = plan.kind(self.scan_project)
+        source = f"{self.scan_project.elements[plan.index].label} {PARAMETERS[kind]}"
         if self.display_mode.currentData() != "none":
             self.scan_plot.scanning(result, kind)
-        self.scan_table.setColumnCount(6)
-        self.scan_table.setHorizontalHeaderLabels(["参数/mm", "最小r86/μm", "最小值位置/mm", "透过率/%", "状态", "说明"])
-        self.scan_table.setRowCount(len(result))
-        for row, item in enumerate(result):
-            failed = item["status"] == "error"
-            metrics = ("—", "—", "—") if failed else (
-                f"{item['min_r86_m']*1e6:.2f}",
-                f"{item['focus_z_m']*1e3:.2f}（{'边界' if item.get('boundary_minimum') else '内部'}）",
-                f"{item['transmission']*100:.2f}")
-            label = {"ok": "成功", "warning": "警告", "error": "失败"}[item["status"]]
-            for col, value in enumerate((f"{item['value_m']*1e3:.12g}", *metrics, label, item["note"])):
-                cell = QTableWidgetItem(value)
-                if col == 1 and not failed:
-                    axes = []
-                    for axis in "xy":
-                        diameter = item.get(f"min_d4sigma_{axis}_m")
-                        position = item.get(f"min_d4sigma_{axis}_z_m")
-                        angle = item.get(f"half_angle_{axis}_rad")
-                        if diameter is not None and position is not None:
-                            boundary = "（边界）" if item.get(f"d4sigma_{axis}_boundary_minimum") else ""
-                            text = f"{axis}：最小 D4σ {diameter*1e6:.2f} μm，z={position*1e3:.2f} mm{boundary}"
-                            if angle is not None:
-                                text += f"，出射半角 {angle*1e3:.3g} mrad"
-                            axes.append(text)
-                    cell.setToolTip("\n".join(axes))
-                self.scan_table.setItem(row, col, cell)
-        self.scan_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.scan_table.present(result, kind, self.scan_project.probe_z)
+        self.scan_review.set_data(result, source, self.scan_project.probe_z is not None)
+        self.update_scan_context()
         self.workspace.setCurrentIndex(2)
         self.bottom.setCurrentIndex(2 if self.display_mode.currentData() == "none" else 1)
         counts = [sum(row["status"] == key for row in result) for key in ("ok", "warning", "error")]
         self.status.setText(f"扫描完成 · 成功 {counts[0]} 点 · 警告 {counts[1]} 点 · 失败 {counts[2]} 点")
+
+    def update_scan_context(self, *, busy=None):
+        if not self.scan_rows:
+            return
+        try:
+            draft = self.read_project(validate=False)
+            stale = draft != self.scan_project and draft != self.scan_review.last_applied
+        except (ValueError, AttributeError):
+            stale = True
+        if busy is None:
+            busy = bool(self.job and self.job.isRunning() and self.job.kind != "preview")
+        self.scan_review.set_context(stale=stale, busy=busy)
+
+    def select_scan_point(self, row, *_):
+        """图、数据表与条件筛选共用一个索引，不改写项目。"""
+        if not self.scan_rows:
+            return
+        index = row if 0 <= row < len(self.scan_rows) else None
+        with QSignalBlocker(self.scan_table):
+            if index is None:
+                self.scan_table.clearSelection()
+                self.scan_table.setCurrentCell(-1, -1)
+            elif self.scan_table.currentRow() != index:
+                self.scan_table.setCurrentCell(index, 0)
+        self.scan_review.display(index)
+        self.scan_plot.mark_scan_point(index)
+
+    def pick_scan_point(self, event):
+        if (not self.scan_rows or event.button != 1 or event.xdata is None
+                or event.inaxes not in self.scan_plot.data_axes()):
+            return
+        self.select_scan_point(min(range(len(self.scan_rows)),
+                                   key=lambda i: abs(self.scan_rows[i]["value_m"]*1e3 - event.xdata)))
+
+    def apply_scan_point(self):
+        """仅在当前项目与扫描来源或上次回填相同时，允许回填对应行的参数。"""
+        review = self.scan_review
+        self.update_scan_context()
+        if review.stale:
+            self.status.setText("项目参数已变动，请重新扫描后再应用。")
+            return
+        if review.busy or review.index is None or self.scan_rows[review.index]["status"] == "error":
+            self.status.setText("请等待任务结束并选择有效扫描点。")
+            return
+        plan = ScanPlan(*self.scan_options)
+        try:
+            candidate = plan.candidate(self.scan_project, self.scan_rows[review.index]["value_m"])
+            candidate.validate()
+        except ValueError as exc:
+            self.show_error(str(exc))
+            return
+        review.last_applied = candidate
+        self.apply_element(plan.index, candidate.elements[plan.index])
+        self.workspace.setCurrentIndex(0)
+        self.compute()
 
     def _present_convergence(self, result):
         self.result_state.setText("收敛检查使用独立参数快照 · 主场景仍为上次光场结果")
@@ -1809,7 +1920,9 @@ class MainWindow(QMainWindow):
                     def write_files(csv_path, project_path, meta_path):
                         export_csv(scan_rows, csv_path)
                         project_path.write_text(project_json(project), encoding="utf-8")
-                        meta_path.write_text(json.dumps({"element_index": scan_options[0],
+                        plan = ScanPlan(*scan_options)
+                        meta_path.write_text(json.dumps({"element_index": plan.index, "parameter": plan.parameter,
+                            "parameter_label": PARAMETERS[plan.kind(project)], "units": "SI",
                             "low_m": scan_options[1], "high_m": scan_options[2], "count": scan_options[3],
                             "algorithm_version": ALGORITHM_VERSION,
                             "project": asdict(project),

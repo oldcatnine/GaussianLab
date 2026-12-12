@@ -3,7 +3,7 @@
 光场采用 exp(-r²/w²)，薄透镜相位为 -i k r²/(2f)。
 快速傅里叶传播具有周期性；诊断警告不能代替收敛验证。
 """
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, replace
 import csv
 import json
 import hashlib
@@ -13,18 +13,19 @@ import platform
 import subprocess
 import sys
 from datetime import datetime
-from decimal import Decimal
 import scipy
 from . import __version__
 import numpy as np
 from scipy.fft import fft2, ifft2, fftfreq, fftshift
 from .model import Project
+from .results import Result, SurveyResult
+from .scanning import ScanPlan, scan_row
 from .metrology import fold_energy, measure_spot
 from .memory import estimate_memory
 from .storage import allocate_intensity, checkpoint_intensity, csv_export_paths, write_export_bundle
 from .backend import Backend, array_module, select_backend, invalidate_cuda
 from bisect import bisect_right
-from functools import lru_cache
+from functools import lru_cache, partial
 
 
 ALGORITHM_VERSION = "fresnel-pupil-zernike-d4sigma-v4"
@@ -34,7 +35,7 @@ def source_fingerprint():
     """记录加载时的源码摘要；冻结程序可能没有独立源文件，明确返回未知。"""
     digest = hashlib.sha256()
     try:
-        for name in ("optics.py", "model.py", "backend.py", "metrology.py"):
+        for name in ("optics.py", "model.py", "backend.py", "metrology.py", "results.py", "scanning.py"):
             digest.update((Path(__file__).parent / name).read_bytes())
     except OSError:
         return None
@@ -62,11 +63,12 @@ def radius(q, wavelength):
 
 
 def analytic(p, positions):
-    p.validate()
+    p.validate(volume=False)
     result = []
+    elements = p.ordered()
     for z in positions:
         q, last = q_initial(p), 0.0
-        for e in p.ordered():
+        for e in elements:
             if e.z > z:
                 break
             q += e.z - last
@@ -253,35 +255,6 @@ def _input_beam_quality(field, coordinates, wavelength, dx, engine, cancel):
     return quality
 
 
-@dataclass
-class Result:
-    project: Project
-    z: np.ndarray
-    x: np.ndarray
-    intensity: np.ndarray
-    gaussian_w: np.ndarray
-    r86: np.ndarray
-    transmission: np.ndarray
-    theta86: float
-    reference: dict
-    warnings: list[str]
-    focus: dict = field(default_factory=dict)
-    provenance: dict = field(default_factory=dict)
-    beam_axes: dict = field(default_factory=dict)
-    elements: list[dict] = field(default_factory=list)
-
-    @property
-    def focus_index(self):
-        if self.focus:
-            return int(np.argmin(abs(self.z - self.focus["z_m"])))
-        # 兼容旧结果；仅在末片透镜之后搜索。
-        lenses = [e.z for e in self.project.ordered() if e.kind == "lens"]
-        start = max(lenses) if lenses else 0
-        valid = np.flatnonzero(self.z >= start)
-        return int(valid[np.argmin(self.r86[valid])])
-
-
-
 class Propagation:
     """默认保留各区段场与频谱。单面重建可只保留末段，避免缓存整个光路。"""
 
@@ -380,13 +353,14 @@ def field_at(project, z, r2, cancel=None, propagation=None):
     return (propagation or Propagation(project, r2, cancel=cancel)).at(z)
 
 
-def refine_focus(p, zs, sizes, r2, order, cancel, propagation=None):
+def refine_focus(p, zs, sizes, r2, order, cancel, propagation=None, *, radii=None):
     """用实际衍射半径细化粗最小区间；高斯束腰仅作额外探测点，不替代数值答案。"""
     start = max((e.z for e in p.ordered() if e.kind == "lens"), default=0.0)
     indices = np.flatnonzero(zs >= start)
     coarse = int(indices[np.argmin(sizes[indices])])
     points = {float(zs[i]): float(sizes[i]) for i in indices}
-    radii = array_module(r2).sqrt(r2)
+    if radii is None:
+        radii = array_module(r2).sqrt(r2)
     evaluations = 0
 
     def measure(z):
@@ -466,13 +440,24 @@ def calculation_provenance():
             "numpy": np.__version__, "scipy": scipy.__version__}
 
 def simulate(project, cancel=None, progress=None, backend="cpu"):
-    """按所选后端执行；仅 CUDA 执行错误回退，不吞掉参数错误或取消。"""
+    """完整计算保存所有观察面。"""
+    return _solve(project, cancel, progress, backend, summary=False)
+
+
+def _survey(project, cancel=None, *, backend="cpu", progress=None):
+    """扫描和收敛只计算完整指标，保留焦面和末面。"""
+    return _solve(project, cancel, progress, backend, summary=True)
+
+
+def _solve(project, cancel, progress, backend, *, summary):
+    """两种保存方式共用后端和失败回退策略。"""
     check_cancel(cancel)
-    project.validate()
+    project.validate(volume=not summary)
+    calculate = partial(_simulate, summary=True) if summary else _simulate
     engine = select_backend(backend, project.grid)
     check_cancel(cancel)
     try:
-        return _simulate(project, cancel, progress, engine)
+        return calculate(project, cancel, progress, engine)
     except Cancelled:
         raise
     except Exception as exc:
@@ -481,7 +466,7 @@ def simulate(project, cancel=None, progress=None, backend="cpu"):
         invalidate_cuda(exc)
         check_cancel(cancel)
         cpu = Backend(requested=backend, reason=f"CUDA 执行失败，重新使用 CPU；{type(exc).__name__}: {exc}")
-        return _simulate(project, cancel, progress, cpu)
+        return calculate(project, cancel, progress, cpu)
 
 
 def scaled_entrance(p, r2):
@@ -499,8 +484,8 @@ def scaled_entrance(p, r2):
     return field, amplitude_scale
 
 
-def _simulate(project, cancel, progress, engine):
-    p = project.clone().validate()
+def _simulate(project, cancel, progress, engine, *, summary=False):
+    p = project.clone(volume=not summary)
     xp, transforms = engine.xp, engine.fft
     x, r2 = coordinates(p)
     r2 = xp.asarray(r2)
@@ -510,8 +495,9 @@ def _simulate(project, cancel, progress, engine):
     dx = p.window / p.grid
     input_m2 = _input_beam_quality(field, x, p.wavelength, dx, engine, cancel)
     zs = np.asarray(p.sampling_positions())
-    images = allocate_intensity(p)
+    images = None if summary else allocate_intensity(p)
     propagation = Propagation(p, r2, engine, cancel, entrance=field)
+    del field
     sizes, powers, warnings = [], [], list(propagation.warnings)
     spatial_sigmas = []
     if None in input_m2.values():
@@ -528,15 +514,20 @@ def _simulate(project, cancel, progress, engine):
     last_element_field = propagation.fields[-1]
     for i, z in enumerate(zs):
         check_cancel(cancel)
-        field = propagation.at(float(z))
-        intensity = abs(field)**2
-        images[i] = engine.host(intensity)
-        images = checkpoint_intensity(images, p, i + 1)
+        intensity = abs(propagation.at(float(z)))**2
+        if images is not None:
+            images[i] = engine.host(intensity)
+            images = checkpoint_intensity(images, p, i + 1)
+        elif i == len(zs) - 1:
+            # 按完整结果的 float32 精度保存，GPU 仅回传需要的图像。
+            end_image = engine.host(intensity.astype(xp.float32, copy=False))
         sizes.append(encircled_radius(intensity, rr, order=order))
         spatial_sigmas.append(_projected_sigmas(x, intensity, engine))
-        powers.append(float(intensity.sum() / input_energy))
-        if float(intensity[border].sum()) / max(float(intensity.sum()), 1e-300) > .005:
+        total = float(intensity.sum())
+        powers.append(total / input_energy)
+        if float(intensity[border].sum()) / max(total, 1e-300) > .005:
             warnings.append("边界能量超过 0.5%：可能发生窗口截断/周期回绕，请扩大窗口并复核")
+        del intensity
         if progress:
             progress(int((i + 1) / len(zs) * 80))
     frequencies = transforms.fftshift(transforms.fftfreq(p.grid, dx)) * p.wavelength
@@ -544,35 +535,56 @@ def _simulate(project, cancel, progress, engine):
     angular_i = abs(transforms.fftshift(transforms.fft2(last_element_field)))**2
     theta = encircled_radius(angular_i, angular_r, order=_RadialOrder(angular_r) if xp is np else None)
     angular_sigmas = _projected_sigmas(engine.host(frequencies), angular_i, engine)
+    del angular_i, angular_r, frequencies
     if theta > .7 * p.wavelength / (2 * dx):
         warnings.append("远场角谱接近采样边界：θ86 可能欠采样")
     reference = output_gaussian(p)
     if not 0 <= reference["waist_z"] <= p.length:
         warnings.append("理想高斯参考束腰位于显示区间之外（可能为回推束腰）")
     sizes = np.asarray(sizes)
-    focus = refine_focus(p, zs, sizes, r2, order, cancel, propagation)
+    focus = refine_focus(p, zs, sizes, r2, order, cancel, propagation, radii=rr)
     selected = focus["z_m"]
+    selected_intensity = None
     if not np.any(zs == selected):
         j = int(np.searchsorted(zs, selected))
-        for k in range(len(zs), j, -1):
-            images[k] = images[k - 1]
-            images = checkpoint_intensity(images, p, len(zs) - k + 1)
+        if images is not None:
+            for k in range(len(zs), j, -1):
+                check_cancel(cancel)
+                images[k] = images[k - 1]
+                images = checkpoint_intensity(images, p, len(zs) - k + 1)
         selected_intensity = abs(propagation.at(selected))**2
-        images[j] = engine.host(selected_intensity)
+        if images is not None:
+            images[j] = engine.host(selected_intensity)
         if float(selected_intensity[border].sum() / selected_intensity.sum()) > .005:
             warnings.append("细化焦区边界能量超过 0.5%：请扩大窗口并复核")
         zs = np.insert(zs, j, selected)
         sizes = np.insert(sizes, j, focus["r86_m"])
         spatial_sigmas.insert(j, _projected_sigmas(x, selected_intensity, engine))
         powers = np.insert(powers, j, float(selected_intensity.sum() / input_energy))
-    images = checkpoint_intensity(images, p, len(zs), force=True)
-    reference["manual_m2_axes"] = _manual_m2_axes(p, zs)
-    result = Result(p, zs, x, images[:len(zs)], analytic(p, zs), sizes, np.asarray(powers),
-                    theta, reference, list(dict.fromkeys(warnings)), focus, calculation_provenance())
-    result.elements = propagation.elements
     check_cancel(cancel)
-    result.focus["spot"] = measure_spot(result.intensity[result.focus_index], x)
     start = int(np.searchsorted(zs, propagation.starts[-1]))
+    reference["manual_m2_axes"] = _manual_m2_axes(p, zs)
+    values = dict(project=p, z=zs, x=x, gaussian_w=analytic(p, zs), r86=sizes,
+                  transmission=np.asarray(powers), theta86=theta, reference=reference,
+                  warnings=list(dict.fromkeys(warnings)), focus=focus,
+                  provenance=calculation_provenance(), elements=propagation.elements)
+    if images is not None:
+        images = checkpoint_intensity(images, p, len(zs), force=True)
+        result = Result(intensity=images[:len(zs)], **values)
+        retained = len(zs)
+    else:
+        if selected == zs[-1]:
+            focus_image = end_image
+        else:
+            # 离散平台可能选到任意已算面。只重算最终选中的面，避免保留全部候选。
+            if selected_intensity is None:
+                selected_intensity = abs(propagation.at(selected))**2
+            focus_image = engine.host(selected_intensity.astype(xp.float32, copy=False))
+        result = SurveyResult(focus_image=focus_image, end_image=end_image, **values)
+        retained = 1 if focus_image is end_image else 2
+    del propagation, selected_intensity, last_element_field, order, r2, rr, border
+    check_cancel(cancel)
+    result.focus["spot"] = measure_spot(result.focus_image, x)
     for axis, diameters, angular_sigma in zip("xy", 4 * np.asarray(spatial_sigmas).T, angular_sigmas):
         index = start + int(np.argmin(diameters[start:]))
         minimum = float(diameters[index])
@@ -585,10 +597,11 @@ def _simulate(project, cancel, progress, engine):
     result.provenance["backend"] = engine.information()
     result.provenance["input_power_integral"] = input_energy * dx**2
     result.provenance["input_amplitude_scale"] = amplitude_scale
-    result.provenance["memory_estimate"] = estimate_memory(p)
+    result.provenance["memory_estimate"] = estimate_memory(p, summary_planes=retained if summary else None)
     result.provenance["sampling"] = {"transverse_step_m": dx,
                                      "axial_step_m": p.length / (p.samples - 1),
-                                     "stored_planes": len(zs), "coherent_input": True}
+                                     "stored_planes": retained, "evaluated_planes": len(zs),
+                                     "coherent_input": True}
     if focus["boundary_minimum"]:
         result.warnings.append("最小 r86 平台接触搜索区间边界；可能没有内部焦点，请检查传播范围")
     if sizes.min() < 3 * dx:
@@ -598,65 +611,54 @@ def _simulate(project, cancel, progress, engine):
     return result
 
 
-def _scan_beam_axes(axes, project, manual_axes):
-    """失败点也保留相同列，便于首行失败时导出完整扫描。"""
-    columns = {}
-    for name in "xy":
-        values = axes.get(name, {})
-        columns[f"input_m2_{name}"] = values.get("input_m2")
-        columns[f"min_d4sigma_{name}_m"] = values.get("min_diameter_m")
-        columns[f"min_d4sigma_{name}_z_m"] = values.get("min_z_m")
-        columns[f"d4sigma_{name}_boundary_minimum"] = values.get("boundary_minimum")
-        columns[f"half_angle_{name}_rad"] = values.get("half_angle_rad")
-        factor = getattr(project, f"input_m2_{name}")
-        if factor is not None:
-            reference = manual_axes.get(name, {})
-            columns[f"manual_input_m2_{name}"] = factor
-            columns[f"manual_waist_z_{name}_m"] = reference.get("waist_z_m")
-            columns[f"manual_waist_diameter_{name}_m"] = reference.get("waist_diameter_m")
-            columns[f"manual_half_angle_{name}_rad"] = reference.get("half_angle_rad")
-    return columns
+class _TaskProgress:
+    """把各次求解的内部进度按工作量合并，重复和回退的百分比不再发给界面。"""
+
+    def __init__(self, report, weights):
+        self.report = report
+        self.steps = [0]
+        for weight in weights:
+            self.steps.append(self.steps[-1] + weight)
+        self.last = -1
+
+    def emit(self, value):
+        if self.report and value > self.last:
+            self.report(value)
+            self.last = value
+
+    def part(self, index):
+        if not self.report:
+            return None
+        start = self.steps[index]
+        weight = self.steps[index+1] - start
+
+        def update(percent):
+            # 最后一步还需计算剖面和变化量，留到汇总完成再显示 100%。
+            self.emit(min(99, (100 * start + weight * percent) // self.steps[-1]))
+
+        return update
 
 
-def scan(project, element_index, low, high, count=11, cancel=None, progress=None, backend="cpu"):
-    if not 0 <= element_index < len(project.elements):
-        raise ValueError("请选择被扫描的元件")
-    if not project.elements[element_index].enabled:
-        raise ValueError("不能扫描已停用的元件")
-    if not np.isfinite([low, high]).all() or low >= high or not 3 <= count <= 51:
-        raise ValueError("扫描范围须递增，点数须在 3—51 之间")
-    if project.elements[element_index].kind == "aperture" and low <= 0:
-        raise ValueError("光阑扫描直径须大于零")
-    # 直接从十进制端点插值，避免累积步长误差把零焦距变成非零。
-    start, stop = Decimal(str(low)), Decimal(str(high))
-    intervals = count - 1
-    values = [float((start * (intervals - i) + stop * i) / intervals) for i in range(count)]
+def scan(project, element_index, low, high, count=11, cancel=None, progress=None, backend="cpu", *,
+         parameter="value"):
+    """固定其余设置，逐点比较焦距、光阑直径、透镜口径或元件位置。"""
+    plan = ScanPlan(element_index, low, high, count, parameter).validate(project)
+    meter = _TaskProgress(progress, [1] * count)
     rows = []
-    for i, value in enumerate(values):
+    for i, value in enumerate(plan.values()):
         check_cancel(cancel)
-        p = project.clone()
-        p.elements[element_index].value = float(value)
+        p = plan.candidate(project, value)
+        tick = meter.part(i)
         try:
-            r = simulate(p, cancel, backend=backend)
-            k = r.focus_index
-            rows.append({"value_m": float(value), "min_r86_m": float(r.r86[k]), "focus_z_m": float(r.z[k]),
-                         "transmission": float(r.transmission[-1]), "theta86_rad": r.theta86,
-                         "focus_bracket_m": r.focus["axial_bracket_width_m"],
-                         "boundary_minimum": r.focus["boundary_minimum"],
-                         **_scan_beam_axes(r.beam_axes, p, r.reference["manual_m2_axes"]),
-                         "backend": r.provenance["backend"]["used"],
-                         "backend_reason": r.provenance["backend"]["reason"],
-                         "status": "warning" if r.warnings else "ok", "note": "；".join(r.warnings)})
-            del r
+            result = _survey(p, cancel, backend=backend, progress=tick)
         except ValueError as exc:
-            rows.append({"value_m": float(value), "min_r86_m": float("nan"), "focus_z_m": float("nan"),
-                         "transmission": float("nan"), "theta86_rad": float("nan"),
-                         "focus_bracket_m": float("nan"), "boundary_minimum": None,
-                         **_scan_beam_axes({}, p, {}),
-                         "backend": "not_run", "backend_reason": "参数或能量无效",
-                         "status": "error", "note": str(exc)})
-        if progress:
-            progress(int((i + 1) / count * 100))
+            rows.append(scan_row(plan, p, value, error=str(exc)))
+        else:
+            rows.append(scan_row(plan, p, value, result, probe_summary(result)))
+            del result
+        if tick:
+            tick(100)
+    meter.emit(100)
     return rows
 
 
@@ -703,7 +705,7 @@ def result_summary(result, *, focus_energy=None):
     """提取可序列化指标与固定物理坐标的剖面，供导出与收敛使用。"""
     k = result.focus_index
     p = result.project
-    image = result.intensity[k]
+    image = result.focus_image
     profile_x = np.linspace(-min(p.window / 4, max(result.r86[k] * 3, p.waist)),
                             min(p.window / 4, max(result.r86[k] * 3, p.waist)), 129)
     profile = np.interp(profile_x, result.x, image[p.grid // 2] / (float(image.max()) or 1.0))
@@ -763,36 +765,38 @@ def _metric_changes(base, other, metrics):
     return changes
 
 
-def convergence(project, cancel=None, backend="cpu"):
+def convergence(project, cancel=None, backend="cpu", *, progress=None):
     """使用统一后端比较横向网格、窗口与轴向分辨率的变化。"""
-    project.validate()
+    project.validate(volume=False)
     if project.grid > 2048 or project.focus_refinement >= 4 or project.samples > 1025:
-        raise ValueError("收敛检查基准网格最多 2048、轴向最多 1025 点，焦区细化级数最多 3；工作内存和磁盘仍需足够")
-    variants = {"base": project.clone()}
-    fine = project.clone()
+        raise ValueError("收敛检查基准网格最多 2048、轴向最多 1025 点，焦区细化级数最多 3；仍需足够的工作内存")
+    variants = {"base": project.clone(volume=False)}
+    fine = project.clone(volume=False)
     fine.grid *= 2
     variants["grid"] = fine
-    wide = fine.clone()
+    wide = fine.clone(volume=False)
     wide.window *= 2
     variants["window"] = wide
-    axial = project.clone()
+    axial = project.clone(volume=False)
     axial.samples = 2 * axial.samples - 1
     axial.focus_refinement += 1
     variants["axial"] = axial
-    # 先校验所有配置，避免执行到一半才遇到结果体积限制。
+    # 先校验所有配置，各组仅保留焦面、末面和指标。
     for p in variants.values():
-        p.validate()
+        p.validate(volume=False)
 
     # 同窗口加密时隔点抽取，扩大窗口时裁取中心。各组的样点坐标与基准逐点一致。
     samples = {"grid": slice(None, None, 2), "window": slice(project.grid // 2, 3 * project.grid // 2),
                "axial": slice(None)}
 
+    meter = _TaskProgress(progress, [p.grid**2 * p.samples for p in variants.values()])
+
     def calculate_variants(requested):
         summaries = {}
         changes = {}
-        for name, p in variants.items():
+        for index, (name, p) in enumerate(variants.items()):
             check_cancel(cancel)
-            result = simulate(p, cancel, backend=requested)
+            result = _survey(p, cancel, backend=requested, progress=meter.part(index))
             check_cancel(cancel)
             actual = result.provenance["backend"]
             if summaries and actual["used"] != requested:
@@ -801,13 +805,13 @@ def convergence(project, cancel=None, backend="cpu"):
             requested = actual["used"]
             summaries[name] = result_summary(result)
             if name == "base":
-                # 只保留两张基准图的副本，避免切片持有整个光场或磁盘映射。
-                base_focus = np.array(result.intensity[result.focus_index], copy=True)
-                base_end = np.array(result.intensity[-1], copy=True)
+                # 汇总结果的两幅图独立于光场堆栈，可以直接保留。
+                base_focus = result.focus_image
+                base_end = result.end_image
             else:
                 sample = samples[name]
-                change = _plane_change(base_focus, result.intensity[result.focus_index], sample, cancel, focus=True)
-                change.update(_plane_change(base_end, result.intensity[-1], sample, cancel, focus=False))
+                change = _plane_change(base_focus, result.focus_image, sample, cancel, focus=True)
+                change.update(_plane_change(base_end, result.end_image, sample, cancel, focus=False))
                 changes[name] = change
             del result
         return summaries, changes, None
@@ -830,6 +834,8 @@ def convergence(project, cancel=None, backend="cpu"):
         # 插值到基准剖面的同一物理横坐标；各自焦面，不等同于同一固定 z 平面。
         profile = np.interp(base["profile_x_m"], other["profile_x_m"], other["focus_profile"])
         change["focus_profile_rms"] = float(np.sqrt(np.mean((profile - base["focus_profile"])**2)))
+    check_cancel(cancel)
+    meter.emit(100)
     return {"algorithm_version": ALGORITHM_VERSION, "variants": summaries, "changes": changes,
             "backend_requested": backend, "backend_used": base["provenance"]["backend"]["used"],
             "backend_fallback_reason": fallback_reason,

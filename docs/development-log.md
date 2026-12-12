@@ -1224,3 +1224,12 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 目的与操作。核对从本地应用包解压得到的程序和 Git 标签。用 Python zipfile、SHA-256、PowerShell、Git、prepare_release.py 和 verify_release.py 重新检查三个压缩包的目录、摘要及 CRC。v5.0.2（4ce0725）的 237 个文件和源码包逐项一致，文本对比统一行尾，文件清单完整。Windows 程序的文件和产品版本均为 5.0.2，解压后的 EXE 与构建输出同摘要，顶层两份中文说明的六条相对链接均可用。
 - 实测。CPU 与 NVIDIA GeForce RTX 4060 Laptop GPU 各从精简环境启动并以 0 退出。单透镜、双透镜和光阑三组 1024² 光场末端透过率绝对差最大约 4.44×10⁻¹⁶。三维截图、模式、预览、扫描、同步 PNG/SVG/PDF 与子进程 PNG 导出通过。反求两支解均能回代到指定面的 100 μm 目标。1 mm 通光直径、0.08 λ 初级球差案例，两端测得单片通过比例约 91.3345%。
 - 限制与后续。Windows 压缩包 603338521 字节，SHA-256 为 04a2e04666f869f2f8acf04d304a09db249ddb84451d9a225dde95b1fe652653。CUDA 头文件来自核验过的本地官方 wheel，未测首次联网下载或异机安装。仅本地发行。以上可用于报告中的软件验收与数值一致性部分。下一步核对扫描和收敛的峰值工作集及临时文件写入。关联提交主题「docs: 记录 V5.0.2 解压验收与双后端回代结果」。
+
+### DEV-078｜2026-12-13｜V5.0.3 扫描、收敛与独立光场对照
+
+- 目标。跟踪参数扫描和收敛时无用的强度体分配，缩短高采样计算的等待时间，让透镜口径与元件位置能按指定屏和功率条件选择。给有限瞳面和初级球差补充独立基准。
+- 调研与方法。查阅 [POPPY 的平面保留选项](https://github.com/spacetelescope/poppy/blob/develop/poppy/poppy_core.py)、[PyHank 的轴对称传播](https://github.com/etfrogers/pyhank)和 [BYU 光学教材式 (10.27)](https://optics.byu.edu/docs/opticsBook.pdf#page=278)。参考按需保留数据和独立求积的思路，自行实现。按 systematic-debugging、test-driven-development 和 verification-before-completion 的方法先测旧版，再实现和重测。使用 Git 隔离索引、PowerShell、Python、SciPy、NumPy、Qt、Matplotlib、CuPy、pytest 与 PyInstaller。并行编写独立径向积分脚本，合入后复算九例，结果文件 SHA-256 一致。
+- 复现与修改。最初 15 个比较场景失败，包括 32 MiB 预算的基准项目被加密组的完整体积限制阻挡。拆分 results、scanning、scan_view，保留原 Result 对外用法，比较只保留焦面与末面。复用半径数组，沿用同一传播与实际后端回退。memory、model、optics 和 jobs 同步进度、估算和校验。11 项扫描规则测试先失败后通过。gui、charts、plot_export、diagnostics 和 theme 加入指定面、面积读数、曲线与表格选点、筛选、条件变化保护及导出快照。原生 1060×700 和 1360×820 检查中发现尾零、提示未恢复及指定面同步导致光标重置，已分别复现和修复。
+- 性能与报告素材。以 4ce0725 代码和本版分进程比较。网格 128²、256²、512² 各有默认、有限口径球差、不对称相干输入，CPU/CUDA 各一组，加 1024² 球差 CPU 一组。每组测五点焦距扫描与四项收敛，共 38 次任务。两次新版对照均保持旧版已有指标、警告与收敛变化量一致。临时强度体累计按分配统计，从 4.18 GiB 降到零。1024² 的五点扫描和收敛在最终复测中分别为 13.77 s、32.89 s，Windows 进程峰值工作集 185.25 MiB、580.43 MiB。两次计时与限制见[说明](release-notes-v5.0.3.md)。
+- 独立核验。scripts/validate_radial_reference.py 使用直接 J₀ 求积核对圆瞳基模与正负球差，覆盖同焦、离焦及三种网格。测试含轴上解析强度和艾里暗环。1024² 的某一对照误差高于 512²，已在诊断和[内核说明](软件内核计算说明.md)明确固定窗口下误差未必单调。未测试实体实验、全场误差或任意光路的普遍精度。
+- 验证。全量 pytest 506 项通过，pip check、项目规则和手册链接检查通过。真实 CUDA 运行记录了 CuPy 路径探测警告，Qt 初始化仍打印 Windows 0x8001010d 诊断，进程退出码 0。PyInstaller 本地构建完成。 同步版本、Windows 资源、指南、说明、开发记录、文件清单及离线阅读版。下一步检查光斑交互重绘开销，探索把适用条件明确的独立对照带入工作台。关联提交主题「feat: GaussianLab V5.0.3 精简比较存储并增加口径扫描与选点验证」。

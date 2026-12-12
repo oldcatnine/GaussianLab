@@ -4,21 +4,32 @@ import os
 import sys
 
 
-def estimate_memory(project):
+def estimate_memory(project, *, summary_planes=None):
     """结果体积精确按槽位计算；工作区按复场、缓存频谱及临时数组留出经验余量。"""
     pixels = project.grid**2
     segments = 1 + sum(1 for e in project.elements if e.enabled)
-    total_result = project.result_storage_bytes()
-    result = project.resident_result_bytes()
+    if summary_planes is not None:
+        if summary_planes not in (1, 2):
+            raise ValueError("比较计算只保留焦面和末面")
+        planes = summary_planes
+        storage = "summary"
+        total_result = result = planes * pixels * 4
+        note = "比较只保留焦面与末面，无完整体积文件。收敛时另保留基准图，工作区为估算。"
+    else:
+        planes = len(project.sampling_positions()) + 1
+        storage = project.selected_storage()
+        total_result = project.result_storage_bytes()
+        result = project.resident_result_bytes()
+        note = "结果含焦面槽位；磁盘模式按批重映射但 OS 文件缓存仍可占 RAM；工作区为估算，不含既有进程、A/B和绘图"
     # 每区段保留 complex128 场与频谱；额外 256 B/像素覆盖坐标、排序与 FFT 等工作区。
     work = pixels * (32 * segments + 256)
     return {"result_bytes": total_result, "resident_result_bytes": result,
-            "disk_bytes": total_result if project.selected_storage() == "disk" else 0,
-            "storage_mode": project.selected_storage(), "allocated_planes": len(project.sampling_positions()) + 1,
+            "disk_bytes": total_result if storage == "disk" else 0,
+            "storage_mode": storage, "allocated_planes": planes,
             "cpu_increment_low_bytes": result + work, "cpu_increment_high_bytes": result + 2 * work,
             "cuda_host_low_bytes": result + 32 * pixels, "cuda_host_high_bytes": result + 64 * pixels,
             "cuda_device_low_bytes": work, "cuda_device_high_bytes": 2 * work,
-            "note": "结果含焦面槽位；磁盘模式按批重映射但 OS 文件缓存仍可占 RAM；工作区为估算，不含既有进程、A/B和绘图"}
+            "note": note}
 
 
 def system_memory():

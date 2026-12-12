@@ -24,6 +24,14 @@ def test_render_entry_rejects_missing_export_context(monkeypatch):
     assert app_entry.main() == 2
 
 
+def test_frozen_comparison_assertions_run_on_cpu():
+    from gaussian_lab.release_smoke import check_comparison
+    record = check_comparison("cpu")
+    assert record["probe_z_m"] == .22 and record["selected_mm"] == 1.5
+    assert len(record["retained"]) == 4 and max(record["retained"]) <= 2
+    assert record["disk_bytes"] == 0
+
+
 def test_distribution_includes_guide_and_source_notice():
     for file in ("USER_GUIDE-v0.1.0.md", "release-notes-v0.1.0.md", "THIRD-PARTY-NOTICES.md"):
         assert (ROOT / "docs" / file).is_file()
@@ -91,9 +99,9 @@ def test_published_private_release_has_verified_frozen_evidence():
 
 def test_current_versions_and_export_backends_are_consistent():
     from gaussian_lab import __version__
-    assert __version__ == "5.0.2"
+    assert __version__ == "5.0.3"
     text = (ROOT / "packaging/windows-version-info.txt").read_text(encoding="utf-8")
-    assert "filevers=(5, 0, 2, 0)" in text and "prodvers=(5, 0, 2, 0)" in text
+    assert "filevers=(5, 0, 3, 0)" in text and "prodvers=(5, 0, 3, 0)" in text
     for field in ("FileVersion", "ProductVersion"):
         assert f"StringStruct('{field}', '{__version__}')" in text
     spec = (ROOT / "GaussianLab.spec").read_text(encoding="utf-8")
@@ -430,7 +438,7 @@ def test_patch_version_policy_and_explicit_release_tag():
     policy = (ROOT / "agents.md").read_text(encoding="utf-8")
     assert "0.0.1" in policy and "4.0.0 → 4.0.1 → 4.0.2" in policy
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-    assert "default: v5.0.2" in workflow
+    assert "default: v5.0.3" in workflow
     publisher = (ROOT / "scripts/publish_github.py").read_text(encoding="utf-8")
     assert 'parser.add_argument("--tag", required=True' in publisher
     for name in ("prepare_release.py", "verify_release.py"):

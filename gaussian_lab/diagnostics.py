@@ -150,6 +150,8 @@ class DiagnosticDialog(QDialog):
             messages.append("预览限制网格和采样点，未做焦区细化。请先完整计算。")
         if spot and spot["undersampled"]:
             messages.append("焦面直径不足 8 像素。面积估计仅供诊断，建议增大横向网格，复核窗口。")
+        if any(item["diameter_m"] is not None for item in result.elements):
+            messages.append("圆瞳边缘落在像素之间。固定窗口下加密网格，误差可能先增后减，请同时核对透过率与光斑。")
         messages.extend(result.warnings)
         if not status.comparison:
             messages.append("尚无匹配的加密对照。点击左栏“检查多指标收敛”，比较网格、窗口和轴向采样的影响。")

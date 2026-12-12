@@ -4,6 +4,7 @@ import weakref
 from .analysis import longitudinal_data
 from .optics import grid_radial_energy
 from .model import input_mode_label
+from .scanning import PARAMETERS
 from .theme import BACKGROUND, TEXT, BORDER, BLUE, ORANGE, INTENSITY_CMAP
 from matplotlib import rcParams
 from matplotlib.figure import Figure
@@ -35,7 +36,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._axis_defaults = weakref.WeakKeyDictionary()
         self._frame_ref = None
         self._cursor = self._background = None
-        self._section = None
+        self._section = self._scan_marker = None
         self._guide = QLabel(self)
         self._guide.setStyleSheet("color:#49617a; font-size:11px; background:transparent;")
         self.axes_button = QPushButton("坐标轴…", self)
@@ -83,7 +84,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         axes = self.data_axes()
         if axes:
             custom = any(self.axis_limits.values())
-            hint = ("拖动旋转曲面" if self.surface else "单击定位观察面" if self._section is not None else
+            hint = ("单击曲线选点" if self._scan_marker is not None else "拖动旋转曲面" if self.surface else
+                    "单击定位观察面" if self._section is not None else
                     "悬停读取像素" if axes[0].images else "悬停读取采样点")
             self._guide.setText(("手动范围" if custom else "自动范围") + "   ·   " + hint)
         else:
@@ -219,7 +221,7 @@ class PlotCanvas(FigureCanvasQTAgg):
     def clear_data(self):
         """清除画布及旧坐标引用，关闭已失去对应数据的设置窗口。"""
         self._end_inspection()
-        self._cursor = self._background = self._section = self._frame_ref = None
+        self._cursor = self._background = self._section = self._frame_ref = self._scan_marker = None
         self.figure.clear()
         self.ax = None
         self.draw_idle()
@@ -360,12 +362,18 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.draw_idle()
 
     def scanning(self, rows, kind):
+        """焦面、指定面与透过率共用横轴，失败点中断曲线。"""
         ax = self.reset()
         values = np.array([r["value_m"] for r in rows]) * 1e3
         sizes = np.array([r["min_r86_m"] for r in rows]) * 1e6
-        ax.plot(values, sizes, "o-", color=ORANGE, ms=4, label="末片透镜后最小 r86")
-        ax.set(xlabel=("焦距 f / mm" if kind == "lens" else "光阑直径 / mm"), ylabel="最小 r86 / μm")
-        ax.grid(alpha=.45)
+        ax.plot(values, sizes, "o-", color=ORANGE, ms=4, label="焦面最小 r86")
+        probe = rows[0].get("probe_z_m")
+        if probe is not None:
+            radii = np.asarray([r.get("probe_r86_m") for r in rows], dtype=float)
+            ax.plot(values, radii*1e6, "s-", color="#087a74", ms=4, lw=1.5,
+                    label=f"指定面 {probe*1e3:.6g} mm")
+        ax.set(xlabel=PARAMETERS[kind] + " / mm", ylabel="r86 / μm" if probe is not None else "最小 r86 / μm")
+        ax.grid(alpha=.45, color=BORDER)
         ax2 = ax.twinx()
         ax2.plot(values, [r["transmission"] * 100 for r in rows], color=BLUE, ls="--", label="透过率")
         ax2.set_ylabel("透过率 / %", color=BLUE)
@@ -376,13 +384,23 @@ class PlotCanvas(FigureCanvasQTAgg):
             margin = .05 * (values.max() - values.min())
             ax.set_xlim(values.min() - margin, values.max() + margin)
             ax.scatter(values[failed], np.full(failed.sum(), .05), transform=ax.get_xaxis_transform(),
-                       marker="x", color=ORANGE, label="失败点")
+                       marker="x", color="#b91c1c", label="失败点")
             if failed.all():
                 ax.text(.5, .5, "全部扫描点失败，请查看扫描数据。", ha="center", va="center",
                         transform=ax.transAxes)
-            ax.legend()
-        self.draw_idle()
+        handles, labels = ax.get_legend_handles_labels()
+        ax.legend(handles + [ax2.lines[0]], labels + ["透过率"], loc="best", fontsize=8, framealpha=.94)
+        self._scan_marker = ax.axvline(values[0], color="#304e69", ls=":", lw=1.3, visible=False)
+        self.mark_scan_point(next((i for i, row in enumerate(rows) if row.get("selected")), None))
 
+    def mark_scan_point(self, index):
+        if self._scan_marker is not None:
+            values = self.ax.lines[0].get_xdata()
+            valid = index is not None and 0 <= index < len(values)
+            self._scan_marker.set_visible(valid)
+            if valid:
+                self._scan_marker.set_xdata([values[index]]*2)
+            self.draw_idle()
 
     def energy(self, r, index):
         """显示包围能量分布，用于比较光阑引起的主斑与外侧能量变化。"""

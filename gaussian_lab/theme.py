@@ -18,7 +18,7 @@ QWidget#workspaceHeader {background:#102d45;border-radius:12px;}
 QLabel#productTitle {font-size:21px;font-weight:700;color:#f6fbff;}
 QLabel#productCaption {font-size:11px;color:#9ec8de;}
 QLabel#reading {background:white;border:1px solid #dce6ef;border-radius:9px;padding:5px;}
-QWidget#scenePanel, QWidget#observer {background:white;border:1px solid #dce6ef;border-radius:9px;}
+QWidget#scenePanel, QWidget#observer, QWidget#scanReview {background:white;border:1px solid #dce6ef;border-radius:9px;}
 QGroupBox {background:white;border:1px solid #dde6ef;border-radius:10px;margin-top:0;padding:32px 10px 9px;}
 QGroupBox::title {subcontrol-origin:margin;subcontrol-position:top left;left:13px;top:8px;color:#134360;font-size:13px;font-weight:bold;}
 QPushButton {background:#ffffff;border:1px solid #cad8e4;border-radius:7px;padding:6px 10px;}

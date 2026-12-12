@@ -260,6 +260,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.3.md",
+    "purpose": "以目标屏位置与功率下限为例说明口径扫描、选点和回填。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -705,6 +710,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.3.md",
+    "purpose": "汇总选择方式、比较计算资源开销及九组独立物理核验。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -821,7 +831,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.2 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.3 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -926,7 +936,22 @@
   },
   {
     "path": "gaussian_lab/release_smoke.py",
-    "purpose": "在冻结程序中验证双后端传播、三维场景、反求、指定面、球差和异步导出。",
+    "purpose": "在冻结程序中验证双后端传播、三维场景、反求、指定面、球差、选点、汇总比较和异步导出。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/results.py",
+    "purpose": "定义共用物理读数、完整强度数据和只保留焦面与末面的比较结果。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/scan_view.py",
+    "purpose": "提供扫描条件选点、摘要、说明及与曲线联动的数据表。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/scanning.py",
+    "purpose": "扫描条件、单参数候选、逐点指标和透过率约束下的筛选规则。",
     "optional_local": false
   },
   {
@@ -1050,6 +1075,11 @@
     "optional_local": false
   },
   {
+    "path": "scripts/validate_radial_reference.py",
+    "purpose": "独立执行 J₀ 径向菲涅耳积分，复核有限口径、透过率和带符号初级球差。",
+    "optional_local": false
+  },
+  {
     "path": "scripts/validate_startup_crash.py",
     "purpose": "独立解释器按真实默认启动顺序验证 3D 预览、首次及重复 CUDA 计算，并记录主线程缓存清理和原生崩溃栈。",
     "optional_local": false
@@ -1135,8 +1165,23 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_radial_reference.py",
+    "purpose": "用有限孔径轴上解析值、艾里暗环及正负离焦差异检验径向参考。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_release.py",
     "purpose": "验证发行入口、上传保护和已发布版本的证据记录。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_scan_view.py",
+    "purpose": "验证扫描页输入同步、曲线点选、条件筛选、快照回填和导出。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_scanning.py",
+    "purpose": "复核扫描参数边界、指定面、失败行、CSV 与透过率筛选。",
     "optional_local": false
   },
   {
@@ -1152,6 +1197,11 @@
   {
     "path": "tests/test_storage.py",
     "purpose": "验证 LG/TEM 预设与功率、RAM/磁盘逐元素一致、自动缓存、焦面插入、视图生命周期和取消清理。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_survey.py",
+    "purpose": "验证较小结果预算下的比较、进度取消及完整与汇总指标一致性。",
     "optional_local": false
   },
   {

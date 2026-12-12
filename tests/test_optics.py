@@ -474,14 +474,14 @@ def test_convergence_auto_uses_baseline_backend_for_all_variants(monkeypatch):
     project = small(grid=256, focus_refinement=0)
     requests = []
 
-    def simulate_with_auto_backend(configuration, cancel, *, backend):
+    def simulate_with_auto_backend(configuration, cancel, *, backend, progress=None):
         requests.append(backend)
         result = simulate(configuration, cancel)
         result.provenance["backend"].update(requested=backend,
                                             used="cuda" if backend == "auto" and configuration.grid >= 512 else "cpu")
         return result
 
-    monkeypatch.setattr(optics, "simulate", simulate_with_auto_backend)
+    monkeypatch.setattr(optics, "_survey", simulate_with_auto_backend)
     report = convergence(project, backend="auto")
 
     assert requests == ["auto", "cpu", "cpu", "cpu"]
@@ -495,7 +495,7 @@ def test_convergence_restarts_on_cpu_after_intermediate_cuda_fallback(monkeypatc
     project = small(grid=128, focus_refinement=0)
     requests = []
 
-    def simulate_with_device_failure(configuration, cancel, *, backend):
+    def simulate_with_device_failure(configuration, cancel, *, backend, progress=None):
         requests.append((configuration.grid, configuration.window, configuration.samples, backend))
         result = simulate(configuration, cancel)
         if backend == "cuda":
@@ -504,7 +504,7 @@ def test_convergence_restarts_on_cpu_after_intermediate_cuda_fallback(monkeypatc
                                                 reason="模拟 CUDA 执行失败" if fallback else "CUDA 光场与 FFT")
         return result
 
-    monkeypatch.setattr(optics, "simulate", simulate_with_device_failure)
+    monkeypatch.setattr(optics, "_survey", simulate_with_device_failure)
     report = convergence(project, backend="cuda")
 
     assert [entry[-1] for entry in requests] == ["cuda"] * 3 + ["cpu"] * 4
