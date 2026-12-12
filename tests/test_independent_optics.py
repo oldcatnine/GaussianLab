@@ -38,3 +38,26 @@ def test_focal_plane_shape_against_analytic_and_lightpipes():
     external /= external.max()
     roi = r2 < (3*w)**2
     assert np.sqrt(np.mean((actual[roi] - external[roi])**2)) < .03
+
+
+def test_convergence_sampling_and_rotated_hg_spots():
+    """扩大窗口保持原间距。交换横模方向时，二维焦斑应互为转置。"""
+    import numpy as np
+    from gaussian_lab.model import Mode
+    from gaussian_lab.optics import convergence, simulate
+
+    project = Project(grid=128, samples=17, modes=[Mode(n=0, m=1)])
+    variants = convergence(project, backend="cpu")["variants"]
+    dx = project.window / project.grid
+    for name, factor, width in (("base", 1, 1), ("grid", .5, 1), ("window", 1, 2)):
+        params = variants[name]["project"]
+        assert params["window"] == pytest.approx(project.window * width)
+        assert params["window"] / params["grid"] == pytest.approx(dx * factor)
+
+    rotated = project.clone()
+    rotated.modes = [Mode(n=1, m=0)]
+    a, b = (simulate(p, backend="cpu") for p in (project, rotated))
+    assert a.z[a.focus_index] == pytest.approx(b.z[b.focus_index])
+    image = a.intensity[a.focus_index]
+    np.testing.assert_allclose(image.T, b.intensity[b.focus_index], atol=image.max() * 1e-6)
+    assert image[project.grid // 2].max() < image.max() * 1e-10
