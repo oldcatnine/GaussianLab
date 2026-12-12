@@ -1,4 +1,5 @@
 """桌面界面及任务调度，连接输入、后台计算、图表和三维场景。"""
+from .workbench import AnalysisTask, BeamMark, ConvergenceDialog, difference_rows, plot_phase
 from .controls import DisclosureButton, RefinedComboBox, WrappingLabel
 import os
 os.environ.setdefault("QT_API", "pyside6")
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QLabel, QPushButton, QInputDialog, QGridLayout, QLineEdit, QComboBox, QDoubleSpinBox, QSpinBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QTabWidget, QSlider, QFileDialog, QMessageBox, QProgressBar, QSplitter,
     QFormLayout, QGroupBox, QCheckBox, QAbstractItemView, QScrollArea, QStackedWidget,
-    QStyle, QStyleOptionSpinBox, QAbstractSpinBox)
+    QStyle, QStyleOptionSpinBox, QAbstractSpinBox, QTabBar, QSizePolicy)
 from . import __version__
 from .model import Project, Element, Mode, preset, load_project, project_json, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
 from .optics import simulate, scan, convergence, export_csv, export_result, ALGORITHM_VERSION, Cancelled
@@ -29,19 +30,22 @@ from .storage import csv_export_paths, export_destination_state, stage_image, wr
 from .memory import estimate_memory, system_memory, format_memory
 
 STYLE = """
-QMainWindow,QWidget {background:#f5f5f7;color:#1f2937;font-family:'Microsoft YaHei';font-size:12px;}
-QWidget#workspaceHeader {background:#ffffff;border:1px solid #e5e5ea;border-radius:16px;}
-QLabel#productTitle {font-size:22px;font-weight:700;color:#0f172a;}
-QLabel#productCaption {font-size:11px;color:#475569;}
-QGroupBox {border:1px solid #e2e8f0;border-radius:10px;margin-top:15px;padding:13px 10px 9px;}
-QGroupBox::title {subcontrol-origin:margin;left:12px;color:#334155;font-weight:bold;}
-QPushButton {background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;padding:7px 11px;}
+QWidget {color:#20364b;font-family:'Microsoft YaHei UI';font-size:12px;}
+QMainWindow, QWidget#desk, QScrollArea, QScrollArea > QWidget > QWidget {background:#edf2f7;}
+QWidget#workspaceHeader {background:#102d45;border-radius:12px;}
+QLabel#productTitle {font-size:21px;font-weight:700;color:#f6fbff;}
+QLabel#productCaption {font-size:11px;color:#9ec8de;}
+QLabel#reading {background:white;border:1px solid #dce6ef;border-radius:9px;padding:5px;}
+QWidget#scenePanel, QWidget#observer {background:white;border:1px solid #dce6ef;border-radius:9px;}
+QGroupBox {background:white;border:1px solid #dde6ef;border-radius:10px;margin-top:0;padding:32px 10px 9px;}
+QGroupBox::title {subcontrol-origin:margin;subcontrol-position:top left;left:13px;top:8px;color:#134360;font-size:13px;font-weight:bold;}
+QPushButton {background:#ffffff;border:1px solid #cad8e4;border-radius:7px;padding:6px 10px;}
 QPushButton:hover {background:#eff6ff;border-color:#60a5fa;}
 QPushButton:disabled {color:#94a3b8;background:#f1f5f9;}
 QPushButton#sectionToggle {text-align:left;font-weight:bold;}
 QPushButton#sectionToggle:checked {color:#174477;background:#e8f0fc;border-color:#a7bad5;}
-QPushButton#primary {background:#2563eb;border-color:#1d4ed8;color:white;font-weight:bold;}
-QPushButton#primary:hover {background:#1d4ed8;}
+QPushButton#primary {background:#007f83;border-color:#00777c;color:white;font-weight:bold;}
+QPushButton#primary:hover {background:#00686d;}
 QPushButton#primary:disabled {background:#e2e8f0;border-color:#e2e8f0;color:#64748b;}
 QComboBox,QDoubleSpinBox,QSpinBox {background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:5px;min-height:20px;}
 QComboBox QAbstractItemView {background:#f8fafc;selection-background-color:#dbeafe;}
@@ -53,14 +57,23 @@ QDoubleSpinBox::up-button:pressed,QSpinBox::up-button:pressed,QDoubleSpinBox::do
 QDoubleSpinBox::up-arrow,QSpinBox::up-arrow,QDoubleSpinBox::down-arrow,QSpinBox::down-arrow {image:none;width:0;height:0;}
 QTableWidget {background:#ffffff;gridline-color:#e2e8f0;border:1px solid #cbd5e1;selection-background-color:#dbeafe;}
 QHeaderView::section {background:#f1f5f9;color:#334155;padding:6px;border:0;}
-QTabWidget::pane {border:1px solid #cbd5e1;border-radius:4px;}
-QTabBar::tab {background:#f8fafc;color:#475569;padding:7px 13px;}
+QTabWidget::pane {background:white;border:1px solid #dbe4ed;border-radius:6px;}
+QTabBar::tab {background:#f8fafc;color:#475569;padding:8px 9px;}
 QTabBar::tab:selected {color:#1d4ed8;border-bottom:2px solid #2563eb;background:#eff6ff;}
 QTabBar::tab:hover:!selected {background:#f1f5f9;}
+QTabBar#navigation::tab {background:#102d45;color:#c8dce9;padding:9px 13px;border:0;border-radius:6px;font-size:13px;}
+QTabBar#navigation::tab:hover {background:#1d425d;color:white;}
+QTabBar#navigation::tab:selected {background:#275472;color:white;font-weight:bold;border-bottom:3px solid #4fd9c9;}
+QPushButton#primary:pressed {background:#104e5e;}
+QWidget#workspaceHeader QPushButton#primary {background:#5de0cd;color:#0b3540;border:0;padding:8px 14px;}
+QWidget#workspaceHeader QPushButton#primary:hover {background:#9ef3e0;}
+QWidget#workspaceHeader QPushButton#primary:disabled {background:#496676;color:#d4e5ee;}
+QTableWidget {alternate-background-color:#f4f8fb;selection-color:#154566;}
 QScrollArea {border:0;}
 QSplitter::handle {background:#f1f5f9;}
 QSlider::groove:horizontal {height:5px;background:#cbd5e1;border-radius:2px;}
-QSlider::handle:horizontal {background:#2563eb;width:14px;margin:-5px 0;border-radius:6px;}
+QSlider::sub-page:horizontal {background:#138f97;border-radius:2px;}
+QSlider::handle:horizontal {background:#087b86;width:14px;margin:-5px 0;border-radius:6px;}
 QProgressBar {border:0;border-radius:2px;background:#e2e8f0;max-height:4px;}
 QProgressBar::chunk {background:#2563eb;}
 QScrollBar:vertical {background:#f8fafc;width:9px;margin:0;}
@@ -182,6 +195,7 @@ class Job(QThread):
 
 def button(text, callback, primary=False):
     widget = QPushButton(text)
+    widget.setCursor(Qt.PointingHandCursor)
     widget.clicked.connect(callback)
     if primary:
         widget.setObjectName("primary")
@@ -204,6 +218,13 @@ class MainWindow(QMainWindow):
         self.settings = QSettings("GaussianLab", "GaussianLab") if display_mode is None else None
         self.initial_display_mode = display_mode or str(self.settings.value("display_mode", "2d"))
         self.scene = None
+        self.analysis_task = self.pending_analysis = None
+        self.phase_index = self.phase_data = self.longitudinal_data = None
+        self.longitudinal_kind = "x"
+        self.phase_timer = QTimer(self)
+        self.phase_timer.setSingleShot(True)
+        self.phase_timer.setInterval(110)
+        self.phase_timer.timeout.connect(self.request_phase)
         self.setWindowTitle(f"GaussianLab · 高斯光束传输与光斑分析 V{__version__}")
         self.resize(1520, 980)
         self.setMinimumSize(1060, 700)
@@ -240,27 +261,35 @@ class MainWindow(QMainWindow):
         self.last_directory = str(Path.cwd() / "outputs")
         self.setStyleSheet(STYLE)
         central = QWidget()
+        central.setObjectName("desk")
         root = QVBoxLayout(central)
-        root.setContentsMargins(18, 12, 18, 10)
-        root.setSpacing(10)
+        root.setContentsMargins(12, 10, 12, 8)
+        root.setSpacing(7)
         header = QWidget()
         header.setObjectName("workspaceHeader")
         toolbar = QHBoxLayout(header)
         toolbar.setContentsMargins(14, 8, 12, 8)
+        toolbar.addWidget(BeamMark())
         brand = QVBoxLayout()
         brand.setSpacing(1)
         title = QLabel("GaussianLab")
         title.setObjectName("productTitle")
-        subtitle = QLabel("高斯光束仿真与实验对比")
+        subtitle = QLabel(f"光场仿真工作台   /   V{__version__}")
         subtitle.setObjectName("productCaption")
         brand.addWidget(title)
         brand.addWidget(subtitle)
         toolbar.addLayout(brand)
-        toolbar.addStretch()
-        self.workspace = RefinedComboBox()
-        self.workspace.addItems(["光路搭建", "结果分析", "参数扫描"])
+        toolbar.addSpacing(15)
+        self.workspace = QTabBar()
+        self.workspace.setObjectName("navigation")
+        self.workspace.setDrawBase(False)
+        self.workspace.setExpanding(False)
+        self.workspace.setCursor(Qt.PointingHandCursor)
+        for name in ("光路搭建", "结果分析", "参数扫描"):
+            self.workspace.addTab(name)
         self.workspace.setAccessibleName("工作区")
         toolbar.addWidget(self.workspace)
+        toolbar.addStretch()
         self.presets = RefinedComboBox()
         self.presets.addItems(["单透镜聚焦", "双透镜扩束", "光阑衍射"])
         self.presets.setAccessibleName("预置案例")
@@ -487,9 +516,10 @@ class MainWindow(QMainWindow):
         rv.setContentsMargins(0, 0, 0, 0)
         metrics = QHBoxLayout()
         self.cards = []
-        for caption in ("高斯参考束腰 / 全局 z", "衍射最小 r86 / 采样点", "参考 θ / 衍射 θ86", "系统透过率 / 末端"):
+        for caption in ("参考束腰与位置", "最小光斑与位置", "参考 θ / 衍射 θ86", "末端透过率"):
             card = QLabel(caption + "\n—")
-            card.setStyleSheet("background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px;color:#1e3a5f;")
+            card.setObjectName("reading")
+            card.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             card.setMinimumHeight(60)
             card.setAlignment(Qt.AlignCenter)
             self.cards.append(card)
@@ -515,10 +545,12 @@ class MainWindow(QMainWindow):
         main_views = QSplitter(Qt.Horizontal)
         main_views.setChildrenCollapsible(False)
         self.scene_frame = QWidget()
+        self.scene_frame.setObjectName("scenePanel")
         sv = QVBoxLayout(self.scene_frame)
-        sv.setContentsMargins(0, 0, 0, 0)
+        sv.setContentsMargins(5, 5, 5, 5)
         self.scene_stack = QStackedWidget()
         self.schematic_plot = PlotCanvas()
+        self.schematic_plot.mpl_connect("button_press_event", self.pick_observer)
         self.compute_placeholder = QLabel("仅计算模式：已关闭绘图与三维渲染。\n计算强度数据仍保留，可保存项目或导出结果。")
         self.compute_placeholder.setAlignment(Qt.AlignCenter)
         self.compute_placeholder.setWordWrap(True)
@@ -528,12 +560,17 @@ class MainWindow(QMainWindow):
         scene_toolbar = QHBoxLayout()
         self.scene_caption = QLabel("2D 光路 · r86 示意")
         self.scene_caption.setWordWrap(True)
-        scene_toolbar.addWidget(self.scene_caption)
-        scene_toolbar.addStretch()
+        self.scene_caption.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.quick_display = button("3D", self.switch_display)
+        self.quick_display.setToolTip("直接切换二维与三维光路，保留计算结果")
+        scene_toolbar.addWidget(self.quick_display)
+        scene_toolbar.addWidget(self.scene_caption, 1)
         self.play_button = button("播放传播", self.toggle_play)
         scene_toolbar.addWidget(self.play_button)
-        scene_toolbar.addWidget(button("侧视", lambda: self.scene.view_xy() if self.scene else None))
-        scene_toolbar.addWidget(button("正看光斑", lambda: self.scene.view_yz() if self.scene else None))
+        self.side_view = button("侧视", lambda: self.scene.view_xy() if self.scene else None)
+        self.front_view = button("正看光斑", lambda: self.scene.view_yz() if self.scene else None)
+        scene_toolbar.addWidget(self.side_view)
+        scene_toolbar.addWidget(self.front_view)
         self.reset_view_button = button("复位视角", self.reset_scene_view)
         scene_toolbar.addWidget(self.reset_view_button)
         scene_toolbar.addWidget(button("场景截图", self.screenshot))
@@ -547,11 +584,14 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.surface_plot, "强度曲面")
         self.energy_plot = PlotCanvas()
         self.tabs.addTab(self.energy_plot, "包围能量")
+        self.phase_plot = PlotCanvas()
+        self.tabs.addTab(self.phase_plot, "相位")
+        self.tabs.setTabToolTip(4, "按当前观察面在 CPU 重算复场，低于峰值 −60 dB 的区域隐藏。")
         self.tabs.setMinimumWidth(300)
         self.tabs.currentChanged.connect(self.draw_plane)
-        self.tabs.setCornerWidget(button("导出此图", lambda: self.export_named(("spot","profile","surface","energy")[self.tabs.currentIndex()])))
+        self.tabs.setCornerWidget(button("导出此图", lambda: self.export_named(("spot","profile","surface","energy","phase")[self.tabs.currentIndex()])))
         main_views.addWidget(self.tabs)
-        main_views.setSizes([720, 430])
+        main_views.setSizes([590, 530])
         views = QSplitter(Qt.Vertical)
         views.setChildrenCollapsible(False)
         upper = QWidget()
@@ -575,9 +615,11 @@ class MainWindow(QMainWindow):
         observer.addWidget(self.log_scale)
         observer.addWidget(button("定位最小光斑", self.locate_focus))
         self.observer_bar = QWidget()
+        self.observer_bar.setObjectName("observer")
         self.observer_bar.setLayout(observer)
         self.bottom = QTabWidget()
         self.beam_plot, self.scan_plot = PlotCanvas(), PlotCanvas()
+        self.beam_plot.mpl_connect("button_press_event", self.pick_observer)
         self.bottom.addTab(self.beam_plot, "轴向传播")
         self.bottom.addTab(self.scan_plot, "扫描曲线")
         self.scan_table = QTableWidget()
@@ -610,7 +652,17 @@ class MainWindow(QMainWindow):
         self.compare_tab = self.bottom.addTab(compare_panel, "A/B 对比")
         longitudinal_panel = QWidget()
         longitudinal_layout = QVBoxLayout(longitudinal_panel)
-        longitudinal_layout.addWidget(button("从当前结果生成纵向强度图", self.show_longitudinal), 0, Qt.AlignLeft)
+        longitudinal_tools = QHBoxLayout()
+        self.longitudinal_axis = RefinedComboBox()
+        self.longitudinal_axis.setAccessibleName("纵向截面")
+        for title, key in (("x–z 中心剖面", "x"), ("y–z 中心剖面", "y"), ("沿 y 积分投影", "integral")):
+            self.longitudinal_axis.addItem(title, key)
+        self.longitudinal_axis.setToolTip("积分投影可避开中心暗纹，需读取所有观察面。")
+        longitudinal_tools.addWidget(self.longitudinal_axis)
+        longitudinal_tools.addWidget(button("生成纵向强度图", self.show_longitudinal))
+        self.longitudinal_note = QLabel("点击热图可定位观察屏")
+        longitudinal_tools.addWidget(self.longitudinal_note, 1)
+        longitudinal_layout.addLayout(longitudinal_tools)
         self.longitudinal_plot = PlotCanvas()
         self.longitudinal_plot.mpl_connect("button_press_event", self.locate_longitudinal_plane)
         longitudinal_layout.addWidget(self.longitudinal_plot, 1)
@@ -636,7 +688,7 @@ class MainWindow(QMainWindow):
         self.export_target.setAccessibleName("导出图像类型")
         for label, key in (("当前光斑分析", "current"), ("光斑图", "spot"), ("剖面强度曲线", "profile"),
                            ("强度曲面", "surface"), ("包围能量", "energy"), ("轴向传播", "beam"), ("参数扫描", "scan"),
-                           ("A/B 对比", "compare"), ("纵向强度", "longitudinal")):
+                           ("A/B 对比", "compare"), ("纵向强度", "longitudinal"), ("包裹相位", "phase")):
             self.export_target.addItem(label, key)
         exports.addWidget(self.export_target)
         exports.addWidget(button("导出图片", self.export_plot))
@@ -652,7 +704,7 @@ class MainWindow(QMainWindow):
 
         restore_button = button("展开参数栏", restore_parameters)
         restore_button.hide()
-        toolbar.insertWidget(1, restore_button)
+        toolbar.insertWidget(4, restore_button)
         splitter.splitterMoved.connect(lambda _position, _index: restore_button.setVisible(splitter.sizes()[0] == 0))
         root.addWidget(splitter, 1)
         self.status = QLabel("标量近轴模型 · 所有数值结果需按网格与窗口验证 · 元件外形为示意")
@@ -665,7 +717,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         root.addWidget(self.progress)
         self.setCentralWidget(central)
-        self.workspace.currentIndexChanged.connect(self.change_workspace)
+        self.workspace.currentChanged.connect(self.change_workspace)
         self.change_workspace(0)
         self.scan_plot.figure.text(.5, .5, "选择左侧元件及范围，点击开始扫描", ha="center")
         self.scan_plot.draw_idle()
@@ -730,6 +782,19 @@ class MainWindow(QMainWindow):
             self.play_timer.stop()
             self.play_button.setText("播放传播")
         self.export_csv_button.setText("导出扫描表" if index == 2 else "导出传播数据")
+        if self.result is not None:
+            self.draw_plane()
+
+    def switch_display(self):
+        target = "3d" if self.display_mode.currentData() == "2d" else "2d"
+        self.display_mode.setCurrentIndex(self.display_mode.findData(target))
+
+    def pick_observer(self, event):
+        """点击光路或传播曲线，定位距离最近的已计算观察面。"""
+        if self.result is None or event.inaxes is None or event.button != 1 or event.xdata is None:
+            return
+        if event.inaxes in self.schematic_plot.data_axes() + self.beam_plot.data_axes():
+            self.plane_slider.setValue(int(np.argmin(abs(self.result.z - event.xdata * 1e-3))))
 
     def reset_scene_view(self):
         if self.scene is not None:
@@ -743,6 +808,8 @@ class MainWindow(QMainWindow):
         self.result_cache.clear()
         self.clear_baseline()
         self.longitudinal_result = None
+        self.stop_analysis()
+        self.longitudinal_data = None
         self.longitudinal_plot.clear_data()
         cp = sys.modules.get("cupy")
         if cp is not None:
@@ -780,16 +847,25 @@ class MainWindow(QMainWindow):
             self.scene_stack.setCurrentWidget(self.schematic_plot if mode == "2d" else self.compute_placeholder)
         self.tabs.setVisible(mode != "none")
         self.sync_workspace_tabs()
-        self.reset_view_button.setEnabled(mode == "3d")
-        self.scene_caption.setText({"3d":"3D 光路 · r86 示意 · 横向 ×25", "2d":"2D 光路 · 无 VTK 渲染", "none":"仅计算 · 保留数值结果"}[mode])
+        for control in (self.side_view, self.front_view, self.reset_view_button):
+            control.setVisible(mode == "3d")
+            control.setEnabled(mode == "3d")
         if mode == "none":
-            self.longitudinal_result = None
+            self.stop_analysis()
+            self.phase_data = self.phase_index = None
+            self.phase_plot.clear_data()
+        self.quick_display.setText("切到 3D" if mode == "2d" else "切到 2D")
+        self.scene_caption.setText({"3d":"横向 ×25", "2d":"点击光路定位观察屏", "none":"仅计算"}[mode])
+        if mode == "none":
             for plot in (self.schematic_plot, self.spot_plot, self.profile_plot, self.surface_plot,
                          self.energy_plot, self.beam_plot, self.scan_plot, self.compare_plot, self.longitudinal_plot):
                 plot.clear_data()
-        elif self.scan_rows and not self.scan_plot.figure.axes:
-            kind = self.scan_project.elements[self.scan_options[0]].kind
-            self.scan_plot.scanning(self.scan_rows, kind)
+        else:
+            if self.scan_rows and not self.scan_plot.figure.axes:
+                kind = self.scan_project.elements[self.scan_options[0]].kind
+                self.scan_plot.scanning(self.scan_rows, kind)
+            if self.longitudinal_result is not None and not self.longitudinal_plot.figure.axes:
+                self.draw_longitudinal()
         if mode != "none" and self.comparison is not None:
             if self.comparison[-1] != self.compare_mode.currentText():
                 self.compare_results()
@@ -895,7 +971,7 @@ class MainWindow(QMainWindow):
             return
         dx = self.window_size.value() * 1000 / int(self.grid.currentText())
         dz = self.length.value() / (self.samples.value() - 1)
-        self.sampling_info.setText(f"完整计算：Δx={dx:.3f} μm，Δz={dz:.3f} mm。\n自动预览最多 256×256 / 33 点；精细结果请点计算光场。")
+        self.sampling_info.setText(f"完整计算：Δx={dx:.3f} μm，Δz={dz:.3f} mm。\n自动预览最多 256×256 / 33 点；精细结果请点完整计算。")
         try:
             p = self.read_project(validate=False)
             if not np.isfinite(p.length) or p.length <= 0 or any(not np.isfinite(e.z) for e in p.elements):
@@ -1054,7 +1130,9 @@ class MainWindow(QMainWindow):
         try:
             self.scan_target.clear()
             for i in range(self.table.rowCount()):
-                self.scan_target.addItem(self.scan_target_label(i), i)
+                enabled = self.table.item(i, 4)
+                if enabled is not None and enabled.checkState() == Qt.Checked:
+                    self.scan_target.addItem(self.scan_target_label(i), i)
             index = self.scan_target.findData(keep_row) if keep_row is not None else -1
             if index >= 0:
                 self.scan_target.setCurrentIndex(index)
@@ -1062,11 +1140,14 @@ class MainWindow(QMainWindow):
             self.scan_target.blockSignals(blocked)
         if index < 0:
             self.scan_defaults()
+        self.scan_button.setEnabled(self.scan_target.count() > 0 and not self.cancel_button.isEnabled())
 
     def scan_target_label(self, row):
         return f"{row + 1} · {self.table.item(row, 3).text()} / {self.table.item(row, 0).text()}"
 
     def element_changed(self, item):
+        if not self.loading and item.column() == 4:
+            self.refresh_targets(keep_row=self.scan_target.currentData())
         if not self.loading and item.column() in (2, 3):
             index = self.scan_target.findData(item.row())
             if item.column() == 3 and index >= 0:
@@ -1077,8 +1158,8 @@ class MainWindow(QMainWindow):
         self.mark_dirty()
 
     def scan_defaults(self, *_):
-        i = self.scan_target.currentIndex()
-        if i < 0 or not self.table.item(i, 2):
+        i = self.scan_target.currentData()
+        if i is None or not self.table.item(i, 2):
             return
         try:
             value = float(self.table.item(i, 2).text())
@@ -1155,15 +1236,19 @@ class MainWindow(QMainWindow):
         self.launch_job("simulate")
 
     def start_scan(self):
+        target = self.scan_target.currentData()
+        if target is None:
+            self.status.setText("请先启用要扫描的元件。")
+            return
         low = float(Decimal(str(self.scan_low.value())).scaleb(-3))
         high = float(Decimal(str(self.scan_high.value())).scaleb(-3))
-        self.launch_job("scan", (self.scan_target.currentIndex(), low, high, self.scan_count.value()))
+        self.launch_job("scan", (target, low, high, self.scan_count.value()))
 
     def start_convergence(self):
         self.launch_job("convergence")
 
     def show_convergence_report(self):
-        QMessageBox.information(self, "多指标收敛结果", self.convergence_text)
+        ConvergenceDialog(self, self.last_convergence, self.convergence_text).exec()
 
     def cancel_job(self):
         self.preview_timer.stop()
@@ -1180,7 +1265,7 @@ class MainWindow(QMainWindow):
         job.wait()
         job.release_cuda_cache()
         self.run_button.setEnabled(True)
-        self.scan_button.setEnabled(True)
+        self.scan_button.setEnabled(self.scan_target.count() > 0)
         self.convergence_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
         if not self.closing:
@@ -1290,6 +1375,7 @@ class MainWindow(QMainWindow):
                     base, value = (variants[side][metric] * scale for side in ("base", key))
                     lines.append(f"{caption}：{base:.5g} → {value:.5g} {unit}（变化 {value-base:+.5g}）")
                 lines.append(f"归一化剖面 RMS 差值：{changes[key]['focus_profile_rms']:.4g}")
+                lines.extend(f"{title}：{value}" for title, value in difference_rows(changes[key]))
                 sections.append("\n".join(lines))
             archive = Path(self.last_directory) / "convergence" / datetime.now().strftime("%Y%m%d-%H%M%S-%f.json")
             try:
@@ -1299,13 +1385,17 @@ class MainWindow(QMainWindow):
             except OSError as exc:
                 sections.append("记录保存失败：" + str(exc))
             self.last_convergence = result
-            self.convergence_text = "\n\n".join([*sections, result["note"]])
+            self.convergence_text = "\n\n".join([*sections, result.get("image_comparison", ""), result["note"]])
             self.convergence_report_button.setEnabled(True)
             self.status.setText("焦区 r86 等收敛指标已计算，点击「查看结果」查看基准、加密值及记录路径。")
         else:
             changed = self.result is not result
             self.result = result
             if changed:
+                self.stop_analysis()
+                self.phase_data = self.phase_index = self.longitudinal_data = None
+                if self.phase_plot.figure.axes:
+                    self.phase_plot.clear_data()
                 if self.longitudinal_result is not None:
                     self.longitudinal_result = None
                     self.longitudinal_plot.reset()
@@ -1315,11 +1405,17 @@ class MainWindow(QMainWindow):
             ref = result.reference
             k = result.focus_index
             quality = "快速预览" if self.job.kind == "preview" else "完整计算"
-            self.cards[0].setText(f"{quality} · 高斯参考束腰 / 全局 z\n{ref['waist']*1e6:.1f} μm  /  {ref['waist_z']*1e3:.1f} mm")
-            self.cards[1].setText(f"{quality} · 最小光斑 r86 / 位置\n{result.r86[k]*1e6:.1f} μm  /  {result.z[k]*1e3:.1f} mm")
+            readings = (
+                ("参考束腰  /  全局 z", f"{ref['waist']*1e6:.1f} μm  ·  {ref['waist_z']*1e3:.1f} mm"),
+                ("最小 r86  /  位置", f"{result.r86[k]*1e6:.1f} μm  ·  {result.z[k]*1e3:.1f} mm"),
+                ("参考 θ  /  衍射 θ86", f"{ref['divergence']*1e3:.2f}  /  {result.theta86*1e3:.2f} mrad"),
+                ("末端透过率", f"{result.transmission[-1]*100:.2f} %"))
+            for j, (title, value) in enumerate(readings):
+                color = "#007c80" if j == 1 else "#103952"
+                self.cards[j].setText(f'<span style="color:#506b80">{title}</span><br>'
+                                      f'<b style="font-size:15px;color:{color}">{value}</b>')
+                self.cards[j].setToolTip(f"{quality} · {title} · {value}")
             self.cards[1].setToolTip(f"焦区细化 {result.focus['levels']} 级；括区宽 {result.focus['axial_bracket_width_m']*1e3:.4f} mm。横向分位平台仍需复核。")
-            self.cards[2].setText(f"参考 θ / 衍射 θ86\n{ref['divergence']*1e3:.2f} / {result.theta86*1e3:.2f} mrad")
-            self.cards[3].setText(f"系统透过率 / 末端\n{result.transmission[-1]*100:.2f} %")
             for axis, labels in self.axis_values.items():
                 measurements = result.beam_axes.get(axis, {})
                 columns = (("input_m2", 1), ("min_diameter_m", 1e6),
@@ -1370,19 +1466,100 @@ class MainWindow(QMainWindow):
         mode = self.display_mode.currentData()
         if mode == "none":
             return
-        if self.scene is not None:
-            self.scene.set_plane(i, log=self.log_scale.isChecked(), smooth=self.spot_render.isChecked())
-        elif mode == "2d":
-            self.schematic_plot.schematic(r, i)
-        if self.tabs.currentIndex() == 0:
+        workspace = self.workspace.currentIndex()
+        if workspace == 0:
+            if self.scene is not None:
+                self.scene.set_plane(i, log=self.log_scale.isChecked(), smooth=self.spot_render.isChecked())
+            elif mode == "2d":
+                self.schematic_plot.schematic(r, i)
+        if workspace == 1 and self.bottom.currentIndex() == 0:
+            self.beam_plot.beam(r, i)
+        if workspace == 2 or (workspace == 1 and self.bottom.currentIndex() == self.compare_tab):
+            self.stop_analysis("phase")
+            return
+        tab = self.tabs.currentIndex()
+        if tab != 4:
+            self.stop_analysis("phase")
+        if tab == 0:
             self.spot_plot.spot(r, i, self.log_scale.isChecked(), smooth=self.spot_render.isChecked())
-        elif self.tabs.currentIndex() == 1:
+        elif tab == 1:
             self.profile_plot.profile(r, i)
-        elif self.tabs.currentIndex() == 2:
+        elif tab == 2:
             self.surface_plot.intensity_surface(r, i)
-        else:
+        elif tab == 3:
             self.energy_plot.energy(r, i)
-        self.beam_plot.beam(r, i)
+        elif self.phase_index != i:
+            self.stop_analysis("phase")
+            if self.phase_plot.ax is not None:
+                self.phase_plot.clear_data()
+                self.phase_index = self.phase_data = None
+            if not self.phase_plot.figure.texts:
+                self.phase_plot.figure.text(.5, .5, "正在重建观察面相位…", ha="center")
+                self.phase_plot.draw_idle()
+            self.phase_timer.start()
+
+    def stop_analysis(self, kind=None):
+        if kind in (None, "phase"):
+            self.phase_timer.stop()
+        if self.pending_analysis and kind in (None, self.pending_analysis[0]):
+            self.pending_analysis = None
+        if self.analysis_task and kind in (None, self.analysis_task.kind):
+            self.analysis_task.cancel.set()
+
+    def request_phase(self):
+        if self.result is not None and self.tabs.currentIndex() == 4 and not self.closing:
+            self.start_analysis("phase", self.plane_slider.value())
+
+    def start_analysis(self, kind, index):
+        if self.analysis_task is not None:
+            if self.analysis_task.kind == kind:
+                self.analysis_task.cancel.set()
+            self.pending_analysis = (kind, index)
+            return
+        task = self.analysis_task = AnalysisTask(self.result, kind, index)
+        task.ready.connect(self.accept_analysis, Qt.QueuedConnection)
+        task.failed.connect(self.analysis_error, Qt.QueuedConnection)
+        task.finished.connect(self.analysis_finished, Qt.QueuedConnection)
+        task.start()
+
+    @Slot(str)
+    def analysis_error(self, message):
+        task = self.sender()
+        if self.closing or task is not self.analysis_task or task.cancel.is_set():
+            return
+        self.status.setText(message)
+        if task.kind == "phase":
+            self.phase_plot.clear_data()
+            self.phase_plot.figure.text(.5, .5, "相位重建失败，请查看下方状态", ha="center")
+            self.phase_plot.draw_idle()
+        else:
+            self.longitudinal_note.setText("投影失败，请查看下方状态")
+
+    @Slot(object)
+    def accept_analysis(self, data):
+        task = self.sender()
+        if self.closing or task is not self.analysis_task or task.cancel.is_set() or task.result is not self.result:
+            return
+        if task.kind == "phase":
+            if self.plane_slider.value() == task.index and self.tabs.currentIndex() == 4:
+                self.phase_index, self.phase_data = task.index, data
+                plot_phase(self.phase_plot, task.result, task.index, data)
+        else:
+            self.longitudinal_result = task.result
+            self.longitudinal_data, self.longitudinal_kind = data, task.index
+            self.draw_longitudinal()
+
+    @Slot()
+    def analysis_finished(self):
+        task = self.sender()
+        if task is not self.analysis_task:
+            return
+        task.wait()
+        self.analysis_task = None
+        task.deleteLater()
+        pending, self.pending_analysis = self.pending_analysis, None
+        if pending and not self.closing:
+            self.start_analysis(*pending)
 
     def request_plane_draw(self, *_):
         if self.result is None:
@@ -1393,6 +1570,7 @@ class MainWindow(QMainWindow):
             if not self.plane_timer.isActive():
                 self.plane_timer.start()
         else:
+            self.plane_timer.stop()
             self.draw_plane()
 
     def locate_focus(self):
@@ -1521,10 +1699,23 @@ class MainWindow(QMainWindow):
         if self.result is None or self.dirty:
             self.status.setText("请先更新当前光场结果")
             return
+        axis = self.longitudinal_axis.currentData()
+        self.stop_analysis("longitudinal")
+        if axis == "integral" or isinstance(self.result.intensity, np.memmap):
+            self.longitudinal_note.setText("正在读取光场…")
+            self.start_analysis("longitudinal", axis)
+            return
+        self.longitudinal_kind = axis
+        self.longitudinal_data = None
         self.longitudinal_result = self.result
-        self.longitudinal_plot.longitudinal(self.result)
-        quality = "快速预览" if self.result.provenance.get("quality") == "preview" else "完整计算"
-        self.longitudinal_plot.figure.suptitle(f"{quality} · N={self.result.project.grid}")
+        self.draw_longitudinal()
+
+    def draw_longitudinal(self):
+        result = self.longitudinal_result
+        self.longitudinal_plot.longitudinal(result, self.longitudinal_kind, self.longitudinal_data)
+        self.longitudinal_note.setText("点击热图可定位观察屏")
+        quality = "快速预览" if result.provenance.get("quality") == "preview" else "完整计算"
+        self.longitudinal_plot.figure.suptitle(f"{quality} · N={result.project.grid}")
 
     def locate_longitudinal_plane(self, event):
         if event.inaxes is not self.longitudinal_plot.ax or event.xdata is None:
@@ -1685,11 +1876,17 @@ class MainWindow(QMainWindow):
             preview = False
             key = self.export_target.currentData()
             if key == "current":
-                key = ("spot", "profile", "surface", "energy")[self.tabs.currentIndex()]
-            labels = {"spot": "光斑图", "profile": "剖面强度曲线", "surface": "强度曲面",
+                key = ("spot", "profile", "surface", "energy", "phase")[self.tabs.currentIndex()]
+            labels = {"phase": "包裹相位", "spot": "光斑图", "profile": "剖面强度曲线", "surface": "强度曲面",
                       "energy": "包围能量", "beam": "轴向传播", "scan": "参数扫描",
                       "compare": "A/B 对比", "longitudinal": "纵向强度"}
-            if key == "compare":
+            if key == "phase":
+                if self.result is None or self.phase_index != self.plane_slider.value() or self.phase_data is None:
+                    raise ValueError("请打开相位页并等候当前观察面的相位重建完成")
+                r, index, phase = self.result, self.phase_index, self.phase_data
+                plot = self.phase_plot
+                preview = r.provenance.get("quality") == "preview"
+            elif key == "compare":
                 comparison = self.comparison
                 if comparison is None:
                     raise ValueError("请先生成 A/B 对比")
@@ -1701,6 +1898,7 @@ class MainWindow(QMainWindow):
                     raise ValueError("请先生成纵向强度图")
                 preview = r.provenance.get("quality") == "preview"
                 plot = self.longitudinal_plot
+                section, section_data = self.longitudinal_kind, self.longitudinal_data
             elif key == "scan":
                 if not self.scan_rows:
                     raise ValueError("请先完成参数扫描")
@@ -1736,7 +1934,9 @@ class MainWindow(QMainWindow):
                     plot.figure.set_size_inches(10, 7)
                     plot.compare(*comparison, view=comparison_view)
                 elif key == "longitudinal":
-                    plot.longitudinal(r)
+                    plot.longitudinal(r, section, section_data)
+                elif key == "phase":
+                    plot_phase(plot, r, index, phase)
                 elif key == "scan":
                     plot.scanning(scan_rows, kind)
                 elif key == "spot":
@@ -1801,6 +2001,9 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.closing = True
+        self.stop_analysis()
+        if self.analysis_task:
+            self.analysis_task.wait()
         self.preview_timer.stop()
         self.plane_timer.stop()
         self.play_timer.stop()

@@ -245,6 +245,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.0.md",
+    "purpose": "第五代工作台操作、相位与纵剖面解读。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -675,6 +680,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.0.md",
+    "purpose": "第五代光场分析、视觉与性能更新说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -791,7 +801,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V4.1.7 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.0 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -826,7 +836,7 @@
   },
   {
     "path": "gaussian_lab/charts.py",
-    "purpose": "以白色主题绘制轴向、光斑、剖面、强度曲面、扫描和包围能量图，供显示与导出。",
+    "purpose": "二维图表、纵剖面与投影、光斑标记、游标局部刷新和导出。",
     "optional_local": false
   },
   {
@@ -836,7 +846,7 @@
   },
   {
     "path": "gaussian_lab/gui.py",
-    "purpose": "构建白色桌面界面、调度后台计算并提供观察屏、扫描、A/B 对比、纵向强度及图像导出。 包含完整光场快照比较、按工作区导出和收敛记录。 管理参数栏展开顺序、数值输入的滚轮行为、项目保存状态及导出前检查。",
+    "purpose": "工作区导航、可见图表更新、光路联动、后台任务、参数编辑和数据导出。",
     "optional_local": false
   },
   {
@@ -861,7 +871,7 @@
   },
   {
     "path": "gaussian_lab/scene.py",
-    "purpose": "将实际强度有界抽样为三维多瓣/空心等值面，显示 r86 参考、元件及与二维同面的入口/当前观察屏。",
+    "purpose": "三维等值面、镜片、光阑、实验台、焦点与观察屏采样缓存。",
     "optional_local": false
   },
   {
@@ -877,6 +887,11 @@
   {
     "path": "gaussian_lab/theme.py",
     "purpose": "定义白色绘图背景、深色文本、曲线颜色及低强度白底的共享强度色标。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/workbench.py",
+    "purpose": "工作台标识、异步分析任务、相位绘制及收敛对照表。",
     "optional_local": false
   },
   {
@@ -897,6 +912,11 @@
   {
     "path": "packaging/windows-version-info.txt",
     "purpose": "Windows EXE 中文版本资源，记录 FileVersion/ProductVersion 与程序名称。",
+    "optional_local": false
+  },
+  {
+    "path": "pytest.ini",
+    "purpose": "将默认测试发现范围限定到源码测试目录，排除历史输出副本。",
     "optional_local": false
   },
   {
@@ -1037,6 +1057,11 @@
   {
     "path": "tests/test_user_workflows.py",
     "purpose": "使用者操作链的真实 Qt 回归测试，覆盖显示切换、导出与任务状态。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_workbench.py",
+    "purpose": "验证第五代视图切换、相位、投影与暗纹识别。",
     "optional_local": false
   },
   {

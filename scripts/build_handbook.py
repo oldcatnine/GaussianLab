@@ -53,6 +53,10 @@ EXTRA_FILES += ['docs/USER_GUIDE-v4.1.6.md', 'docs/release-notes-v4.1.6.md']
 EXTRA_FILES += ['docs/USER_GUIDE-v4.1.7.md', 'docs/release-notes-v4.1.7.md']
 EXTRA_FILES += ['docs/软件内核计算说明.md', 'docs/assets/kernel-calculation-walkthrough.png']
 
+EXTRA_FILES += ['docs/USER_GUIDE-v5.0.0.md', 'docs/release-notes-v5.0.0.md',
+                'gaussian_lab/workbench.py', 'tests/test_workbench.py', 'pytest.ini']
+
+
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode('utf-8').split('\0')

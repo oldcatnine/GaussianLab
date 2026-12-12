@@ -295,3 +295,46 @@ def test_cancel_and_disk_full_cleanup(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="磁盘空间不足"):
         storage.allocate_intensity(p)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_scene_reuses_mounts_for_sampling_and_focal_edits():
+    """镜架只随外观和位置变更，焦距同号与采样变化无需重建。"""
+    from gaussian_lab.scene import _geometry_signature, _lens_glass
+
+    p = Project()
+    original = _geometry_signature(p)
+    p.samples *= 2
+    p.elements[0].value *= 2
+    assert _geometry_signature(p) == original
+    p.elements[0].value *= -1
+    negative = _geometry_signature(p)
+    assert negative != original
+    p.elements[0].clear_diameter = .001
+    assert _geometry_signature(p) != negative
+    for positive in (True, False):
+        glass = _lens_glass(100., 12.5, positive)
+        z, x, y = glass.points.T
+        radii = np.hypot(x, y)
+        assert radii.max() == pytest.approx(12.5)
+        assert (z.min() + z.max()) / 2 == pytest.approx(100.)
+        assert bool(np.ptp(z[radii == 0]) > np.ptp(z[np.isclose(radii, 12.5)])) == positive
+
+
+def test_scene_screen_cache_is_bounded_and_does_not_retain_disk_mapping():
+    """回访已看过的截面时避免反复读取整面求峰值，缓存仅保留小块抽样。"""
+    from gaussian_lab.scene import OpticalScene
+
+    result = simulate(Project(grid=128, samples=17, storage_mode="disk"))
+    scene = SimpleNamespace(result=result, _screen_cache={})
+    for index in range(17):
+        indices, image = OpticalScene.plane_samples(scene, index, maximum=11)
+        assert result.project.grid // 2 in indices
+        raw = result.intensity[index]
+        np.testing.assert_array_equal(image, raw[np.ix_(indices, indices)] / raw.max())
+    assert len(scene._screen_cache) <= 8
+    assert OpticalScene.plane_samples(scene, 16, maximum=11)[1] is image
+    assert OpticalScene.plane_samples(scene, 16, maximum=5)[0].size <= 6
+    path = result.intensity._owner.path
+    del raw, result, scene.result
+    gc.collect()
+    assert not path.exists()

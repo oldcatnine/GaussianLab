@@ -2,17 +2,55 @@
 import numpy as np
 from pathlib import Path
 import os
+from matplotlib.colors import LinearSegmentedColormap
 from scipy.ndimage import map_coordinates
 import pyvista as pv
 from pyvistaqt import QtInteractor
-from .theme import BACKGROUND, TEXT, INTENSITY_CMAP
+from .theme import TEXT, INTENSITY_CMAP
 from .model import input_mode_label
+
+
+_SURFACE_CMAP = LinearSegmentedColormap.from_list("mode_isosurfaces", ["#44cbd9", "#136bb5"])
+
+
+def _geometry_signature(project):
+    """只把真正会改变静态镜架、镜片和标注的参数作为重建条件。"""
+    return project.length, tuple(
+        (e.kind, e.z, e.value > 0 if e.kind == "lens" else e.value, e.clear_diameter, e.label)
+        for e in project.ordered()
+    )
+
+
+def _lens_glass(z, radius, positive):
+    """薄透镜仅在轴向作厚度示意，横向保留指定通光半径。"""
+    r = np.linspace(0., 1., 18)
+    half = min(3.6, radius * .25) * (.18 + .82 * ((1 - r**2) if positive else r**2))
+    axial = np.r_[-half, half[::-1]][:, None]
+    radial = np.r_[r, r[::-1]][:, None] * radius
+    theta = np.linspace(0, 2 * np.pi, 81)[None, :]
+    longitudinal = np.broadcast_to(z + axial, (axial.size, theta.size))
+    return pv.StructuredGrid(longitudinal, radial * np.cos(theta), radial * np.sin(theta))
+
+
+def _element_radius(element, scale):
+    """返回镜框或挡板的外半径，未限定口径时镜片半径为示意值。"""
+    if element.kind == "aperture":
+        return max(element.value * 500 * scale + 5, 24.)
+    return (element.clear_diameter * 500 * scale if element.clear_diameter else 16.) + 2.5
+
+
+class _ObservationLabel(pv.Text):
+    """固定字号的观察面读数，避免切面时重复求解四角注记的自适应字号。"""
+
+    def GetText(self, position=0):
+        """保留按左下角位置读取标注的场景接口。"""
+        return self.input if position in (0, "lower_left") else ""
 
 
 class OpticalScene(QtInteractor):
     def __init__(self, parent=None):
         super().__init__(parent, auto_update=False)
-        self.set_background("#e8edf2", top="#fbfcfe")
+        self.set_background("#e8edf2", top="#fbfdff")
         self.enable_anti_aliasing("fxaa")
         self.scale_transverse = 25
         self.result = None
@@ -20,6 +58,7 @@ class OpticalScene(QtInteractor):
         self.input_actor = None
         self.mode_label = None
         self.screen_options = None
+        self._screen_cache = {}
         font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msyh.ttc"
         self.text_font = {"font_file": str(font)} if font.is_file() else {}
 
@@ -27,95 +66,126 @@ class OpticalScene(QtInteractor):
         previous = self.suppress_rendering
         self.suppress_rendering = True
         try:
-            index = getattr(self,"plane_index",None)
+            self._screen_cache.clear()
             self._set_result(result)
             self.update_mode_volume()
             log, smooth = self.screen_options or (False, True)
-            self.set_plane(min(index if index is not None else result.focus_index,len(result.z)-1), log, smooth)
+            # 界面接收新结果后也定位焦面，避免先渲染一次已失效的旧索引。
+            self.set_plane(result.focus_index, log, smooth)
         finally:
             self.suppress_rendering = previous
         self.render()
 
     def _set_result(self, result):
-        camera = self.camera_position if self.result is not None and self.result.project.length == result.project.length else None
+        p = result.project
+        preserve_camera = self.result is not None and self.result.project.length == p.length
         self.result = result
         self.plane_index = None
-        p = result.project
         z = result.z * 1e3
         angle = np.linspace(0, 2 * np.pi, 48)
-        zz, aa = np.meshgrid(z, angle, indexing="ij")
-        # 由计算得到的包围能量半径构造轮廓，适用于截断后的显示。
         radii = result.r86 * 1e3 * self.scale_transverse
-        yy = radii[:, None] * np.cos(aa)
-        hh = radii[:, None] * np.sin(aa)
-        signature = (p.length, len(z), tuple((e.kind, e.z, e.value, e.clear_diameter, e.label)
-                                            for e in p.ordered()))
-        if getattr(self, "geometry_signature", None) == signature:
-            for mesh, fraction in self.envelope_meshes:
-                mesh.points = np.column_stack((zz.ravel(order="F"), (yy*fraction).ravel(order="F"),
-                                               (hh*fraction).ravel(order="F")))
-            self.envelope_meshes[0][0]["energy"] = np.broadcast_to(result.transmission[:, None], zz.shape).ravel(order="F")
-            self.focus_actor.SetPosition(float(z[result.focus_index] - self.focus_origin_z), 0, 0)
-            return
-        self.geometry_signature = signature
-        self.clear()
-        self.screen_actor = None
-        self.input_actor = None
-        self.mode_label = None
-        mesh = pv.StructuredGrid(zz, yy, hh)
-        self.envelope_meshes = [(mesh, 1.0)]
+        zz = np.broadcast_to(z[:, None], (len(z), len(angle)))
+        mesh = pv.StructuredGrid(zz, radii[:, None] * np.cos(angle), radii[:, None] * np.sin(angle))
         mesh["energy"] = np.broadcast_to(result.transmission[:, None], zz.shape).ravel(order="F")
-        self.add_mesh(mesh, color="#0284c7", opacity=.06, smooth_shading=True,
+        signature = _geometry_signature(p)
+        if getattr(self, "geometry_signature", None) == signature:
+            # 细化焦区后观察面数可增减，连同网格维度一起更新。
+            self.envelope_meshes[0][0].copy_from(mesh, deep=False)
+            self.focus_actor.SetPosition(float(z[result.focus_index]), 0, 0)
+            return
+
+        camera = self.camera_position if preserve_camera else None
+        scale = self.camera.parallel_scale if preserve_camera else None
+        self.clear()
+        self.screen_actor = self.input_actor = self.mode_label = self._mode_actor = None
+        self.envelope_meshes = [(mesh, 1.0)]
+        self.add_mesh(mesh, color="#0891b2", opacity=.105, lighting=False,
                       show_edges=False, name="energy_envelope")
-        # 金属实验台和双导轨采用 PBR，材质只影响显示。
-        self.remove_all_lights()
-        for position, intensity in (((p.length*400,-180,240),1.2), ((p.length*800,150,120),.7)):
-            self.add_light(pv.Light(position=position, focal_point=(p.length*500,0,0), intensity=intensity, light_type="scene light"))
-        self.add_mesh(pv.Cube(center=(p.length*500,0,-43),x_length=p.length*1100,y_length=100,z_length=6),
-                      color="#b4bec9",pbr=True,metallic=.65,roughness=.38)
-        for rail_y in (-17,17):
-            self.add_mesh(pv.Cylinder(center=(p.length*500,rail_y,-34),direction=(1,0,0),radius=2,height=p.length*1050,resolution=48),
-                          color="#73808f",pbr=True,metallic=.85,roughness=.22)
-        for e in p.ordered():
-            center = (e.z * 1e3, 0, 0)
-            if e.kind == "lens":
-                radius = e.clear_diameter*1e3/2*self.scale_transverse if e.clear_diameter else 16
-                radius = max(radius, 2)
-                radial, theta = np.meshgrid(np.linspace(0,radius,32),np.linspace(0,2*np.pi,128),indexing="ij")
-                bulge = 2.8*(1-(radial/radius)**2)
-                thickness = .8 + (bulge if e.value > 0 else 2.8-bulge)
-                for side in (-1,1):
-                    glass = pv.StructuredGrid(center[0]+side*thickness,radial*np.cos(theta),radial*np.sin(theta))
-                    self.add_mesh(glass,color="#b7e4f5",opacity=.32,smooth_shading=True,pbr=True,roughness=.08,metallic=.05)
-                ring = pv.Disc(center=center,inner=radius,outer=radius+2.5,normal=(1,0,0),c_res=128)
-                self.add_mesh(ring.extrude((2,0,0),capping=True),color="#344252",pbr=True,metallic=.8,roughness=.25)
-            else:
-                hole = max(e.value * 1e3 / 2 * self.scale_transverse, .3)
-                disc = pv.Disc(center=center, inner=hole, outer=max(hole+5, 24),
-                               normal=(1, 0, 0), c_res=100)
-                self.add_mesh(disc, color="#64748b", metallic=.7, roughness=.4)
-            self.add_point_labels([(center[0], 0, 30)], [e.label], font_size=13,
-                                  text_color=TEXT, point_size=0, shape=None, always_visible=True)
-            self.add_mesh(pv.Cylinder(center=(center[0], 0, -29), direction=(0, 0, 1),
-                                      radius=1.5, height=12), color="#475569")
-            self.add_mesh(pv.Cube(center=(center[0], 0, -36), x_length=14, y_length=26,
-                                  z_length=2), color="#334155")
-        focus = result.focus_index
-        self.focus_origin_z = z[focus]
-        self.focus_actor = self.add_mesh(pv.Sphere(radius=.8, center=(z[focus], 0, -32)), color="#c2410c",
-                      ambient=.7, name="focus")
-        self.add_axes(xlabel="z", ylabel="x", zlabel="y", line_width=2, color=TEXT)
-        self.add_text("横向放大 25 倍；浅蓝外罩为 r86 参考\n彩色主体为逐面峰值归一化强度的抽样等值面",
-                      position="upper_left", font_size=9, color=TEXT, name="scale_label", **self.text_font)
-        self.setToolTip("三维浅蓝轮廓表示 r86；横向放大 25 倍。彩色主体来自实际强度的抽样等值面，入口屏与当前屏来自原始强度；不是矢量场或相位图。")
+        elements = p.ordered()
+        self.rack_radius = max((_element_radius(e, self.scale_transverse) for e in elements), default=18.)
+        self.base_z = -max(35., self.rack_radius + 12)
+        self._add_bench(p.length * 1e3)
+        for number, element in enumerate(elements):
+            self._add_element(element, number)
+
+        # 焦面用橙色轨道刻线和上方三角标记，避开仿真光斑中心。
+        h = self.rack_radius + 6
+        flag = pv.Triangle(np.array([[-3.3, 0, h+6], [3.3, 0, h+6], [0., 0, h]]))
+        mark = pv.Cube(center=(0, -30, self.base_z+.25), x_length=2.2, y_length=17, z_length=.6)
+        self.focus_actor = self.add_mesh(flag + mark, color="#ea580c", lighting=False, name="focus")
+        self.focus_actor.SetPosition(float(z[result.focus_index]), 0, 0)
+        frame = pv.lines_from_points(np.array([[0., -1, -1], [0., 1, -1], [0., 1, 1], [0., -1, 1]]),
+                                     close=True)
+        self._screen_frame = self.add_mesh(frame, color="#087c91", line_width=1.6,
+                                           lighting=False, name="screen_frame")
+        self.add_axes(xlabel="z", ylabel="x", zlabel="y", line_width=2, color=TEXT,
+                      viewport=(.84, 0., 1., .18), interactive=False)
+        legend = self.add_text("横向 ×25   ·   青框 观察屏   ·   橙标 最小光斑面",
+                               position=(.018, .975), viewport=True, font_size=7, color=TEXT,
+                               name="scale_label", **self.text_font)
+        legend.prop.SetVerticalJustificationToTop()
+        self.setToolTip("横向放大 25 倍。青色轮廓表示 r86，内部为逐面峰值归一化强度的 15% 和 50% 抽样等值面。"
+                        "入口屏与当前屏采用原始强度。镜片曲率、轴向厚度及未限口径的镜框为示意。")
         if camera is None:
             self.reset_view()
         else:
             self.camera_position = camera
-            self.render()
+            self.camera.parallel_scale = scale
+        self.geometry_signature = signature
+
+    def _add_bench(self, length):
+        """用双导轨、细分刻线和分层台面标示传播方向与元件支撑位置。"""
+        base = self.base_z
+        self.remove_all_lights()
+        for position, intensity in (((length*.75, -240, 320), .85), ((length*.25, 160, 140), .55)):
+            self.add_light(pv.Light(position=position, focal_point=(length*.5, 0, 0),
+                                    intensity=intensity, light_type="scene light"))
+        for z, width, height, color in ((base-4.5, 76, 3, "#30445a"), (base-1.5, 80, 3, "#a6bdce")):
+            self.add_mesh(pv.Cube(center=(length*.5, 0, z), x_length=length*1.05, y_length=width,
+                                  z_length=height), color=color, ambient=.36, diffuse=.54)
+        for y in (-15, 15):
+            self.add_mesh(pv.Cylinder(center=(length*.5, y, base+2), direction=(1, 0, 0),
+                                      radius=2, height=length*1.025, resolution=32),
+                          color="#476175", specular=.65, specular_power=45, ambient=.24)
+        ticks = np.linspace(0., length, 51)
+        ends = np.where(np.arange(51) % 5 == 0, -28, -33)
+        points = np.column_stack((np.repeat(ticks, 2), np.column_stack((np.full(51, -38.), ends)).ravel(),
+                                  np.full(102, base+.06)))
+        self.add_mesh(pv.line_segments_from_points(points), color="#526e86", lighting=False, line_width=1)
+
+    def _add_element(self, e, number):
+        z = e.z * 1e3
+        outer = _element_radius(e, self.scale_transverse)
+        lens = e.kind == "lens"
+        if lens:
+            radius = e.clear_diameter * 500 * self.scale_transverse if e.clear_diameter else 16.
+            self.add_mesh(_lens_glass(z, radius, e.value > 0), color="#28bfd5", opacity=.37,
+                          smooth_shading=True, specular=.85, specular_power=40, ambient=.34,
+                          name=f"lens_{number}")
+        else:
+            radius = e.value * 500 * self.scale_transverse
+        normal = (1, 0, 0)
+        bezel = pv.Disc(center=(z-1., 0, 0), inner=radius, outer=outer, normal=normal, c_res=80)
+        self.add_mesh(bezel.extrude((2., 0, 0), capping=True), color="#25445c" if lens else "#344357",
+                      ambient=.28, specular=.45, specular_power=30, name=f"mount_{number}")
+        accent = pv.Disc(center=(z+1.04, 0, 0), inner=radius, outer=radius+.85, normal=normal, c_res=80)
+        self.add_mesh(accent, color="#24d3da" if lens else "#91a9ba", lighting=False)
+        self.add_point_labels([(z, 0., outer+7.)], [e.label], font_size=13, text_color="#14354d",
+                              show_points=False, shape=None, always_visible=True, **self.text_font)
+        top = -outer+.5
+        bottom = self.base_z+5.
+        self.add_mesh(pv.Cylinder(center=(z, 0, (bottom+top)/2), direction=(0, 0, 1), radius=1.9,
+                                  height=top-bottom, resolution=24), color="#58778c", specular=.65)
+        self.add_mesh(pv.Cube(center=(z, 0, self.base_z+4.), x_length=14, y_length=36, z_length=4),
+                      color="#2b485c", ambient=.29)
+        self.add_mesh(pv.Cube(center=(z, 0, self.base_z+6.5), x_length=10, y_length=18, z_length=1.5),
+                      color="#37acc3" if lens else "#8195aa")
 
     def plane_samples(self, index, maximum=257):
         """与二维光斑同视野，从原始像素选取坐标，保留光轴并限制渲染点数。"""
+        key = (index, maximum)
+        if key in self._screen_cache:
+            return self._screen_cache[key]
         r = self.result
         dx = r.project.window / r.project.grid
         limit = min(max(float(r.r86[index])*2.2, 4*dx), r.project.window/2)
@@ -125,7 +195,12 @@ class OpticalScene(QtInteractor):
         indices = np.unique(np.append(indices,r.project.grid//2))
         image = r.intensity[index]
         peak = (float(image.max()) or 1.0)
-        return indices, np.asarray(image[np.ix_(indices,indices)] / peak)
+        # 只缓存独立的抽样矩阵，不能让磁盘映射随观察历史一直驻留。
+        sampled = np.asarray(image)[np.ix_(indices, indices)] / peak
+        if len(self._screen_cache) >= 8:
+            self._screen_cache.pop(next(iter(self._screen_cache)))
+        self._screen_cache[key] = indices, sampled
+        return indices, sampled
 
     def update_mode_volume(self):
         """用有界抽样网格提取真实多瓣/空心形状，不复制完整三维强度体积。"""
@@ -150,10 +225,17 @@ class OpticalScene(QtInteractor):
         self.mode_volume["Intensity"] = values.ravel(order="F")
         self.mode_plane_indices = indices
         self.mode_surface = self.mode_volume.contour([.15,.5],scalars="Intensity")
-        self.remove_actor("mode_intensity",reset_camera=False,render=False)
-        if self.mode_surface.n_points:
-            self.add_mesh(self.mode_surface,scalars="Intensity",cmap=INTENSITY_CMAP,clim=(0,1),
-                          opacity=.45,lighting=False,show_scalar_bar=False,name="mode_intensity",reset_camera=False,render=False)
+        if not self.mode_surface.n_points:
+            if self._mode_actor is not None:
+                self._mode_actor.SetVisibility(False)
+        elif self._mode_actor is None:
+            self._mode_actor = self.add_mesh(
+                self.mode_surface, scalars="Intensity", cmap=_SURFACE_CMAP, clim=(.15, .5),
+                opacity=[.21, .5], lighting=False, show_scalar_bar=False, name="mode_intensity",
+                reset_camera=False, render=False)
+        else:
+            self._mode_actor.mapper.dataset = self.mode_surface
+            self._mode_actor.SetVisibility(True)
 
     def update_screen(self, index, name, actor, log, smooth):
         """替换屏幕网格，保留渲染对象和透明度映射。"""
@@ -190,22 +272,48 @@ class OpticalScene(QtInteractor):
         self.screen_actor, self.screen_mesh, self.screen_indices = self.update_screen(
             index, "observation_screen", self.screen_actor, log, smooth)
         self.input_actor.SetVisibility(index != 0)
-        caption = (f"输入：{input_mode_label(r.project)}\n入口屏 z={r.z[0]*1e3:.4f} mm；当前屏 z={r.z[index]*1e3:.4f} mm"
-                   "\n当前屏与右侧二维图同一观察面、同一峰值归一化" + (" / dB" if log else ""))
+        low, high = r.x[self.screen_indices[[0, -1]]] * 1e3 * self.scale_transverse
+        self._screen_frame.SetScale(1., (high-low)/2, (high-low)/2)
+        self._screen_frame.SetPosition(r.z[index]*1e3, (high+low)/2, (high+low)/2)
+        mode = input_mode_label(r.project)
+        position = f"当前屏 z={r.z[index]*1e3:.4f} mm" + ("   / dB" if log else "")
+        # 长模式列表置于读数之后，窄窗下仍能先看到当前位置。
+        caption = (f"{mode}   ·   {position}" if len(mode) <= 12 else f"{position}\n{mode}")
+        caption += "\n逐面峰值归一化   ·   15% / 50% 等值面"
         if self.mode_label is None:
-            self.mode_label = self.add_text(caption, position="lower_left", font_size=9, color=TEXT,
-                                            name="mode_label", render=False, **self.text_font)
+            self.mode_label = _ObservationLabel(text=caption, position=(.018, .025))
+            self.mode_label.prop = pv.TextProperty(color=TEXT, font_size=14, **self.text_font)
+            self.mode_label.GetActualPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
+            self.add_actor(self.mode_label, name="mode_label", pickable=False, reset_camera=False, render=False)
         else:
-            self.mode_label.set_text("lower_left", caption)
+            self.mode_label.input = caption
         self.render()
 
     def reset_view(self):
+        """默认正交构图按视口宽高比留白，同时保留镜架与横向光束边界。"""
         if self.result is None:
             return
         length = self.result.project.length * 1e3
-        self.camera_position = [(length * .85, -length * 1.05, length * .55),
-                                (length * .48, 0, 0), (0, 0, 1)]
+        center = (length*.5, 0., -6.)
+        self.camera_position = [(length*.94, -length, length*.39-6.), center, (0, 0, 1)]
         self.enable_parallel_projection()
-        self.reset_camera()
-        self.camera.zoom(.9)
+        self._fit_overview()
         self.render()
+
+    def _fit_overview(self):
+        length = self.result.project.length * 1e3
+        radius = max(self.rack_radius, float(np.max(self.result.r86))*1e3*self.scale_transverse)
+        width = 1.05*length*.92 + max(40., radius)*.81
+        height = length*.15 + max(50., radius + 15.)*2.5
+        aspect = max(self.width(), 1) / max(self.height(), 1)
+        self.camera.parallel_scale = max(width/(1.8*aspect), height/1.55)
+        self._overview = self.camera_position, self.camera.parallel_scale
+        self.reset_camera_clipping_range()
+
+    def resizeEvent(self, event):
+        """仅自动调整尚未手动移动或缩放的总览镜头。"""
+        super().resizeEvent(event)
+        overview = getattr(self, "_overview", None)
+        if (overview and not self._closed and self.result is not None
+                and self.camera_position == overview[0] and self.camera.parallel_scale == overview[1]):
+            self._fit_overview()

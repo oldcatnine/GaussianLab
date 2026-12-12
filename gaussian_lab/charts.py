@@ -1,17 +1,43 @@
 """二维分析图和强度曲面，读取计算结果并生成可导出的图像。"""
 import numpy as np
 import weakref
-from .optics import radial_energy
+from .optics import check_cancel, grid_radial_energy
 from .model import input_mode_label
 from .theme import BACKGROUND, TEXT, BORDER, BLUE, ORANGE, INTENSITY_CMAP
 from matplotlib import rcParams
 from matplotlib.figure import Figure
+from matplotlib.patches import Circle
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
-from PySide6.QtWidgets import QToolTip, QPushButton
+from PySide6.QtWidgets import QToolTip, QPushButton, QLabel
 from PySide6.QtGui import QCursor
 
 rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Microsoft YaHei", "SimHei", "DejaVu Sans"],
                  "axes.unicode_minus": False, "font.size": 9})
+
+
+def longitudinal_data(r, axis="x", cancel=None):
+    """逐面读取强度，避免把磁盘映射的整个三维数组复制进内存。"""
+    if axis not in ("x", "y", "integral"):
+        raise ValueError("纵向图仅支持 x、y 中心剖面和沿 y 的积分投影")
+    check_cancel(cancel)
+    center = r.project.grid // 2
+    projection = axis == "integral"
+    values = np.empty((len(r.z), r.project.grid), dtype=float if projection else r.intensity.dtype)
+    for i, image in enumerate(r.intensity):
+        check_cancel(cancel)
+        if projection:
+            # 均匀网格的 Δy 对所有平面相同，在全图峰值归一化时约去。
+            np.sum(image, axis=0, dtype=float, out=values[i])
+        else:
+            values[i] = image[center, :] if axis == "x" else image[:, center]
+    check_cancel(cancel)
+    peak = float(values.max())
+    dark = not projection and peak <= float(r.intensity[0].max()) * 1e-12
+    values /= peak or 1.
+    np.maximum(values, 1e-5, out=values)
+    np.log10(values, out=values)
+    values *= 10
+    return values, dark
 
 
 def _energy_radius_limit(result, index, radii):
@@ -31,17 +57,45 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.hover_data = None
         self.axis_limits = {}
         self._axis_defaults = weakref.WeakKeyDictionary()
+        self._frame_ref = None
+        self._cursor = self._background = None
+        self._section = None
+        self._guide = QLabel(self)
+        self._guide.setStyleSheet("color:#49617a; font-size:11px; background:transparent;")
         self.axes_button = QPushButton("坐标轴…", self)
         self.axes_button.setToolTip("调整本图各子图的横轴、纵轴范围；支持恢复自动范围。")
         self.axes_button.clicked.connect(self.edit_axes)
         self.axes_button.setGeometry(max(0, self.width()-86), 2, 82, 26)
         self.mpl_connect("motion_notify_event", self.show_nearest_data)
         self.mpl_connect("figure_leave_event", self.hide_data)
+        self.mpl_connect("draw_event", self._capture_background)
+
+    def _capture_background(self, event):
+        """保存不含观察游标的静态图层，矢量导出使用 Matplotlib 的完整绘制。"""
+        self._background = None
+        if self._cursor is not None and event.canvas is self and not self.is_saving() and self.isVisible():
+            self._background = self.copy_from_bbox(self.ax.bbox)
+            self.ax.draw_artist(self._cursor)
+
+    def _move_cursor(self, z):
+        self._cursor.set_xdata([z, z])
+        if self._background is None or self.figure.stale or not self.isVisible():
+            self.draw_idle()
+        else:
+            self.restore_region(self._background)
+            self.ax.draw_artist(self._cursor)
+            self.blit(self.ax.bbox)
 
     def resizeEvent(self, event):
+        self._background = None
         super().resizeEvent(event)
         if hasattr(self, "axes_button"):
             self.axes_button.move(max(0, self.width()-86), 2)
+            self._guide.setGeometry(10, 2, max(0, self.width()-100), 26)
+            # 仅为可见画布保留工具行。独立创建的导出画布不需要预留 Qt 控件位置。
+            layout = self.figure.get_layout_engine()
+            if layout is not None:
+                layout.set(rect=(0, 0, 1, 1 - 28 / max(100, self.height())))
 
     def data_axes(self):
         """仅编辑数据坐标，不将颜色条当作曲线子图。"""
@@ -49,7 +103,15 @@ class PlotCanvas(FigureCanvasQTAgg):
 
     def draw_idle(self):
         """每次重绘恢复本次自动范围，再应用会话内独立的用户范围。"""
+        self._background = None
         axes = self.data_axes()
+        if axes:
+            custom = any(self.axis_limits.values())
+            hint = ("拖动旋转曲面" if self.surface else "单击定位观察面" if self._section is not None else
+                    "悬停读取像素" if axes[0].images else "悬停读取采样点")
+            self._guide.setText(("手动范围" if custom else "自动范围") + "   ·   " + hint)
+        else:
+            self._guide.clear()
         # 先读取全部自动范围，避免共享轴在逐个应用时污染后续子图的默认值。
         for ax in axes:
             names = ("x", "y", "z") if ax.name == "3d" else ("x", "y")
@@ -59,7 +121,8 @@ class PlotCanvas(FigureCanvasQTAgg):
             names = ("x", "y", "z") if ax.name == "3d" else ("x", "y")
             for name in names:
                 limits = self.axis_limits.get(index, {}).get(name, self._axis_defaults[ax][name])
-                getattr(ax, f"set_{name}lim")(*limits)
+                if getattr(ax, f"get_{name}lim")() != limits:
+                    getattr(ax, f"set_{name}lim")(*limits)
         super().draw_idle()
 
     def set_axis_ranges(self, index, ranges):
@@ -132,6 +195,16 @@ class PlotCanvas(FigureCanvasQTAgg):
                         label = "曲线"
                     best = float(distances[k]), ax, label, points[k]
         if best is None:
+            if self._section is not None and event.inaxes is self.ax and event.xdata is not None and event.ydata is not None:
+                z, transverse, db, axis = self._section
+                if z[0] <= event.xdata <= z[-1] and transverse[0] <= event.ydata <= transverse[-1]:
+                    i = int(np.argmin(abs(z - event.xdata)))
+                    j = int(np.argmin(abs(transverse - event.ydata)))
+                    value = float(db[i, j])
+                    self.hover_data = {"label": "纵向强度", "x": z[i], "y": transverse[j], "value": value}
+                    QToolTip.showText(QCursor.pos(), f"z={z[i]:.6g} mm，{axis}={transverse[j]:.6g} mm\n"
+                                      f"相对强度={value:.4g} dB", self)
+                    return
             if event.inaxes.images and event.xdata is not None and event.ydata is not None:
                 image = event.inaxes.images[0]
                 data = image.get_array()
@@ -141,9 +214,14 @@ class PlotCanvas(FigureCanvasQTAgg):
                 if 0 <= row < data.shape[0] and 0 <= col < data.shape[1]:
                     x = left + (col + .5) * (right - left) / data.shape[1]
                     y = bottom + (row + .5) * (top - bottom) / data.shape[0]
-                    value = float(data[row, col])
-                    self.hover_data = {"label": "像素强度", "x": x, "y": y, "value": value, "row": row, "col": col}
-                    QToolTip.showText(QCursor.pos(), f"采样点 x={x:.7g}，y={y:.7g}\n显示强度={value:.7g}\n"
+                    pixel = data[row, col]
+                    phase = image.get_gid() == "phase"
+                    value = None if np.ma.is_masked(pixel) else float(pixel)
+                    label = "包裹相位" if phase else "像素强度"
+                    unit = " rad" if phase else " dB" if image.get_clim()[0] < 0 else ""
+                    reading = "低强度遮罩区" if value is None else f"{label}={value:.7g}{unit}"
+                    self.hover_data = {"label": label, "x": x, "y": y, "value": value, "row": row, "col": col}
+                    QToolTip.showText(QCursor.pos(), f"采样点 x={x:.7g}，y={y:.7g}\n{reading}\n"
                                      f"{event.inaxes.get_xlabel()} / {event.inaxes.get_ylabel()}", self)
                     return
             self.hide_data()
@@ -155,27 +233,46 @@ class PlotCanvas(FigureCanvasQTAgg):
         QToolTip.showText(QCursor.pos(), f"{label}\n{xlabel}：{x:.7g}\n"
                           f"{ax.get_ylabel() or '纵坐标'}：{y:.7g}", self)
 
-    def clear_data(self):
-        """清除画布及旧坐标引用，关闭已失去对应数据的设置窗口。"""
-        self.hide_data()
+    def _end_inspection(self):
+        if self.hover_data is not None:
+            self.hide_data()
         editor = getattr(self, "axis_editor", None)
         if editor is not None:
             editor.close()
+
+    def clear_data(self):
+        """清除画布及旧坐标引用，关闭已失去对应数据的设置窗口。"""
+        self._end_inspection()
+        self._cursor = self._background = self._section = self._frame_ref = None
         self.figure.clear()
         self.ax = None
-        self.beam_result = None
         self.draw_idle()
+
+    def _frame(self, r, kind):
+        """只复用同一结果的静态图元，避免隐藏图表延长旧磁盘结果的寿命。"""
+        if self._frame_ref is not None and self._frame_ref() is r and self._frame_kind == kind:
+            self._end_inspection()
+            return self.ax, True
+        ax = self.reset()
+        self._frame_ref = weakref.ref(r)
+        self._frame_kind = kind
+        return ax, False
 
     def reset(self):
         self.clear_data()
         self.ax = self.figure.add_subplot(111, projection="3d" if self.surface else None)
-        self.ax.set_facecolor(BACKGROUND)
-        self.ax.tick_params(colors=TEXT, labelsize=8)
-        for spine in self.ax.spines.values():
+        self.ax.set_facecolor("#f7fafc" if not self.surface else BACKGROUND)
+        self.ax.tick_params(colors=TEXT, labelsize=8, length=3, width=.7, color=BORDER)
+        self.ax.set_axisbelow(True)
+        for name, spine in self.ax.spines.items():
             spine.set_color(BORDER)
+            if name in ("top", "right"):
+                spine.set_visible(False)
         self.ax.xaxis.label.set_color(TEXT)
         self.ax.yaxis.label.set_color(TEXT)
         self.ax.title.set_color(TEXT)
+        self.ax.title.set_weight("semibold")
+        self.ax.title.set_fontsize(9)
         if self.surface:
             for axis in (self.ax.xaxis, self.ax.yaxis, self.ax.zaxis):
                 axis.set_pane_color((1, 1, 1, 1))
@@ -185,12 +282,10 @@ class PlotCanvas(FigureCanvasQTAgg):
         return self.ax
 
     def beam(self, r, index):
-        if getattr(self, "beam_result", None) is r and self.ax is not None:
-            self.beam_cursor.set_xdata([r.z[index] * 1e3] * 2)
-            self.draw_idle()
+        ax, reused = self._frame(r, "beam")
+        if reused:
+            self._move_cursor(r.z[index] * 1e3)
             return
-        ax = self.reset()
-        self.beam_result = r
         ax.plot(r.z * 1e3, r.gaussian_w * 1e6, color=BLUE, lw=1.7, label="理想高斯参考 w")
         ax.plot(r.z * 1e3, r.r86 * 1e6, color=ORANGE, lw=1.5, label="衍射 r86")
         for axis, color, style in (("x", "#047857", "--"), ("y", "#7c3aed", "-.")):
@@ -204,51 +299,72 @@ class PlotCanvas(FigureCanvasQTAgg):
             if manual:
                 ax.plot(r.z * 1e3, np.asarray(manual["diameter_m"]) * .5e6, color=color, ls=":",
                         lw=1.7, label=f"{axis} · 手动 M² 参考")
-        self.beam_cursor = ax.axvline(r.z[index] * 1e3, color="#64748b", ls="--", lw=.9)
+        self._cursor = ax.axvline(r.z[index] * 1e3, color=TEXT, ls="--", lw=1.2, animated=True)
         for e in r.project.ordered():
             ax.axvline(e.z * 1e3, color="#94a3b8", alpha=.5, lw=.7)
         ax.set(xlabel="传播位置 z / mm", ylabel="半径 / μm")
         ax.grid(alpha=.45, color=BORDER)
-        ax.legend(facecolor=BACKGROUND, edgecolor=BORDER, labelcolor=TEXT, fontsize=8)
+        ax.legend(facecolor=BACKGROUND, edgecolor=BORDER, labelcolor=TEXT, fontsize=8, ncols=2)
         self.draw_idle()
 
     def spot(self, r, index, log=False, smooth=True):
-        ax = self.reset()
+        ax, reused = self._frame(r, ("spot", log))
         image = r.intensity[index]
         image = image / (float(image.max()) or 1.0)
         if log:
-            image = 10 * np.log10(np.maximum(image, 1e-6))
+            np.maximum(image, 1e-6, out=image)
+            np.log10(image, out=image)
+            image *= 10
         dx = r.project.window / r.project.grid
-        extent = [(r.x[0] - dx / 2) * 1e3, (r.x[-1] + dx / 2) * 1e3] * 2
-        plot = ax.imshow(image, origin="lower", extent=extent, cmap=INTENSITY_CMAP,
-                         vmin=-50 if log else 0, vmax=0 if log else 1,
-                         interpolation="bilinear" if smooth else "nearest", interpolation_stage="data", aspect="equal")
+        interpolation = "bilinear" if smooth else "nearest"
+        if not reused:
+            extent = [(r.x[0] - dx / 2) * 1e3, (r.x[-1] + dx / 2) * 1e3] * 2
+            plot = ax.imshow(image, origin="lower", extent=extent, cmap=INTENSITY_CMAP,
+                             vmin=-50 if log else 0, vmax=0 if log else 1,
+                             interpolation=interpolation, interpolation_stage="data", aspect="equal")
+            ax.add_patch(Circle((0, 0), 0, fill=False, edgecolor=TEXT, lw=.95, ls=(0, (4, 3)), alpha=.8))
+            ax.text(.5, .015, "", transform=ax.transAxes, fontsize=7, va="bottom", ha="center",
+                    bbox={"facecolor": "white", "alpha": .9, "edgecolor": "none", "pad": 2})
+            ax.set(xlabel="x / mm", ylabel="y / mm")
+            cb = self.figure.colorbar(plot, ax=ax, shrink=.8, pad=.035, aspect=26)
+            cb.outline.set_edgecolor(BORDER)
+            cb.ax.tick_params(colors=TEXT, labelsize=7, length=2)
+            cb.set_label("相对强度 / dB" if log else "I / Imax", fontsize=8, color=TEXT)
+        else:
+            ax.images[0].set_data(image)
+            ax.images[0].set_interpolation(interpolation)
+        ax.patches[0].set_radius(r.r86[index] * 1e3)
         limit = max(r.r86[index] * 2.2, 4 * dx) * 1e3
         limit = min(limit, r.project.window * 500)
-        ax.set(xlim=(-limit, limit), ylim=(-limit, limit), xlabel="x / mm", ylabel="y / mm",
-               title=f"{input_mode_label(r.project)}\nz = {r.z[index]*1e3:.4f} mm · 峰值归一化" + (" / dB" if log else ""))
+        self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-limit, limit)}
+        ax.set_title(f"{input_mode_label(r.project)}\nz {r.z[index]*1e3:.4f} mm · 虚线 r86 {r.r86[index]*1e6:.2f} μm",
+                     fontsize=8.5)
         diameter_pixels = 2 * r.r86[index] / dx
-        quality = "平滑仅改善显示；计算值未改变" if smooth else "原始像素，不做平滑插值"
-        if diameter_pixels < 8:
-            quality += "；采样偏粗，请完整计算/加密网格"
-        ax.text(.02, .02, f"Δx={dx*1e6:.3f} μm · 2r86≈{diameter_pixels:.1f} 像素\n{quality}",
-                transform=ax.transAxes, fontsize=7, va="bottom", bbox={"facecolor":"white", "alpha":.85, "edgecolor":"none"})
-        cb = self.figure.colorbar(plot, ax=ax, shrink=.8, pad=.025)
-        cb.ax.tick_params(colors=TEXT, labelsize=7)
+        quality = "仅显示平滑" if smooth else "原始像素"
+        quality += " · 建议加密网格" if diameter_pixels < 8 else ""
+        ax.texts[0].set_text(f"Δx {dx*1e6:.3f} μm  ·  2r86 ≈ {diameter_pixels:.1f} 像素\n{quality}")
+        ax.texts[0].set_color(ORANGE if diameter_pixels < 8 else TEXT)
         self.draw_idle()
 
     def profile(self, r, index):
-        ax = self.reset()
+        ax, reused = self._frame(r, "profile")
         center = r.project.grid // 2
         image = r.intensity[index]
         peak = (float(image.max()) or 1.0)
-        ax.plot(r.x * 1e3, image[center] / peak, color=BLUE, label="x 剖面")
-        ax.plot(r.x * 1e3, image[:, center] / peak, color=ORANGE, ls="--", label="y 剖面")
+        horizontal, vertical = image[center] / peak, image[:, center] / peak
+        if not reused:
+            ax.plot(r.x * 1e3, horizontal, color=BLUE, lw=1.9, label="x 剖面")
+            ax.plot(r.x * 1e3, vertical, color=ORANGE, lw=1.6, ls="--", label="y 剖面")
+            ax.set(xlabel="横向位置 / mm", ylabel="峰值归一化强度")
+            ax.grid(alpha=.5, color=BORDER)
+            ax.legend(facecolor=BACKGROUND, edgecolor=BORDER, labelcolor=TEXT, fontsize=8, loc="upper right")
+        else:
+            ax.lines[0].set_ydata(horizontal)
+            ax.lines[1].set_ydata(vertical)
         limit = min(max(r.r86[index] * 2.2, 4 * r.project.window/r.project.grid) * 1e3, r.project.window * 500)
-        ax.set(xlim=(-limit, limit), xlabel="横向位置 / mm", ylabel="峰值归一化强度",
-               title=f"z = {r.z[index]*1e3:.2f} mm · 中心剖面")
-        ax.grid(alpha=.45)
-        ax.legend(facecolor=BACKGROUND, labelcolor=TEXT)
+        self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-.03, 1.06)}
+        warning = " · 中心有暗纹" if min(horizontal.max(), vertical.max()) <= 1e-12 else ""
+        ax.set_title(f"z = {r.z[index]*1e3:.2f} mm · 中心剖面{warning}")
         self.draw_idle()
 
     def intensity_surface(self, r, index):
@@ -257,8 +373,10 @@ class PlotCanvas(FigureCanvasQTAgg):
         limit = min(max(r.r86[index] * 2, 4 * r.project.window/r.project.grid) * 1e3, r.project.window * 500)
         m = np.abs(r.x * 1e3) <= limit
         step = max(1, int(m.sum()) // 50)
-        xx, yy = np.meshgrid(r.x[m][::step] * 1e3, r.x[m][::step] * 1e3)
-        ii = image[np.ix_(m, m)][::step, ::step]
+        indices = np.flatnonzero(m)[::step]
+        samples = r.x[indices] * 1e3
+        xx, yy = np.meshgrid(samples, samples)
+        ii = image[np.ix_(indices, indices)]
         ax.plot_surface(xx, yy, ii / (float(image.max()) or 1.0), cmap=INTENSITY_CMAP,
                         linewidth=0, antialiased=True, rcount=60, ccount=60)
         ax.set(xlabel="x / mm", ylabel="y / mm", zlabel="I / Imax", title=f"z = {r.z[index]*1e3:.2f} mm · 强度曲面")
@@ -292,17 +410,21 @@ class PlotCanvas(FigureCanvasQTAgg):
 
     def energy(self, r, index):
         """显示包围能量分布，用于比较光阑引起的主斑与外侧能量变化。"""
-        ax = self.reset()
-        radius = np.sqrt(np.add.outer(r.x**2, r.x**2))
-        radii, fraction = radial_energy(r.intensity[index], radius)
-        ax.plot(radii * 1e6, fraction * 100, color=BLUE, label="包围能量")
-        ax.axhline(86, color=ORANGE, ls="--", lw=.9)
-        ax.axvline(r.r86[index] * 1e6, color=ORANGE, ls="--", lw=.9)
+        ax, reused = self._frame(r, "energy")
+        radii, fraction = grid_radial_energy(r.intensity[index], r.x)
+        marker = r.r86[index] * 1e6
+        if not reused:
+            ax.plot(radii * 1e6, fraction * 100, color=BLUE, lw=1.9, label="包围能量")
+            ax.axhline(86, color=ORANGE, ls="--", lw=.9)
+            ax.axvline(marker, color=ORANGE, ls="--", lw=.9)
+            ax.set(xlabel="距光轴半径 / μm", ylabel="包围能量 / %")
+            ax.grid(alpha=.45, color=BORDER)
+        else:
+            ax.lines[0].set_data(radii * 1e6, fraction * 100)
+            ax.lines[2].set_xdata([marker, marker])
         radius_limit = _energy_radius_limit(r, index, radii)
-        ax.set(xlabel="距光轴半径 / μm", ylabel="包围能量 / %", ylim=(0, 101),
-               xlim=(0, radius_limit * 1e6),
-               title=f"z = {r.z[index]*1e3:.2f} mm · 虚线为 r86")
-        ax.grid(alpha=.45)
+        self._axis_defaults[ax] = {"x": (0, radius_limit * 1e6), "y": (0, 101)}
+        ax.set_title(f"z = {r.z[index]*1e3:.2f} mm  ·  虚线 r86 = {marker:.2f} μm")
         self.draw_idle()
 
     def compare(self, a, i, b, j, mode, view=0):
@@ -331,7 +453,7 @@ class PlotCanvas(FigureCanvasQTAgg):
                 if view == 1:
                     ax.plot(r.x * 1e3, image[r.project.grid // 2], color=color, label=name)
                 else:
-                    radii, fraction = radial_energy(image, np.sqrt(np.add.outer(r.x**2, r.x**2)))
+                    radii, fraction = grid_radial_energy(image, r.x)
                     ax.plot(radii * 1e3, fraction * 100, color=color, label=f"{name} · r86 {r.r86[k]*1e6:.1f} μm")
                     radius_limit = max(radius_limit, _energy_radius_limit(r, k, radii))
             if view == 1:
@@ -343,30 +465,43 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.figure.suptitle(mode)
         self.draw_idle()
 
-    def longitudinal(self, r):
-        """从已计算场提取中心剖面，保持轴向采样的实际间距。"""
+    def longitudinal(self, r, axis="x", data=None):
+        """保留非均匀 z 坐标，以全图统一的强度标尺显示剖面或积分投影。"""
+        db, dark = longitudinal_data(r, axis) if data is None else data
+        transverse = "y" if axis == "y" else "x"
+        name = {"x": "x–z 中心剖面", "y": "y–z 中心剖面", "integral": "x–z 投影 · 沿 y 积分"}[axis]
         ax = self.reset()
-        image = r.intensity[:, r.project.grid // 2, :]
-        db = 10 * np.log10(np.maximum(image / (float(image.max()) or 1.0), 1e-5))
-        plot = ax.pcolormesh(r.z * 1e3, r.x * 1e3, db.T, shading="nearest",
+        z, x = r.z * 1e3, r.x * 1e3
+        self._section = z, x, db, transverse
+        plot = ax.pcolormesh(z, x, db.T, shading="nearest", rasterized=True,
                              cmap=INTENSITY_CMAP, vmin=-50, vmax=0)
-        ax.set(xlabel="传播位置 z / mm", ylabel="横向位置 x / mm",
-               title="中心剖面 · 全图峰值归一化")
-        self.figure.colorbar(plot, ax=ax, label="相对强度 / dB")
+        focus = z[r.focus_index]
+        ax.axvline(focus, color=TEXT, ls=(0, (4, 3)), lw=1)
+        ax.set(xlabel="传播位置 z / mm", ylabel=f"横向位置 {transverse} / mm",
+               xlim=(z[0], z[-1]), title=f"{name} · 全图峰值归一化  |  焦面 {focus:.3f} mm" +
+               ("\n中心线接近暗纹，建议查看积分投影" if dark else ""))
+        if dark:
+            ax.title.set_color(ORANGE)
+        cb = self.figure.colorbar(plot, ax=ax, label="相对强度 / dB", pad=.025, aspect=25)
+        cb.outline.set_edgecolor(BORDER)
+        cb.ax.tick_params(colors=TEXT, labelsize=7)
         self.draw_idle()
 
     def schematic(self, r, index):
         """轻量二维光路示意，不使用 VTK；轮廓为 r86，不能替代真实光斑。"""
-        ax = self.reset()
+        ax, reused = self._frame(r, "schematic")
+        if reused:
+            self._move_cursor(r.z[index] * 1e3)
+            return
         z, radius = r.z * 1e3, r.r86 * 1e3
-        ax.fill_between(z, -radius, radius, color=BLUE, alpha=.12)
+        ax.fill_between(z, -radius, radius, color=BLUE, alpha=.15)
         ax.plot(z, radius, color=BLUE, label="r86 上边界")
         ax.plot(z, -radius, color=BLUE, label="r86 下边界")
         ax.axhline(0, color="#94a3b8", lw=.7)
         for e in r.project.ordered():
             ax.axvline(e.z*1e3, color=ORANGE if e.kind == "aperture" else "#64748b", ls="--", lw=1)
             ax.text(e.z*1e3, .95, e.label, transform=ax.get_xaxis_transform(), ha="center", va="top")
-        ax.axvline(z[index], color=ORANGE, label="观察面")
-        ax.set(xlabel="传播位置 z / mm", ylabel="距光轴 / mm", title="二维光路 · r86 示意，真实光斑见右侧")
-        ax.grid(alpha=.3)
+        self._cursor = ax.axvline(z[index], color=ORANGE, lw=1.8, label="观察面", animated=True)
+        ax.set(xlabel="传播位置 z / mm", ylabel="距光轴 / mm", title="二维光路 · r86 包络  |  橙色实线为观察面")
+        ax.grid(alpha=.45, color=BORDER)
         self.draw_idle()

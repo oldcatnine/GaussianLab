@@ -26,7 +26,7 @@ from bisect import bisect_right
 from functools import lru_cache
 
 
-ALGORITHM_VERSION = "fresnel-coherent-modes-d4sigma-v2"
+ALGORITHM_VERSION = "fresnel-coherent-modes-d4sigma-v3"
 
 
 def source_fingerprint():
@@ -584,16 +584,36 @@ def scan(project, element_index, low, high, count=11, cancel=None, progress=None
 
 
 def export_csv(rows, path):
-    if not rows:
+    rows = iter(rows)
+    first = next(rows, None)
+    if first is None:
         raise ValueError("没有可导出的数据")
     with open(path, "w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(stream, fieldnames=list(first))
         writer.writeheader()
+        writer.writerow(first)
         writer.writerows(rows)
 
 
+def grid_radial_energy(intensity, x):
+    """等距中心网格先合并镜像位置的能量，再按实际半径分组。光斑可不对称。"""
+    n = len(x)
+    m = n // 2
+    if n % 2 or x[m] != 0 or not np.array_equal(x[1:m], -x[:m:-1]):
+        return radial_energy(intensity, np.sqrt(np.add.outer(x**2, x**2)))
+    # 原网格覆盖 [-m, m-1]。零坐标和负边界都只出现一次，内点另有镜像。
+    image = np.asarray(intensity)
+    folded = np.array(image[m::-1, m::-1], dtype=float, copy=True)
+    folded[1:m, :] += image[m+1:, m::-1]
+    folded[:, 1:m] += image[m::-1, m+1:]
+    folded[1:m, 1:m] += image[m+1:, m+1:]
+    squared = x[m::-1]**2
+    radii = np.add.outer(squared, squared)
+    np.sqrt(radii, out=radii)
+    return radial_energy(folded, radii)
 
-def result_summary(result):
+
+def result_summary(result, *, focus_energy=None):
     """提取可序列化指标与固定物理坐标的剖面，供导出与收敛使用。"""
     k = result.focus_index
     p = result.project
@@ -601,7 +621,7 @@ def result_summary(result):
     profile_x = np.linspace(-min(p.window / 4, max(result.r86[k] * 3, p.waist)),
                             min(p.window / 4, max(result.r86[k] * 3, p.waist)), 129)
     profile = np.interp(profile_x, result.x, image[p.grid // 2] / (float(image.max()) or 1.0))
-    radii, energy = radial_energy(image, np.sqrt(np.add.outer(result.x**2, result.x**2)))
+    radii, energy = focus_energy if focus_energy is not None else grid_radial_energy(image, result.x)
     quality = {"r50_m": float(radii[np.searchsorted(energy, .5)]),
                "r95_m": float(radii[np.searchsorted(energy, .95)]),
                "energy_inside_2r86": float(np.interp(2 * result.r86[k], radii, energy))}
@@ -612,6 +632,47 @@ def result_summary(result):
             "transmission": float(result.transmission[-1]), "focus": result.focus,
             "profile_x_m": profile_x.tolist(), "focus_profile": profile.tolist(),
             "warnings": result.warnings, "project": asdict(p)}
+
+
+def _plane_change(base, image, sample, cancel, *, focus):
+    """各面按全图峰值归一，共同坐标上逐块累计相对 L2；投影按共同区域能量归一。"""
+    aligned = image[sample, sample]
+    peak_a, peak_b = float(base.max()), float(image.max())
+    error = reference = 0.0
+    for start in range(0, len(base), 64):
+        check_cancel(cancel)
+        block = slice(start, start + 64)
+        a = np.divide(base[block], peak_a, dtype=float)
+        b = np.divide(aligned[block], peak_b, dtype=float)
+        reference += np.sum(a * a)
+        b -= a
+        error += np.sum(b * b)
+    relative = math.sqrt(error / reference)
+    if not focus:
+        return {"endpoint_image_l2": relative}
+
+    change = {"focus_image_l2": relative,
+              "dark_profile": bool(base[len(base) // 2].max() <= peak_a * 1e-6
+                                   or image[len(image) // 2].max() <= peak_b * 1e-6)}
+    for axis, label in enumerate("xy"):
+        check_cancel(cancel)
+        u, v = base.sum(axis=axis, dtype=float), aligned.sum(axis=axis, dtype=float)
+        u /= u.sum()
+        # 当变体所有能量落在共同采样点之外时，共同网格上的投影为零。
+        v /= float(v.sum()) or 1.0
+        change[f"projection_{label}_l2"] = float(np.linalg.norm(u - v) / np.linalg.norm(u))
+    return change
+
+
+def _metric_changes(base, other, metrics):
+    """零基准只有绝对变化量，不以任意极小数代替分母。"""
+    changes = {}
+    for key, absolute_key in metrics:
+        baseline = base[key]
+        absolute = abs(other[key] - baseline)
+        changes[absolute_key] = absolute
+        changes[key + "_relative"] = absolute / abs(baseline) if baseline else None
+    return changes
 
 
 def convergence(project, cancel=None, backend="cpu"):
@@ -634,35 +695,49 @@ def convergence(project, cancel=None, backend="cpu"):
     for p in variants.values():
         p.validate()
 
+    # 同窗口加密时隔点抽取，扩大窗口时裁取中心。各组的样点坐标与基准逐点一致。
+    samples = {"grid": slice(None, None, 2), "window": slice(project.grid // 2, 3 * project.grid // 2),
+               "axial": slice(None)}
+
     def calculate_variants(requested):
         summaries = {}
+        changes = {}
         for name, p in variants.items():
             check_cancel(cancel)
             result = simulate(p, cancel, backend=requested)
+            check_cancel(cancel)
             actual = result.provenance["backend"]
             if summaries and actual["used"] != requested:
-                return None, actual["reason"]
+                return None, None, actual["reason"]
             # 自动选择以基准计算为准，避免网格变化同时改变计算后端。
             requested = actual["used"]
             summaries[name] = result_summary(result)
+            if name == "base":
+                # 只保留两张基准图的副本，避免切片持有整个光场或磁盘映射。
+                base_focus = np.array(result.intensity[result.focus_index], copy=True)
+                base_end = np.array(result.intensity[-1], copy=True)
+            else:
+                sample = samples[name]
+                change = _plane_change(base_focus, result.intensity[result.focus_index], sample, cancel, focus=True)
+                change.update(_plane_change(base_end, result.intensity[-1], sample, cancel, focus=False))
+                changes[name] = change
             del result
-        return summaries, None
+        return summaries, changes, None
 
-    summaries, fallback_reason = calculate_variants(backend)
+    summaries, changes, fallback_reason = calculate_variants(backend)
     if summaries is None:
-        summaries, _ = calculate_variants("cpu")
+        summaries, changes, _ = calculate_variants("cpu")
     base = summaries["base"]
-    changes = {}
     metrics = (("endpoint_r86_m", "endpoint_r86_absolute_m"), ("focus_r86_m", "focus_r86_absolute_m"),
                ("theta86_rad", "theta86_absolute_rad"), ("transmission", "transmission_absolute"))
+    axes_metrics = (("half_angle_rad", "half_angle_absolute_rad"), ("min_diameter_m", "min_diameter_absolute_m"))
     for name in ("grid", "window", "axial"):
         other = summaries[name]
-        change = changes[name] = {}
-        for key, absolute_key in metrics:
-            baseline = base[key]
-            absolute = abs(other[key] - baseline)
-            change[absolute_key] = absolute
-            change[key + "_relative"] = absolute / abs(baseline) if baseline else None
+        change = changes[name]
+        change.update(_metric_changes(base, other, metrics))
+        change["beam_axes"] = {
+            axis: _metric_changes(base["beam_axes"][axis], other["beam_axes"][axis], axes_metrics)
+            for axis in "xy"}
         change["focus_z_absolute_m"] = abs(other["focus_z_m"] - base["focus_z_m"])
         # 插值到基准剖面的同一物理横坐标；各自焦面，不等同于同一固定 z 平面。
         profile = np.interp(base["profile_x_m"], other["profile_x_m"], other["focus_profile"])
@@ -676,10 +751,13 @@ def convergence(project, cancel=None, backend="cpu"):
             "window_change": changes["window"]["endpoint_r86_m_relative"],
             "status": "需结合警告与用途判断",
             "project": asdict(project),
+            "image_comparison": "二维光强各按全图峰值归一，比较基准网格共同采样点，差值 L2 除以基准 L2。"
+                                "焦面各自选取，末面位置固定。焦面双轴投影按共同区域采样总和归一。"
+                                "水平中心线峰值不超过全图峰值百万分之一时标为暗线。共同采样点无法检出所有亚像素变化。",
             "note": "分别比较网格、等间距扩大窗口及轴向细化。基准值为零时，相对变化不可定义。结果变化不是严格误差界，也不自动构成精度认证。"}
 
 
-def result_metadata(result, convergence_report=None):
+def result_metadata(result, convergence_report=None, *, focus_energy=None):
     """导出结果摘要，仅关联匹配项目、源码和实际求解后端的收敛记录。"""
     matching = False
     if convergence_report is not None and convergence_report.get("algorithm_version") == ALGORITHM_VERSION:
@@ -695,7 +773,8 @@ def result_metadata(result, convergence_report=None):
         )
     return {"schema_version": 2, "software_version": __version__, "algorithm_version": ALGORITHM_VERSION,
             "python": platform.python_version(), "numpy": np.__version__, "units": "SI",
-            "project": asdict(result.project), "provenance": result.provenance, "metrics": result_summary(result),
+            "project": asdict(result.project), "provenance": result.provenance,
+            "metrics": result_summary(result, focus_energy=focus_energy),
             "definitions": {"gaussian_w_m": "无截断理想高斯强度 1/e² 半径参考",
                             "r86_m": "以光轴为圆心的 86% 包围能量半径",
                             "theta86_rad": "末个启用元件出射角谱的 86% 包围能量半角",
@@ -730,12 +809,10 @@ def export_result(result, path, convergence_report=None, *, expected=None):
     def write_files(csv_path, project_path, meta_path, energy_path):
         export_csv(rows, csv_path)
         project_path.write_text(project_json(result.project), encoding="utf-8")
-        meta_path.write_text(json.dumps(result_metadata(result, convergence_report), ensure_ascii=False, indent=2),
-                             encoding="utf-8")
-        rr = np.sqrt(np.add.outer(result.x**2, result.x**2))
-        image = result.intensity[result.focus_index]
-        radii, energy = radial_energy(image, rr)
-        export_csv([{"radius_m": float(r), "encircled_fraction": float(e)} for r, e in zip(radii, energy)], energy_path)
+        curve = grid_radial_energy(result.intensity[result.focus_index], result.x)
+        metadata = result_metadata(result, convergence_report, focus_energy=curve)
+        meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        export_csv(({"radius_m": float(r), "encircled_fraction": float(e)} for r, e in zip(*curve)), energy_path)
 
     write_export_bundle(csv_export_paths(path), write_files, expected=expected)
 

@@ -17,6 +17,163 @@ def user_app():
     return QApplication.instance() or QApplication([])
 
 
+def test_plane_playback_keeps_artists_and_refreshes_measurements(user_app):
+    """连续换面复用图元；光斑、包围圈、剖面与游标必须跟随当前面。"""
+    from gaussian_lab.charts import PlotCanvas
+    r = simulate(Project(grid=128, samples=17, focus_refinement=0))
+    k = r.focus_index
+    for kind in ("spot", "schematic", "beam", "profile", "energy"):
+        plot = PlotCanvas()
+        draw = getattr(plot, kind)
+        draw(r, 0)
+        ax = plot.ax
+        artist = ax.images[0] if kind == "spot" else ax.lines[0]
+        plot.set_axis_ranges(0, {"x": (-.2, .2)})
+        draw(r, k)
+        assert plot.ax is ax
+        assert artist is (ax.images[0] if kind == "spot" else ax.lines[0])
+        assert ax.get_xlim() == (-.2, .2)
+        plot.set_axis_ranges(0, {"x": None})
+        if kind == "spot":
+            assert ax.get_xlim() == ax.get_ylim()
+            assert ax.patches[0].radius == pytest.approx(r.r86[k] * 1e3)
+            np.testing.assert_allclose(artist.get_array(), r.intensity[k] / r.intensity[k].max())
+            draw(r, 0, log=True, smooth=False)
+            assert plot.ax.images[0].get_clim() == (-50, 0)
+            assert plot.ax.images[0].get_interpolation() == "nearest"
+        if kind == "profile":
+            np.testing.assert_allclose(artist.get_ydata(), r.intensity[k, 64] / r.intensity[k].max())
+        if kind == "energy":
+            radius, energy = artist.get_data()
+            assert radius[np.searchsorted(energy, 86)] == pytest.approx(r.r86[k]*1e6)
+            assert energy[-1] == pytest.approx(100)
+        if kind in ("beam", "schematic"):
+            assert any(np.all(np.asarray(line.get_xdata()) == r.z[k]*1e3) for line in ax.lines)
+        plot.clear_data()
+        assert not plot.figure.axes
+        plot.close()
+
+
+def test_longitudinal_dark_line_and_integrated_projection(user_app):
+    """HG01 水平轴为暗纹，垂直剖面和积分投影仍需呈现正确能量变化。"""
+    import gaussian_lab.charts as charts
+    from gaussian_lab.model import Mode
+    from gaussian_lab.optics import Cancelled
+    r = simulate(Project(grid=128, samples=17, modes=[Mode(n=0, m=1)]))
+    plot = charts.PlotCanvas()
+    plot.longitudinal(r)
+    assert "暗纹" in plot.ax.get_title()
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(Cancelled):
+        charts.longitudinal_data(r, "integral", cancel)
+    for axis, raw in (("y", r.intensity[:, :, 64]), ("integral", r.intensity.sum(axis=1, dtype=float))):
+        data = charts.longitudinal_data(r, axis)
+        plot.longitudinal(r, axis=axis, data=data)
+        expected = 10*np.log10(np.maximum(raw / raw.max(), 1e-5))
+        mesh = plot.ax.collections[0]
+        np.testing.assert_allclose(mesh.get_array(), expected.T, atol=1e-5)
+        assert "暗纹" not in plot.ax.get_title()
+        assert ("y" if axis == "y" else "x") in plot.ax.get_ylabel()
+        assert mesh.get_rasterized()
+        assert any(np.all(np.asarray(line.get_xdata()) == r.z[r.focus_index]*1e3) for line in plot.ax.lines)
+    plot.close()
+
+
+def test_plot_button_does_not_cover_title_or_data_on_narrow_canvas(user_app):
+    """窄窗口中坐标轴按钮不能挡住模式名称、读数或曲线。"""
+    from gaussian_lab.charts import PlotCanvas
+    from gaussian_lab.model import Mode
+    p = Project(grid=128, samples=17, modes=[Mode(n=1), Mode(m=1, phase_deg=90)])
+    r = simulate(p)
+    plot = PlotCanvas()
+    plot.resize(340, 265)
+    plot.show()
+    try:
+        for kind in ("spot", "schematic", "beam"):
+            getattr(plot, kind)(r, r.focus_index)
+            user_app.processEvents()
+            plot.draw()
+            bottom = plot.axes_button.geometry().bottom() + 1
+            top = plot.figure.bbox.ymax - bottom * plot.device_pixel_ratio
+            assert plot.ax.bbox.ymax <= top
+            if plot.ax.get_title():
+                assert plot.ax.title.get_window_extent().ymax <= top
+                assert plot.ax.title.get_window_extent().xmax < plot.figure.bbox.xmax
+    finally:
+        plot.close()
+
+
+def test_projection_hover_reads_nonuniform_plane_coordinate(user_app):
+    from matplotlib.backend_bases import MouseEvent
+    from gaussian_lab.charts import PlotCanvas
+    r = simulate(Project(grid=128, samples=17))
+    plot = PlotCanvas()
+    plot.longitudinal(r, "integral")
+    plot.draw()
+    i = r.focus_index
+    x, y = plot.ax.transData.transform((r.z[i]*1e3, 0))
+    plot.show_nearest_data(MouseEvent("motion_notify_event", plot, x, y))
+    assert plot.hover_data["x"] == pytest.approx(r.z[i]*1e3)
+    assert plot.hover_data["y"] == pytest.approx(0)
+    assert plot.hover_data["value"] == pytest.approx(plot.ax.collections[0].get_array()[64, i])
+    plot.close()
+
+
+def test_phase_hover_distinguishes_units_and_masked_pixels(user_app):
+    from matplotlib.backend_bases import MouseEvent
+    from gaussian_lab.charts import PlotCanvas
+    from gaussian_lab.workbench import plot_phase
+    r = simulate(Project(grid=128, samples=17))
+    phase = np.full((128, 128), .75)
+    phase[64, 64] = np.nan
+    plot = PlotCanvas()
+    plot_phase(plot, r, 0, phase)
+    plot.draw()
+    for col in (65, 64):
+        point = plot.ax.transData.transform((r.x[col]*1e3, 0))
+        plot.show_nearest_data(MouseEvent("motion_notify_event", plot, *point))
+        if col == 65:
+            assert "相位" in plot.hover_data["label"]
+            assert plot.hover_data["value"] == pytest.approx(.75)
+        else:
+            assert plot.hover_data["value"] is None
+    plot.close()
+
+
+def test_cursor_blit_survives_vector_export_and_view_switch(user_app):
+    """矢量后端不能使用 Qt 画布渲染器；返回屏幕后游标仍跟随观察面。"""
+    from io import BytesIO
+    from gaussian_lab.charts import PlotCanvas
+    r = simulate(Project(grid=128, samples=17, focus_refinement=0))
+    plot = PlotCanvas()
+    plot.resize(640, 360)
+    plot.show()
+    plot.callbacks.exception_handler = None
+    try:
+        for kind in ("schematic", "beam"):
+            draw = getattr(plot, kind)
+            draw(r, 3)
+            user_app.processEvents()
+            initial = np.asarray(plot.buffer_rgba()).copy()
+            for fmt in ("png", "svg", "pdf"):
+                stream = BytesIO()
+                plot.figure.savefig(stream, format=fmt)
+                assert stream.tell() > 1000
+            plot.hide()
+            plot.show()
+            user_app.processEvents()
+            draw(r, 11)
+            user_app.processEvents()
+            current = np.asarray(plot.buffer_rgba())
+            for index in (3, 11):
+                col = round(plot.ax.transData.transform((r.z[index]*1e3, 0))[0])
+                changed = initial[:, col-2:col+3] != current[:, col-2:col+3]
+                assert changed.any(axis=(1, 2)).sum() > 20
+    finally:
+        plot.close()
+
+
 def test_fresh_window_requests_cpu_for_full_calculation(user_app):
     """首次完整计算直接请求 CPU，同时允许手动选择自动或 CUDA。"""
     window = MainWindow(auto_compute=False, display_mode='none')

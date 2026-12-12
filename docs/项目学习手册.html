@@ -12,6 +12,9 @@
     </style></head><body><nav><strong>GaussianLab 项目学习手册</strong><a class="h3" href="#section-1">结果内存上限、低占用显示和悬停读数</a><a class="h2" href="#section-2">1 项目解决什么问题</a><a class="h3" href="#section-3">更精细的采样与相干输入光（2026-11-23 源码更新）</a><a class="h2" href="#section-4">2 建议的学习顺序</a><a class="h2" href="#section-5">3 如何运行应用</a><a class="h3" href="#section-6">3.1 使用便携版</a><a class="h3" href="#section-7">3.2 从源码运行</a><a class="h3" href="#section-8">3.3 找不到模块时</a><a class="h2" href="#section-9">4 看懂界面与一轮操作</a><a class="h3" href="#section-10">4.1 各区域的职责</a><a class="h3" href="#section-11">4.2 完成第一次计算</a><a class="h3" href="#section-12">4.3 为什么两个扫描页可能为空</a><a class="h3" href="#section-13">4.4 完成第一次图片导出</a><a class="h2" href="#section-14">5 光学基础词汇</a><a class="h3" href="#section-15">5.1 波长与相干光</a><a class="h3" href="#section-16">5.2 光场与光强</a><a class="h3" href="#section-17">5.3 束腰与瑞利长度</a><a class="h3" href="#section-18">5.4 薄透镜与焦距</a><a class="h3" href="#section-19">5.5 光阑、截断与衍射</a><a class="h2" href="#section-20">6 单位与符号对照</a><a class="h2" href="#section-21">7 正确理解输出指标</a><a class="h3" href="#section-22">7.1 高斯半径 w 与直径 2w</a><a class="h3" href="#section-23">7.2 包围能量半径 r86</a><a class="h3" href="#section-24">7.3 发散半角与远场能量角</a><a class="h3" href="#section-25">7.4 数值焦点与透过率</a><a class="h2" href="#section-26">8 解析高斯传播如何计算</a><a class="h3" href="#section-27">8.1 q 参数的作用</a><a class="h3" href="#section-28">8.2 自由传播与薄透镜</a><a class="h3" href="#section-29">8.3 ABCD 矩阵与执行顺序</a><a class="h3" href="#section-30">8.4 从末端参数求束腰</a><a class="h2" href="#section-31">9 数值衍射如何计算</a><a class="h3" href="#section-32">9.1 建立二维网格</a><a class="h3" href="#section-33">9.2 构造入射场</a><a class="h3" href="#section-34">9.3 透镜与光阑作用</a><a class="h3" href="#section-35">9.4 菲涅耳（Fresnel）频域传播</a><a class="h3" href="#section-36">9.5 一次 simulate 的完整顺序</a><a class="h2" href="#section-37">10 远场与能量指标的实现</a><a class="h2" href="#section-38">11 误差与收敛需要怎样理解</a><a class="h3" href="#section-39">11.1 三种不同的分辨率问题</a><a class="h3" href="#section-40">11.2 周期窗口与混叠</a><a class="h3" href="#section-41">11.3 当前收敛按钮实际做什么</a><a class="h3" href="#section-42">11.4 当前警告的意义</a><a class="h2" href="#section-43">12 三个案例怎样解读</a><a class="h3" href="#section-44">12.1 单透镜聚焦</a><a class="h3" href="#section-45">12.2 双透镜扩束</a><a class="h3" href="#section-46">12.3 光阑衍射</a><a class="h2" href="#section-47">13 先看懂软件的整体架构</a><a class="h2" href="#section-48">14 数据模型是怎样组织的</a><a class="h3" href="#section-49">14.1 Element 与 Project</a><a class="h3" href="#section-50">14.2 Result 的主要字段</a><a class="h3" href="#section-51">14.3 为什么需要参数快照</a><a class="h3" href="#section-52">14.4 看源码前要认识的 Python 写法</a><a class="h2" href="#section-53">15 界面与线程如何协作</a><a class="h3" href="#section-54">15.1 一次按钮点击的链路</a><a class="h3" href="#section-55">15.2 为什么不用一个按钮执行所有任务</a><a class="h3" href="#section-56">15.3 取消与资源管理</a><a class="h2" href="#section-57">16 三维显示究竟做了什么</a><a class="h2" href="#section-58">17 参数扫描与文件保存</a><a class="h3" href="#section-59">17.1 扫描做了哪些重复工作</a><a class="h3" href="#section-60">17.2 项目 JSON 与扫描 CSV</a><a class="h3" href="#section-61">17.3 白色主题与图片导出</a><a class="h2" href="#section-62">18 文件目录应该怎样读</a><a class="h2" href="#section-63">19 如何证明程序在工作</a><a class="h3" href="#section-64">19.1 测试分工</a><a class="h3" href="#section-65">19.2 解析基准与独立对照</a><a class="h3" href="#section-66">19.3 真实交互与冻结程序</a><a class="h3" href="#section-67">19.4 不应夸大的结论</a><a class="h2" href="#section-68">20 构建 发布与版本管理</a><a class="h3" href="#section-69">20.1 三类启动入口</a><a class="h3" href="#section-70">20.2 为什么可执行文件旁边还有目录</a><a class="h3" href="#section-71">20.3 打包配置为何要排除部分动态库</a><a class="h3" href="#section-72">20.4 Git 和 GitHub 各自负责什么</a><a class="h2" href="#section-73">21 常见问题与定位方法</a><a class="h2" href="#section-74">22 技术自测问答</a><a class="h3" href="#section-75">22.1 项目为什么选择 Python</a><a class="h3" href="#section-76">22.2 解析方法和数值方法为何同时存在</a><a class="h3" href="#section-77">22.3 相位为什么重要</a><a class="h3" href="#section-78">22.4 程序是不是在做几何光线追迹</a><a class="h3" href="#section-79">22.5 三维画面是否意味着三维电磁求解</a><a class="h3" href="#section-80">22.6 透镜外形和厚度如何影响结果</a><a class="h3" href="#section-81">22.7 小孔径为什么有时使远场变宽</a><a class="h3" href="#section-82">22.8 你如何说明精度</a><a class="h3" href="#section-83">22.9 怎样读入射 M² 与手动 M²</a><a class="h3" href="#section-84">22.10 r86 与 w 为什么不完全相同</a><a class="h3" href="#section-85">22.11 你如何证明多透镜顺序正确</a><a class="h3" href="#section-86">22.12 计算是否在 GPU 上执行</a><a class="h3" href="#section-87">22.13 为什么扫描不会阻塞所有界面操作</a><a class="h3" href="#section-88">22.14 如何保证导出数据与图对应</a><a class="h3" href="#section-89">22.15 为什么同一版本的两个构建摘要可能不同</a><a class="h3" href="#section-90">22.16 是否采用了外部光学库的实现</a><a class="h3" href="#section-91">22.17 是否完成实体实验验证</a><a class="h3" href="#section-92">22.18 项目的不足是什么</a><a class="h3" href="#section-93">22.19 下一步如何扩展</a><a class="h3" href="#section-94">22.20 一分钟如何介绍这个应用</a><a class="h2" href="#section-95">23 学习练习与检查点</a><a class="h2" href="#section-96">24 维护手册与中文规范</a><a class="h2" href="#section-97">附录 逐文件用途清单</a><a class="h3" href="#section-98">V3.1 光路实验对比</a><a class="h3" href="#section-99">平滑开关与每张图的坐标轴设置（2026-11-23 源码更新）</a><a class="h3" href="#section-100">相干输入光的三维形状与二维对应（2026-11-23 源码更新）</a><a class="h3" href="#section-101">默认 3D 启动计算闪退修复（2026-11-23）</a><a class="h3" href="#section-102">完整 TEM 预设（2026-11-23 源码补充）</a><a class="h2" href="#section-103">V4.0.1 工作区与实时渲染</a><a class="h2" href="#kernel-calculation">GaussianLab 软件内核计算说明</a><a class="h3" href="#section-105">1. 计算链与输出类别</a><a class="h3" href="#section-106">2. 界面参数、内部字段和单位</a><a class="h3" href="#section-107">3. 理想高斯与 ABCD 薄透镜参考</a><a class="h3" href="#section-108">4. 相干光场、薄元件与 FFT 传播</a><a class="h3" href="#section-109">5. 光斑、能量、发散与 M²</a><a class="h3" href="#section-110">6. 数值焦点、参数扫描和收敛</a><a class="h3" href="#section-111">7. 界面、图表和导出字段逐项对照</a><a class="h3" href="#section-112">8. CPU/CUDA、预览和存储怎样影响计算</a><a class="h3" href="#section-113">9. 可复算的单透镜示例</a></nav><main><h1>GaussianLab 项目学习手册</h1>
 <p>本手册面向刚开始学习 Python、光学仿真和桌面应用开发的读者。目标是能够运行应用、看懂项目文件、说明计算过程、理解测试证据，并对技术问题给出有依据的解释。</p>
 <p>公式、参数字段、图表读数与理论出处可查阅 <a href="#kernel-calculation">软件内核计算说明</a>。离线阅读版在手册末尾内嵌全文和复算示例图。</p>
+<p><a href="USER_GUIDE-v5.0.0.md">V5.0.0 工作台指南</a> · <a href="release-notes-v5.0.0.md">版本说明</a></p>
+<p>第五代将工作区直接排列在顶栏。点击二维光路或传播曲线定位已算观察面。工作台按可见页绘制，复用静态图元与三维几何。workbench.py 的 AnalysisTask 在后台重建单面相位或读取纵向投影。结果切换时取消旧分析，绘图和界面更新只在主线程执行。相位按 CPU 快照重建，屏蔽相对峰值不高于 −60 dB 的区域。纵向图可选 x–z、y–z 或沿 y 积分。相位导出需先打开相位页并等待计算完成。</p>
+<p>收敛检查新增共同采样点二维相对 L2、双轴积分投影差，列出最小 D4σ 和出射半角变化。三维青框与橙标分别表示观察位置与最小光斑位置。近轴范围、有限窗口与离散 r86 的限制仍需考虑。</p>
 <p>V4.1.7 修复了任务取消与隐藏播放、项目数值验证、收敛检查和冻结版 CUDA 缓存。收敛比较使用统一的实际后端，零基准直接查看绝对差值。扩大窗口组与基准组的像素间距相同。高阶模式的水平中心线可能穿过暗纹，请同时查看二维光斑和包围能量半径。<a href="USER_GUIDE-v4.1.7.md">V4.1.7 版本指南</a>。</p>
 <p>V4.1.6 的 A/B 包围能量采用覆盖两个方案 r86 的自动范围，内部图表分隔线保留两侧图表，项目 JSON 读取兼容 UTF-8 BOM。扫描图标记失败点，CSV 导出共用一层暂存事务。参见 <a href="USER_GUIDE-v4.1.6.md">V4.1.6 版本指南</a>。</p>
 <p>V4.1.5 的下拉框和数值框将滚轮传给滚动区，三个设置区在各自标题后原位展开。参见 <a href="USER_GUIDE-v4.1.5.md">V4.1.5 版本指南</a>。</p>
@@ -663,7 +666,7 @@ git diff --check
 <h3 id="section-67">19.4 不应夸大的结论</h3>
 <p>当前验证属于解析对照、数值实验和软件检查，没有实体光学平台的实测数据。不能据此宣称已经与真实实验完全一致、具有商业光学设计软件精度，或完成标准 M² 测量。</p>
 <h2 id="section-68">20 构建 发布与版本管理</h2>
-<p>当前源码版本为第四代 V4.0.0，既有 V3.x 发行作为历史保留。此后每次应用小更新补丁号增加 0.0.1：4.0.0 → 4.0.1 → 4.0.2。窗口、Windows 版本资源、指南与 Git 标签同步；是否已有可下载程序以 <a href="release-validation-v4.0.0.md">第四代验证记录</a> 为准，不能只改文件名冒充新版本。</p>
+<p>当前源码版本为第五代 V5.0.0，第四代起点为 V4.0.0，既有 V3.x 发行作为历史保留。此后每次应用小更新补丁号增加 0.0.1：5.0.0 → 5.0.1 → 5.0.2。窗口、Windows 版本资源、指南与 Git 标签同步；是否已有可下载程序以 <a href="release-validation-v4.0.0.md">第四代验证记录</a> 为准，不能只改文件名冒充新版本。</p>
 <h3 id="section-69">20.1 三类启动入口</h3>
 <p>源码模式由 <code>__main__.py</code> 调用界面；本机启动脚本帮助定位虚拟环境；冻结发行由 <code>app_entry.py</code> 启动并提供错误日志与冒烟入口。</p>
 <h3 id="section-70">20.2 为什么可执行文件旁边还有目录</h3>
@@ -1028,6 +1031,10 @@ git diff --check
 <td>V4.1.7 项目、任务、收敛与便携缓存操作说明。</td>
 </tr>
 <tr>
+<td><code>docs/USER_GUIDE-v5.0.0.md</code></td>
+<td>第五代工作台操作、相位与纵剖面解读。</td>
+</tr>
+<tr>
 <td><code>docs/USER_GUIDE.md</code></td>
 <td>当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。</td>
 </tr>
@@ -1372,6 +1379,10 @@ git diff --check
 <td>V4.1.7 全方位审计修复记录。</td>
 </tr>
 <tr>
+<td><code>docs/release-notes-v5.0.0.md</code></td>
+<td>第五代光场分析、视觉与性能更新说明。</td>
+</tr>
+<tr>
 <td><code>docs/release-smoke-v0.1.0.json</code></td>
 <td>本地独立发行包的冻结冒烟测试结果。</td>
 </tr>
@@ -1465,7 +1476,7 @@ git diff --check
 </tr>
 <tr>
 <td><code>docs/软件内核计算说明.md</code></td>
-<td>V4.1.7 的公式、参数、图表、导出字段和对应理论及实现来源。</td>
+<td>V5.0.0 的公式、参数、图表、导出字段和对应理论及实现来源。</td>
 </tr>
 <tr>
 <td><code>docs/项目学习手册.html</code></td>
@@ -1493,7 +1504,7 @@ git diff --check
 </tr>
 <tr>
 <td><code>gaussian_lab/charts.py</code></td>
-<td>以白色主题绘制轴向、光斑、剖面、强度曲面、扫描和包围能量图，供显示与导出。</td>
+<td>二维图表、纵剖面与投影、光斑标记、游标局部刷新和导出。</td>
 </tr>
 <tr>
 <td><code>gaussian_lab/controls.py</code></td>
@@ -1501,7 +1512,7 @@ git diff --check
 </tr>
 <tr>
 <td><code>gaussian_lab/gui.py</code></td>
-<td>构建白色桌面界面、调度后台计算并提供观察屏、扫描、A/B 对比、纵向强度及图像导出。 包含完整光场快照比较、按工作区导出和收敛记录。 管理参数栏展开顺序、数值输入的滚轮行为、项目保存状态及导出前检查。</td>
+<td>工作区导航、可见图表更新、光路联动、后台任务、参数编辑和数据导出。</td>
 </tr>
 <tr>
 <td><code>gaussian_lab/memory.py</code></td>
@@ -1521,7 +1532,7 @@ git diff --check
 </tr>
 <tr>
 <td><code>gaussian_lab/scene.py</code></td>
-<td>将实际强度有界抽样为三维多瓣/空心等值面，显示 r86 参考、元件及与二维同面的入口/当前观察屏。</td>
+<td>三维等值面、镜片、光阑、实验台、焦点与观察屏采样缓存。</td>
 </tr>
 <tr>
 <td><code>gaussian_lab/session.py</code></td>
@@ -1534,6 +1545,10 @@ git diff --check
 <tr>
 <td><code>gaussian_lab/theme.py</code></td>
 <td>定义白色绘图背景、深色文本、曲线颜色及低强度白底的共享强度色标。</td>
+</tr>
+<tr>
+<td><code>gaussian_lab/workbench.py</code></td>
+<td>工作台标识、异步分析任务、相位绘制及收敛对照表。</td>
 </tr>
 <tr>
 <td><code>packaging/cuda-headers-wheel.json</code></td>
@@ -1550,6 +1565,10 @@ git diff --check
 <tr>
 <td><code>packaging/windows-version-info.txt</code></td>
 <td>Windows EXE 中文版本资源，记录 FileVersion/ProductVersion 与程序名称。</td>
+</tr>
+<tr>
+<td><code>pytest.ini</code></td>
+<td>将默认测试发现范围限定到源码测试目录，排除历史输出副本。</td>
 </tr>
 <tr>
 <td><code>requirements-build.txt</code></td>
@@ -1664,6 +1683,10 @@ git diff --check
 <td>使用者操作链的真实 Qt 回归测试，覆盖显示切换、导出与任务状态。</td>
 </tr>
 <tr>
+<td><code>tests/test_workbench.py</code></td>
+<td>验证第五代视图切换、相位、投影与暗纹识别。</td>
+</tr>
+<tr>
 <td><code>启动软件.cmd</code></td>
 <td>本机源码启动器，定位项目虚拟环境后执行模块入口。</td>
 </tr>
@@ -1748,7 +1771,7 @@ git diff --check
 <p>V4.0.4 源码更新：修复计算设置中内存说明首尾裁切，长文字随宽度和警告内容自动增高，通过侧栏滚动查看完整信息；便携 EXE 仍按既有发布版本获取。</p>
 <p>2026-11-24 发布更新：V4.0.4 Windows 便携 EXE 已上传，完整解压 GaussianLab-v4.0.4-Windows-x64.zip 后运行 GaussianLab.exe，保留 _internal，无需 Python。实际附件与 CPU/CUDA 证据见 <a href="release-validation-v4.0.4.md">V4.0.4 发布验证</a>。</p>
 <h2 id="kernel-calculation">GaussianLab 软件内核计算说明</h2>
-<p>适用版本 <strong>V4.1.7</strong>，算法标识 <strong>fresnel-coherent-modes-d4sigma-v2</strong>。本文对应交付标签 <code>v4.1.7</code> 的计算实现。公式编号用于从参数表、图例和导出字段回查计算过程。每节末尾列出外部理论来源及本项目的实现位置。外部文献给出物理定义，离散网格、阈值、显示与导出规则以本项目源代码为准。</p>
+<p>适用版本 <strong>V5.0.0</strong>，算法标识 <strong>fresnel-coherent-modes-d4sigma-v3</strong>。本文对应交付标签 <code>v5.0.0</code> 的计算实现。公式编号用于从参数表、图例和导出字段回查计算过程。每节末尾列出外部理论来源及本项目的实现位置。外部文献给出物理定义，离散网格、阈值、显示与导出规则以本项目源代码为准。</p>
 <h3 id="section-105">1. 计算链与输出类别</h3>
 <p>从界面或项目 JSON 取得参数后，软件将长度转换为米、角度结果存为弧度。完整计算按以下次序处理数据。</p>
 <ol>
@@ -1789,7 +1812,7 @@ git diff --check
 </tr>
 </tbody>
 </table>
-<p>实现见 <a href="../gaussian_lab/optics.py#L234">计算入口与结果结构</a>、<a href="../gaussian_lab/optics.py#L401">完整求解</a>、<a href="../gaussian_lab/gui.py#L1329">界面结果更新</a>。理论参照见式（2）至（12）。</p>
+<p>实现见 <a href="../gaussian_lab/optics.py#L234">计算入口与结果结构</a>、<a href="../gaussian_lab/optics.py#L401">完整求解</a>、<a href="../gaussian_lab/gui.py#L1408">界面结果更新</a>。理论参照见式（2）至（12）。</p>
 <h3 id="section-106">2. 界面参数、内部字段和单位</h3>
 <p>光轴为全局 z，入口为 z = 0，终点为 z = Z。二维数组以行表示 y、列表示 x。界面 nm、mm、μm 分别以 10⁻⁹、10⁻³、10⁻⁶ 转为 m。横模初相位在项目中保存为度，构造复场时乘 π/180。界面 mrad = rad × 10³。透过率和包围能量在内部为 0–1 量级的比值，图表显示百分比。</p>
 <table>
@@ -1865,7 +1888,7 @@ rᵢⱼ² = xⱼ² + yᵢ²
 zₖ = k · Z/(S − 1)，k = 0 … S − 1
 </code></pre>
 <p>软件支持 N = 128、256、512、1024、2048、4096。偶数网格的中间索引正好是光轴。像素中心和图像边界相差半个像素，光斑图的坐标范围按实际像素边界标定。</p>
-<p>实现见 <a href="../gaussian_lab/model.py#L14">项目字段与校验</a>、<a href="../gaussian_lab/model.py#L114">轴向面与存储槽位</a>、<a href="../gaussian_lab/optics.py#L115">像素坐标</a>、<a href="../gaussian_lab/gui.py#L277">界面参数绑定</a>。</p>
+<p>实现见 <a href="../gaussian_lab/model.py#L14">项目字段与校验</a>、<a href="../gaussian_lab/model.py#L114">轴向面与存储槽位</a>、<a href="../gaussian_lab/optics.py#L115">像素坐标</a>、<a href="../gaussian_lab/gui.py#L317">界面参数绑定</a>。</p>
 <h3 id="section-107">3. 理想高斯与 ABCD 薄透镜参考</h3>
 <p>（2）用复数 q 记录束宽和波前曲率。此处 w 是强度 1/e² 半径，R 是等效波前曲率半径，zᵣ 是瑞利长度。<code>Re</code>、<code>Im</code> 分别取实部和虚部。自由空间中的 w(z) 式适用于同一自由段对应的腰参量。</p>
 <pre><code class="language-text">zᵣ = π w₀² / λ
@@ -1926,7 +1949,7 @@ r₈₆(z) = min{R : EE_z(R) ≥ 0.86}
 理想圆高斯：EE(R) = 1 − exp[−2(R/w)²]，r₈₆ ≈ 0.9915w
 </code></pre>
 <p><code>r50_m</code> 与 <code>r95_m</code> 使用相同累计定义，把比例分别设为 0.50 和 0.95。元数据 <code>energy_inside_2r86</code> 是焦面在 2r₈₆ 处对离散包围能量曲线的插值。界面曲线从保存的 float32 光强重算，达阈值的取整或插值可与指标卡出现微小边界差异。</p>
-<p>理论来源见 <a href="https://ansyshelp.ansys.com/public/Views/Secured/Zemax/v251/en/OpticStudio_User_Guide/OpticStudio_Help/topics/Encircled_Energy_quantitative_beam_analysis.html">Ansys OpticStudio 包围能量定义</a>。实现见 <a href="../gaussian_lab/optics.py#L174">encircled_radius</a>、<a href="../gaussian_lab/optics.py#L596">result_summary</a>、<a href="../gaussian_lab/optics.py#L743">radial_energy</a>。</p>
+<p>理论来源见 <a href="https://ansyshelp.ansys.com/public/Views/Secured/Zemax/v251/en/OpticStudio_User_Guide/OpticStudio_Help/topics/Encircled_Energy_quantitative_beam_analysis.html">Ansys OpticStudio 包围能量定义</a>。实现见 <a href="../gaussian_lab/optics.py#L174">encircled_radius</a>、<a href="../gaussian_lab/optics.py#L616">result_summary</a>、<a href="../gaussian_lab/optics.py#L820">radial_energy</a>。</p>
 <h4>5.2 横向二阶矩宽度与远场半角</h4>
 <p>（9）按强度求各轴质心和中心二阶矩，覆盖同一截面全部亮瓣。对 x，把强度沿 y 求和得到边缘分布。对 y 则沿 x 求和。u 代表 x 或 y，W(u) 是相应边缘强度和。</p>
 <pre><code class="language-text">μ_u = Σ[u · W(u)] / ΣW(u)
@@ -2011,13 +2034,15 @@ z_min,y = argmin D4σ_y(z)，z ∈ [z_last_element, Z] 的已保存位置
 </tr>
 </tbody>
 </table>
+<p>第五代增加各自焦面与固定末面二维比较。各面除以本面全图峰值，在基准网格共同坐标上计算 ‖I变体 − I基准‖₂ / ‖I基准‖₂。双轴投影按共同采样总量归一后分别计算相对 L2。水平中心线峰值不超过全图峰值百万分之一时提示暗纹。表格另列最小 D4σ 与二阶矩半角对加密的敏感性。共同采样点之间的高频变化仍可能漏检。</p>
+<p>相位页按当前 z 用 CPU 重新计算 U，取 arg(U) 的主值。相对强度不高于 10⁻⁶ 时屏蔽。比较相位图应注意省略的公共传播相位及 ±π 包裹边界。</p>
 <p>报告比较焦面与末端 r₈₆、末端透过率、θ₈₆、焦面位置和中心剖面。剖面在各自焦面归一化后插值到基准物理位置，再计算均方根差。绝对变化都保存。基准为零时，相对量保存为 <code>null</code>。</p>
 <pre><code class="language-text">绝对变化 = |变体 − 基准|
 相对变化 = 绝对变化 / |基准|（基准非零）
 RMS = √[Σⱼ(profile_variant(xⱼ) − profile_base(xⱼ))² / n]
 </code></pre>
 <p>像素边缘 8 圈能量超过 0.5%、孔径小于 12 像素、透镜高照明区相邻像素相位变化可能过大、θ₈₆ 超过角采样上限 λ/(2Δx) 的 70%、最小光斑小于 3 个横向像素、焦点触边或参考腰超区间，均是应用设定的诊断提示。图上 <code>2r86≈… 像素</code> 小于 8 时也会提示。通过这些检查可发现采样敏感性。需要具体误差界时，应结合更密网格、更大窗口和独立数据。</p>
-<p>实现见 <a href="../gaussian_lab/optics.py#L316">细化焦点</a>、<a href="../gaussian_lab/optics.py#L544">扫描</a>、<a href="../gaussian_lab/optics.py#L617">收敛</a>、<a href="../gaussian_lab/optics.py#L261">阈值及警告</a>。传播采样理论参照第 4.2 节。</p>
+<p>实现见 <a href="../gaussian_lab/optics.py#L316">细化焦点</a>、<a href="../gaussian_lab/optics.py#L544">扫描</a>、<a href="../gaussian_lab/optics.py#L678">收敛</a>、<a href="../gaussian_lab/optics.py#L261">阈值及警告</a>。传播采样理论参照第 4.2 节。</p>
 <h3 id="section-111">7. 界面、图表和导出字段逐项对照</h3>
 <h4>7.1 卡片和图表</h4>
 <table>
@@ -2097,7 +2122,7 @@ RMS = √[Σⱼ(profile_variant(xⱼ) − profile_base(xⱼ))² / n]
 </tbody>
 </table>
 <p>图中通常使用全图峰值或全截面累计值，计算所用归一化应与跨方案比较区分。A/B 的共用观察面使用 10⁻¹² m 的坐标容差。当前面缺失时界面提供共用面并给出位置偏差。图表轴范围和悬停提示属于显示设定，可用于查样点。</p>
-<p>实现见 <a href="../gaussian_lab/gui.py#L1329">卡片与双轴显示</a>、<a href="../gaussian_lab/charts.py#L187">所有二维图表</a>、<a href="../gaussian_lab/gui.py#L1451">A/B 观察面选择</a>、<a href="../gaussian_lab/scene.py#L117">三维强度取样和等值面</a>。</p>
+<p>实现见 <a href="../gaussian_lab/gui.py#L1408">卡片与双轴显示</a>、<a href="../gaussian_lab/charts.py#L310">所有二维图表</a>、<a href="../gaussian_lab/gui.py#L1622">A/B 观察面选择</a>、<a href="../gaussian_lab/scene.py#L205">三维强度取样和等值面</a>。</p>
 <h4>7.2 导出数据如何对应报告和图</h4>
 <table>
 <thead>
@@ -2134,7 +2159,7 @@ RMS = √[Σⱼ(profile_variant(xⱼ) − profile_base(xⱼ))² / n]
 </tbody>
 </table>
 <p>V4.1.7 的收敛记录关联会核对项目、算法、源码摘要和实际求解后端、设备及精度。冻结版缺少可读取的源码或 Git 信息时，对应依据为空。版本、算法标识及其余计算上下文仍随元数据提供。单独保存项目采用原子替换。批量导出先暂存整组文件再提交，保留谱图、参数与元数据的一致性。</p>
-<p>实现见 <a href="../gaussian_lab/optics.py#L717">传播与包围能量 CSV</a>、<a href="../gaussian_lab/optics.py#L682">导出元数据</a>、<a href="../gaussian_lab/optics.py#L544">扫描行构造</a>、<a href="../gaussian_lab/gui.py#L1636">界面导出</a>、<a href="../gaussian_lab/storage.py#L89">原子导出</a>。</p>
+<p>实现见 <a href="../gaussian_lab/optics.py#L796">传播与包围能量 CSV</a>、<a href="../gaussian_lab/optics.py#L760">导出元数据</a>、<a href="../gaussian_lab/optics.py#L544">扫描行构造</a>、<a href="../gaussian_lab/gui.py#L1812">界面导出</a>、<a href="../gaussian_lab/storage.py#L89">原子导出</a>。</p>
 <h3 id="section-112">8. CPU/CUDA、预览和存储怎样影响计算</h3>
 <p>CPU 默认使用 NumPy/SciPy。CUDA 使用相同近轴计算链和 CuPy FFT 求解，后端实际使用值写入结果和导出。选“自动”时，N &lt; 512 优先 CPU，其余按设备可用性选择。CUDA 初始化或可识别的设备执行异常可回退 CPU。两个后端的舍入及 FFT 底层实现可能产生小数末位差异。预览把横向网格上限设 256、轴向点数上限设 33，焦区细化设 0。定量读数和比较使用完整计算。</p>
 <p>强度以 float32 保存，复场与主要数值工作使用 complex128/float64。设保存前共有 S_eff 个观察面，另留一个候选焦面槽，则：</p>

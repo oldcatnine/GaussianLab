@@ -1209,6 +1209,23 @@ def test_longitudinal_uses_computed_slices_and_links_observer(window, monkeypatc
 
 
 
+def test_longitudinal_can_export_and_restore_across_compute_only_mode(window, monkeypatch, tmp_path):
+    window.display_mode.setCurrentIndex(window.display_mode.findData("2d"))
+    result = window.result
+    window.show_longitudinal()
+    window.longitudinal_plot.set_axis_ranges(0, {"x": (0, 300)})
+    target = tmp_path / "longitudinal.svg"
+    monkeypatch.setattr(window, "choose_path", lambda *_: str(target))
+    window.display_mode.setCurrentIndex(window.display_mode.findData("none"))
+    assert not window.longitudinal_plot.figure.axes
+    window.export_named("longitudinal")
+    assert "<svg" in target.read_text(encoding="utf-8")
+    assert window.longitudinal_result is result
+    window.display_mode.setCurrentIndex(window.display_mode.findData("2d"))
+    assert window.longitudinal_plot.ax.get_xlim() == (0, 300)
+    assert window.longitudinal_plot.figure.axes
+
+
 def test_mode_controls_sampling_roundtrip_and_worker(window, app, tmp_path):
     """从模式控件经真实后台线程到结果和项目文件验证完整链路。"""
     from gaussian_lab.model import Mode
@@ -1676,6 +1693,23 @@ def test_element_controls_stop_at_project_limit(window):
     assert window.read_project().elements[-1].kind == "aperture"
 
 
+def test_scan_target_skips_disabled_elements_and_retains_project_index(window, app):
+    window.fill_project(preset("双透镜扩束"))
+    window.table.item(0, 4).setCheckState(Qt.Unchecked)
+    assert window.scan_target.count() == 1
+    assert window.scan_target.currentData() == 1
+    value_mm = window.read_project().elements[1].value * 1e3
+    assert window.scan_default_range == pytest.approx(tuple(sorted((value_mm * .5, value_mm * 1.5))))
+    window.scan_count.setValue(3)
+    window.start_scan()
+    wait_until(app, lambda: len(window.scan_rows) == 3)
+    assert window.scan_options[0] == 1
+    window.table.item(1, 4).setCheckState(Qt.Unchecked)
+    assert window.scan_target.count() == 0 and not window.scan_button.isEnabled()
+    window.table.item(0, 4).setCheckState(Qt.Checked)
+    assert window.scan_target.currentData() == 0 and window.scan_button.isEnabled()
+
+
 def test_failed_scan_chart_uses_requested_range_and_marks_failed_points(window):
     from gaussian_lab.model import Element, Mode
 
@@ -1767,6 +1801,35 @@ def test_task_workspaces_and_local_export(window, app, monkeypatch):
     assert window.scene.renderer.lights
 
 
+def test_mode_family_text_fits_cell_and_popup_at_both_sidebar_widths(window, app):
+    """窄栏和宽栏都完整显示当前横模类型，弹出列表可直接辨认并点选两种模式。"""
+    from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+
+    window.mode_panel.show()
+    combo = window.mode_table.cellWidget(0, 0)
+    for width, family in ((330, "LG"), (420, "HG")):
+        window.parameter_scroll.setFixedWidth(width)
+        app.processEvents()
+        window.parameter_scroll.ensureWidgetVisible(combo)
+        app.processEvents()
+        option = QStyleOptionComboBox()
+        combo.initStyleOption(option)
+        field = combo.style().subControlRect(
+            QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo)
+        assert field.width() >= combo.fontMetrics().horizontalAdvance("HG") + 4
+        assert field.height() >= combo.fontMetrics().height()
+        combo.showPopup()
+        view = combo.view()
+        try:
+            assert QTest.qWaitForWindowExposed(view.window(), 3000)
+            assert view.viewport().width() >= view.sizeHintForColumn(0) + 2 * view.spacing()
+            index = combo.model().index(combo.findText(family), 0)
+            QTest.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(index).center())
+            assert combo.currentText() == family
+        finally:
+            combo.hidePopup()
+
+
 def test_all_choice_controls_share_style_and_keep_selection(window, app):
     """主界面、表格和坐标轴弹窗的选择框统一，实际键盘和弹出菜单仍可选值。"""
     from gaussian_lab.controls import RefinedComboBox
@@ -1815,32 +1878,3 @@ def test_memory_details_never_clip_when_panel_width_or_text_changes(window, app)
         following = form.itemAt(row + 1, type(form).ItemRole.SpanningRole).widget()
         assert label.geometry().bottom() < following.geometry().top()
         assert "结果数据" in label.text() and "结果超出上限" in label.text()
-
-
-def test_mode_family_text_fits_cell_and_popup_at_both_sidebar_widths(window, app):
-    """窄栏和宽栏都完整显示当前横模类型，弹出列表可直接辨认并点选两种模式。"""
-    from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
-
-    window.mode_panel.show()
-    combo = window.mode_table.cellWidget(0, 0)
-    for width, family in ((330, "LG"), (420, "HG")):
-        window.parameter_scroll.setFixedWidth(width)
-        app.processEvents()
-        window.parameter_scroll.ensureWidgetVisible(combo)
-        app.processEvents()
-        option = QStyleOptionComboBox()
-        combo.initStyleOption(option)
-        field = combo.style().subControlRect(
-            QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo)
-        assert field.width() >= combo.fontMetrics().horizontalAdvance("HG") + 4
-        assert field.height() >= combo.fontMetrics().height()
-        combo.showPopup()
-        view = combo.view()
-        try:
-            assert QTest.qWaitForWindowExposed(view.window(), 3000)
-            assert view.viewport().width() >= view.sizeHintForColumn(0) + 2 * view.spacing()
-            index = combo.model().index(combo.findText(family), 0)
-            QTest.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(index).center())
-            assert combo.currentText() == family
-        finally:
-            combo.hidePopup()

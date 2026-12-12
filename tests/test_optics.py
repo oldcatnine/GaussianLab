@@ -524,6 +524,67 @@ def test_convergence_and_csv(tmp_path):
     assert "grid_change" in path.read_text(encoding="utf-8-sig")
 
 
+def test_convergence_dark_profile_uses_rotationally_equivalent_plane_and_projections():
+    """水平中心线可能全暗，交换横模方向不应改变二维比较。"""
+    def changes(n, m):
+        p = Project(grid=128, samples=17, modes=[Mode(n=n, m=m)])
+        return convergence(p)["changes"]["grid"]
+
+    vertical, horizontal = changes(0, 1), changes(1, 0)
+    assert vertical["dark_profile"] is True
+    assert horizontal["dark_profile"] is False
+    assert vertical["focus_profile_rms"] < 1e-12
+    assert vertical["focus_image_l2"] > .01
+    for metric in ("focus_image_l2", "endpoint_image_l2"):
+        assert vertical[metric] == pytest.approx(horizontal[metric])
+    for x, y in ("xy", "yx"):
+        assert vertical[f"projection_{x}_l2"] == pytest.approx(horizontal[f"projection_{y}_l2"])
+    diagonal = changes(1, 1)
+    assert diagonal["dark_profile"] is True
+    assert diagonal["focus_image_l2"] > 0
+
+
+def test_convergence_image_and_projections_match_common_physical_samples():
+    """独立对照变体加密、扩窗及轴向采样，末面 z 对齐，焦点分别选择。"""
+    p = Project(grid=128, samples=17, modes=[Mode(n=1, m=1)], storage_mode="disk")
+    report = convergence(p)
+    base = simulate(p)
+    for name, sample in (("grid", slice(None, None, 2)), ("window", slice(64, 192)), ("axial", slice(None))):
+        other_p = p.clone()
+        for attr in ("grid", "window", "samples", "focus_refinement"):
+            setattr(other_p, attr, report["variants"][name]["project"][attr])
+        other = simulate(other_p)
+        np.testing.assert_array_equal(base.x, other.x[sample])
+        change = report["changes"][name]
+        for metric, k, j in (("focus_image_l2", base.focus_index, other.focus_index), ("endpoint_image_l2", -1, -1)):
+            a = base.intensity[k].astype(float)
+            b = other.intensity[j].astype(float)
+            a, b = a / a.max(), b[sample, sample] / b.max()
+            expected = np.linalg.norm(a - b) / np.linalg.norm(a)
+            assert change[metric] == pytest.approx(expected, abs=1e-12)
+            if metric == "focus_image_l2":
+                for axis, label in enumerate("xy"):
+                    u, v = a.sum(axis=axis) / a.sum(), b.sum(axis=axis) / b.sum()
+                    assert change[f"projection_{label}_l2"] == pytest.approx(np.linalg.norm(u - v) / np.linalg.norm(u))
+    assert report["changes"]["axial"]["endpoint_image_l2"] == 0
+    json.dumps(report, allow_nan=False)
+
+
+def test_convergence_reports_hard_aperture_second_moment_sensitivity():
+    p = small(grid=128, elements=[Element("aperture", 0, .001)])
+    report = convergence(p)
+    change = report["changes"]["grid"]
+    assert change["theta86_rad_relative"] == pytest.approx(0)
+    for axis in "xy":
+        values = change["beam_axes"][axis]
+        assert values["half_angle_rad_relative"] > .3
+        for metric, absolute in (("half_angle_rad", "half_angle_absolute_rad"),
+                                 ("min_diameter_m", "min_diameter_absolute_m")):
+            a, b = (report["variants"][name]["beam_axes"][axis][metric] for name in ("base", "grid"))
+            assert values[absolute] == pytest.approx(abs(a - b))
+            assert values[metric + "_relative"] == pytest.approx(abs(a - b) / a)
+
+
 @pytest.mark.parametrize(("waist", "variant", "metric", "absolute_key", "expected"), [
     (30e-6, "grid", "focus_r86_m", "focus_r86_absolute_m", np.sqrt(2) * .006 / 256),
     (.003, "window", "theta86_rad", "theta86_absolute_rad", np.sqrt(2) * 632.8e-9 / .012),
@@ -617,6 +678,20 @@ def test_radial_energy_combines_shells_and_normalizes():
     radii, fraction = radial_energy(np.ones((2, 2)), np.array([[0., 1.], [1., 2.]]))
     np.testing.assert_allclose(radii, [0, 1, 2])
     np.testing.assert_allclose(fraction, [.25, .75, 1])
+
+
+@pytest.mark.parametrize("size", [8, 9, 128, 512])
+def test_grid_energy_matches_full_asymmetric_image(size):
+    """以不对称光斑检查坐标轴、四角与每个离散半径，奇数网格走通用路径。"""
+    from gaussian_lab.optics import grid_radial_energy
+
+    image = np.random.default_rng(7).random((size, size), dtype=np.float32)
+    image.setflags(write=False)
+    x = (np.arange(size) - size // 2) * (.006 / size)
+    radii, fraction = radial_energy(image, np.sqrt(np.add.outer(x**2, x**2)))
+    measured_radii, measured_fraction = grid_radial_energy(image, x)
+    np.testing.assert_array_equal(measured_radii, radii)
+    np.testing.assert_allclose(measured_fraction, fraction, rtol=1e-12)
 
 
 def test_focus_boundary_is_flagged_and_disabled_refinement_preserves_coarse_grid():
