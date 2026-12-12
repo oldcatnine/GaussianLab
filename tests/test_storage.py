@@ -317,7 +317,7 @@ def test_scene_screen_cache_is_bounded_and_does_not_retain_disk_mapping():
     from gaussian_lab.scene import OpticalScene
 
     result = simulate(Project(grid=128, samples=17, storage_mode="disk"))
-    scene = SimpleNamespace(result=result, _screen_cache={})
+    scene = SimpleNamespace(result=result, _screen_cache={}, screen_scale=None)
     for index in range(17):
         indices, image = OpticalScene.plane_samples(scene, index, maximum=11)
         assert result.project.grid // 2 in indices
@@ -326,6 +326,13 @@ def test_scene_screen_cache_is_bounded_and_does_not_retain_disk_mapping():
     assert len(scene._screen_cache) <= 8
     assert OpticalScene.plane_samples(scene, 16, maximum=11)[1] is image
     assert OpticalScene.plane_samples(scene, 16, maximum=5)[0].size <= 6
+    from gaussian_lab.rendering import common_scale
+    scene.screen_scale = common_scale(result)
+    indices, locked = OpticalScene.plane_samples(scene, 16, maximum=11)
+    assert locked is not image and len(scene._screen_cache) <= 8
+    np.testing.assert_array_equal(locked, raw[np.ix_(indices, indices)] / result.volume_peak)
+    scene.screen_scale = None
+    assert OpticalScene.plane_samples(scene, 16, maximum=11)[1] is image
     path = result.intensity._owner.path
     del raw, result, scene.result
     gc.collect()

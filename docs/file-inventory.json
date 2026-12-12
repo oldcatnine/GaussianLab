@@ -265,6 +265,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.4.md",
+    "purpose": "用单透镜说明逐面视野和全程同标尺、曲面旋转与导出。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -715,6 +720,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.4.md",
+    "purpose": "记录观察屏与曲面改进、实机重绘测量及适用条件。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -831,7 +841,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.3 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.4 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -936,7 +946,12 @@
   },
   {
     "path": "gaussian_lab/release_smoke.py",
-    "purpose": "在冻结程序中验证双后端传播、三维场景、反求、指定面、球差、选点、汇总比较和异步导出。",
+    "purpose": "在冻结程序中验证双后端传播、三维场景、同标尺、反求、指定面、球差、选点和导出。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/rendering.py",
+    "purpose": "定义同标尺与局部视野、亮区加密抽样和复用排版的判定。",
     "optional_local": false
   },
   {
@@ -1172,6 +1187,11 @@
   {
     "path": "tests/test_release.py",
     "purpose": "验证发行入口、上传保护和已发布版本的证据记录。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_rendering.py",
+    "purpose": "核对全程峰值、曲面视角、自动范围、排版复用和导出快照。",
     "optional_local": false
   },
   {

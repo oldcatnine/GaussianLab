@@ -496,6 +496,7 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
     input_m2 = _input_beam_quality(field, x, p.wavelength, dx, engine, cancel)
     zs = np.asarray(p.sampling_positions())
     images = None if summary else allocate_intensity(p)
+    volume_peak = 0.
     propagation = Propagation(p, r2, engine, cancel, entrance=field)
     del field
     sizes, powers, warnings = [], [], list(propagation.warnings)
@@ -517,6 +518,8 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
         intensity = abs(propagation.at(float(z)))**2
         if images is not None:
             images[i] = engine.host(intensity)
+            # 从刚写入的 float32 平面读峰值，切换同标尺时无需重读整份磁盘映射。
+            volume_peak = max(volume_peak, float(images[i].max()))
             images = checkpoint_intensity(images, p, i + 1)
         elif i == len(zs) - 1:
             # 按完整结果的 float32 精度保存，GPU 仅回传需要的图像。
@@ -555,6 +558,7 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
         selected_intensity = abs(propagation.at(selected))**2
         if images is not None:
             images[j] = engine.host(selected_intensity)
+            volume_peak = max(volume_peak, float(images[j].max()))
         if float(selected_intensity[border].sum() / selected_intensity.sum()) > .005:
             warnings.append("细化焦区边界能量超过 0.5%：请扩大窗口并复核")
         zs = np.insert(zs, j, selected)
@@ -570,7 +574,7 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
                   provenance=calculation_provenance(), elements=propagation.elements)
     if images is not None:
         images = checkpoint_intensity(images, p, len(zs), force=True)
-        result = Result(intensity=images[:len(zs)], **values)
+        result = Result(intensity=images[:len(zs)], volume_peak=volume_peak, **values)
         retained = len(zs)
     else:
         if selected == zs[-1]:

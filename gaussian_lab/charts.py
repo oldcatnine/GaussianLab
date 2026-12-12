@@ -4,6 +4,7 @@ import weakref
 from .analysis import longitudinal_data
 from .optics import grid_radial_energy
 from .model import input_mode_label
+from .rendering import layout_key, plane_scale, surface_grid
 from .scanning import PARAMETERS
 from .theme import BACKGROUND, TEXT, BORDER, BLUE, ORANGE, INTENSITY_CMAP
 from matplotlib import rcParams
@@ -35,6 +36,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.axis_limits = {}
         self._axis_defaults = weakref.WeakKeyDictionary()
         self._frame_ref = None
+        self._layout_key = None
+        self._surface_artist = None
         self._cursor = self._background = None
         self._section = self._scan_marker = None
         self._guide = QLabel(self)
@@ -46,6 +49,41 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.mpl_connect("motion_notify_event", self.show_nearest_data)
         self.mpl_connect("figure_leave_event", self.hide_data)
         self.mpl_connect("draw_event", self._capture_background)
+
+    def draw(self):
+        """只省去重复布局，数据、标注和坐标轴仍逐帧重绘。导出使用完整布局。"""
+        surface = self.surface and self._frame_ref is not None and self.isVisible() and not self.is_saving()
+        key = layout_key(self)
+        if surface:
+            self._position_surface()
+        elif key is None or key != self._layout_key:
+            super().draw()
+            self._layout_key = key
+            return
+        engine = self.figure.get_layout_engine()
+        self.figure.set_layout_engine("none")
+        try:
+            super().draw()
+        finally:
+            self.figure.set_layout_engine(engine)
+
+    def _position_surface(self):
+        """旋转时为刻度和顶栏预留固定空间，避免自动布局在小窗中反复收缩。"""
+        ax = self.ax
+        width, height = max(self.width(), 1), max(self.height(), 1)
+        small = min(width, height) < 390
+        side = min(.22, (36 if small else 55)/width)
+        bottom = min(.24, 34/height)
+        top = min(.39, 58/height)
+        ax.set_position((side, bottom, 1-2*side, 1-top-bottom))
+        ax.set_box_aspect((1, 1, .78), zoom=.94)
+        ax.tick_params(axis="both", pad=0, labelsize=7 if small else 8)
+        for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+            axis.labelpad = 0
+            axis.label.set_fontsize(8 if small else 9)
+        ax.zaxis.label.set_visible(not small)
+        title = self._surface_title + (" · " + ax.get_zlabel() if small else "")
+        ax.set_title(title, fontsize=8 if small else 10, pad=2)
 
     def _capture_background(self, event):
         """保存不含观察游标的静态图层，矢量导出使用 Matplotlib 的完整绘制。"""
@@ -64,7 +102,7 @@ class PlotCanvas(FigureCanvasQTAgg):
             self.blit(self.ax.bbox)
 
     def resizeEvent(self, event):
-        self._background = None
+        self._layout_key = self._background = None
         super().resizeEvent(event)
         if hasattr(self, "axes_button"):
             self.axes_button.move(max(0, self.width()-86), 2)
@@ -119,6 +157,7 @@ class PlotCanvas(FigureCanvasQTAgg):
             if getattr(ax, f"get_{name}scale")() == "log" and low <= 0:
                 raise ValueError("对数坐标的最小值须大于零")
             parsed[name] = (low, high)
+        self._layout_key = None
         for name in ranges:
             for other_index, other in enumerate(axes):
                 shared = name in ("x", "y") and getattr(ax, f"get_shared_{name}_axes")().joined(ax, other)
@@ -126,6 +165,14 @@ class PlotCanvas(FigureCanvasQTAgg):
                     self.axis_limits.setdefault(other_index, {}).pop(name, None)
                     if name in parsed:
                         self.axis_limits[other_index][name] = parsed[name]
+        self.refresh_ranges()
+
+    def refresh_ranges(self):
+        """应用或恢复手动范围时按当前视野重取曲面顶点，保留设置窗口。"""
+        result = self._frame_ref() if self.surface and self._frame_ref is not None else None
+        if result is not None:
+            self._surface_artist.remove()
+            self._draw_surface(result, *self._surface_params)
         self.draw_idle()
 
     def edit_axes(self):
@@ -222,6 +269,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         """清除画布及旧坐标引用，关闭已失去对应数据的设置窗口。"""
         self._end_inspection()
         self._cursor = self._background = self._section = self._frame_ref = self._scan_marker = None
+        self._layout_key = self._surface_artist = None
         self.figure.clear()
         self.ax = None
         self.draw_idle()
@@ -285,10 +333,10 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.legend(facecolor=BACKGROUND, edgecolor=BORDER, labelcolor=TEXT, fontsize=8, ncols=2)
         self.draw_idle()
 
-    def spot(self, r, index, log=False, smooth=True):
-        ax, reused = self._frame(r, ("spot", log))
-        image = r.intensity[index]
-        image = image / (float(image.max()) or 1.0)
+    def spot(self, r, index, log=False, smooth=True, scale=None):
+        ax, reused = self._frame(r, ("spot", log, scale is not None))
+        limit, peak = plane_scale(r, index, scale)
+        image = r.intensity[index] / peak
         if log:
             np.maximum(image, 1e-6, out=image)
             np.log10(image, out=image)
@@ -307,13 +355,14 @@ class PlotCanvas(FigureCanvasQTAgg):
             cb = self.figure.colorbar(plot, ax=ax, shrink=.8, pad=.035, aspect=26)
             cb.outline.set_edgecolor(BORDER)
             cb.ax.tick_params(colors=TEXT, labelsize=7, length=2)
-            cb.set_label("相对强度 / dB" if log else "I / Imax", fontsize=8, color=TEXT)
+            label = "相对强度 / dB" if log else "I / Imax"
+            if scale is not None:
+                label = "相对全程峰值 / dB" if log else "I / 全程峰值"
+            cb.set_label(label, fontsize=8, color=TEXT)
         else:
             ax.images[0].set_data(image)
             ax.images[0].set_interpolation(interpolation)
         ax.patches[0].set_radius(r.r86[index] * 1e3)
-        limit = max(r.r86[index] * 2.2, 4 * dx) * 1e3
-        limit = min(limit, r.project.window * 500)
         self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-limit, limit)}
         ax.set_title(f"{input_mode_label(r.project)}\nz {r.z[index]*1e3:.4f} mm · 虚线 r86 {r.r86[index]*1e6:.2f} μm",
                      fontsize=8.5)
@@ -324,42 +373,51 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.texts[0].set_color(ORANGE if diameter_pixels < 8 else TEXT)
         self.draw_idle()
 
-    def profile(self, r, index):
-        ax, reused = self._frame(r, "profile")
+    def profile(self, r, index, scale=None):
+        ax, reused = self._frame(r, ("profile", scale is not None))
         center = r.project.grid // 2
         image = r.intensity[index]
-        peak = (float(image.max()) or 1.0)
+        limit, peak = plane_scale(r, index, scale)
         horizontal, vertical = image[center] / peak, image[:, center] / peak
         if not reused:
             ax.plot(r.x * 1e3, horizontal, color=BLUE, lw=1.9, label="x 剖面")
             ax.plot(r.x * 1e3, vertical, color=ORANGE, lw=1.6, ls="--", label="y 剖面")
-            ax.set(xlabel="横向位置 / mm", ylabel="峰值归一化强度")
+            ax.set(xlabel="横向位置 / mm", ylabel="峰值归一化强度" if scale is None else "I / 全程峰值")
             ax.grid(alpha=.5, color=BORDER)
             ax.legend(facecolor=BACKGROUND, edgecolor=BORDER, labelcolor=TEXT, fontsize=8, loc="upper right")
         else:
             ax.lines[0].set_ydata(horizontal)
             ax.lines[1].set_ydata(vertical)
-        limit = min(max(r.r86[index] * 2.2, 4 * r.project.window/r.project.grid) * 1e3, r.project.window * 500)
         self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-.03, 1.06)}
         warning = " · 中心有暗纹" if min(horizontal.max(), vertical.max()) <= 1e-12 else ""
         ax.set_title(f"z = {r.z[index]*1e3:.2f} mm · 中心剖面{warning}")
         self.draw_idle()
 
-    def intensity_surface(self, r, index):
-        ax = self.reset()
-        image = r.intensity[index]
-        limit = min(max(r.r86[index] * 2, 4 * r.project.window/r.project.grid) * 1e3, r.project.window * 500)
-        m = np.abs(r.x * 1e3) <= limit
-        step = max(1, int(m.sum()) // 50)
-        indices = np.flatnonzero(m)[::step]
-        samples = r.x[indices] * 1e3
-        xx, yy = np.meshgrid(samples, samples)
-        ii = image[np.ix_(indices, indices)]
-        ax.plot_surface(xx, yy, ii / (float(image.max()) or 1.0), cmap=INTENSITY_CMAP,
-                        linewidth=0, antialiased=True, rcount=60, ccount=60)
-        ax.set(xlabel="x / mm", ylabel="y / mm", zlabel="I / Imax", title=f"z = {r.z[index]*1e3:.2f} mm · 强度曲面")
-        ax.view_init(28, -55)
+    def intensity_surface(self, r, index, scale=None, angles=None, fast=False):
+        ax, reused = self._frame(r, "surface")
+        if reused:
+            self._surface_artist.remove()
+        else:
+            ax.set(xlabel="x / mm", ylabel="y / mm")
+            ax.view_init(28, -55)
+        if angles is not None:
+            ax.view_init(*angles)
+        self._draw_surface(r, index, scale, fast)
         self.draw_idle()
+
+    def _draw_surface(self, r, index, scale, fast):
+        ax = self.ax
+        limit, peak = plane_scale(r, index, scale, factor=2.)
+        xx, yy, heights = surface_grid(r.x*1e3, r.intensity[index], limit, peak,
+                                       23 if fast else 41, self.axis_limits.get(0))
+        self._surface_artist = ax.plot_surface(
+            xx, yy, heights, cmap=INTENSITY_CMAP, vmin=0, vmax=1,
+            linewidth=0, antialiased=True, rstride=1, cstride=1)
+        ax.set_zlabel("I / 全程峰值" if scale is not None else "I / Imax")
+        self._surface_params = (index, scale, fast)
+        self._surface_title = f"z = {r.z[index]*1e3:.2f} mm · 强度曲面"
+        ax.set_title(self._surface_title)
+        self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-limit, limit), "z": (0., 1.)}
 
     def scanning(self, rows, kind):
         """焦面、指定面与透过率共用横轴，失败点中断曲线。"""

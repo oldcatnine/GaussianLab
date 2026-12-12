@@ -7,6 +7,7 @@ from scipy.ndimage import map_coordinates
 import pyvista as pv
 from pyvistaqt import QtInteractor
 from .theme import TEXT, INTENSITY_CMAP
+from .rendering import plane_scale, screen_samples
 from .model import input_mode_label
 
 
@@ -57,12 +58,12 @@ class OpticalScene(QtInteractor):
         self.screen_actor = None
         self.input_actor = None
         self.mode_label = None
-        self.screen_options = None
+        self.screen_options = self.screen_scale = None
         self._screen_cache = {}
         font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msyh.ttc"
         self.text_font = {"font_file": str(font)} if font.is_file() else {}
 
-    def set_result(self, result):
+    def set_result(self, result, *, scale=None):
         previous = self.suppress_rendering
         self.suppress_rendering = True
         try:
@@ -71,7 +72,7 @@ class OpticalScene(QtInteractor):
             self.update_mode_volume()
             log, smooth = self.screen_options or (False, True)
             # 界面接收新结果后也定位焦面，避免先渲染一次已失效的旧索引。
-            self.set_plane(result.focus_index, log, smooth)
+            self.set_plane(result.focus_index, log, smooth, scale=scale)
         finally:
             self.suppress_rendering = previous
         self.render()
@@ -183,18 +184,13 @@ class OpticalScene(QtInteractor):
 
     def plane_samples(self, index, maximum=257):
         """与二维光斑同视野，从原始像素选取坐标，保留光轴并限制渲染点数。"""
-        key = (index, maximum)
+        key = (index, maximum, self.screen_scale)
         if key in self._screen_cache:
             return self._screen_cache[key]
         r = self.result
-        dx = r.project.window / r.project.grid
-        limit = min(max(float(r.r86[index])*2.2, 4*dx), r.project.window/2)
-        indices = np.flatnonzero(np.abs(r.x) <= limit)
-        if len(indices) > maximum:
-            indices = indices[np.unique(np.linspace(0,len(indices)-1,maximum,dtype=int))]
-        indices = np.unique(np.append(indices,r.project.grid//2))
+        limit, peak = plane_scale(r, index, self.screen_scale)
         image = r.intensity[index]
-        peak = (float(image.max()) or 1.0)
+        indices = screen_samples(r.x*1e3, image, limit, maximum)
         # 只缓存独立的抽样矩阵，不能让磁盘映射随观察历史一直驻留。
         sampled = np.asarray(image)[np.ix_(indices, indices)] / peak
         if len(self._screen_cache) >= 8:
@@ -258,13 +254,15 @@ class OpticalScene(QtInteractor):
             actor.mapper.interpolate_before_map = smooth
         return actor, mesh, indices
 
-    def set_plane(self, index, log=False, smooth=True):
+    def set_plane(self, index, log=False, smooth=True, *, scale=None):
         r = self.result
         if r is None:
             return
-        if getattr(self, "plane_index", None) == index and self.screen_options == (log,smooth):
+        refresh = self.screen_options != (log, smooth) or self.screen_scale != scale
+        if getattr(self, "plane_index", None) == index and not refresh:
             return
-        if self.plane_index is None or self.screen_options != (log,smooth):
+        self.screen_scale = scale
+        if self.plane_index is None or refresh:
             self.input_actor, self.input_mesh, self.input_indices = self.update_screen(
                 0, "input_screen", self.input_actor, log, smooth)
         self.plane_index = index
@@ -279,7 +277,8 @@ class OpticalScene(QtInteractor):
         position = f"当前屏 z={r.z[index]*1e3:.4f} mm" + ("   / dB" if log else "")
         # 长模式列表置于读数之后，窄窗下仍能先看到当前位置。
         caption = (f"{mode}   ·   {position}" if len(mode) <= 12 else f"{position}\n{mode}")
-        caption += "\n逐面峰值归一化   ·   15% / 50% 等值面"
+        caption += ("\n逐面峰值归一化   ·   15% / 50% 等值面" if scale is None else
+                    "\n屏幕全程同标尺   ·   等值面按逐面峰值")
         if self.mode_label is None:
             self.mode_label = _ObservationLabel(text=caption, position=(.018, .025))
             self.mode_label.prop = pv.TextProperty(color=TEXT, font_size=14, **self.text_font)

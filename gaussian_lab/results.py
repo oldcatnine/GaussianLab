@@ -39,10 +39,12 @@ class Result(_Measurements):
     """完整结果保持原有构造参数顺序和按观察面索引的三维数组。"""
 
     intensity: np.ndarray
+    volume_peak: float
 
-    def __init__(self, project, z, x, intensity, *args, **kwargs):
+    def __init__(self, project, z, x, intensity, *args, volume_peak=None, **kwargs):
         super().__init__(project, z, x, *args, **kwargs)
         self.intensity = intensity
+        self.volume_peak = float(np.max(intensity)) if volume_peak is None else volume_peak
 
     @property
     def focus_image(self):

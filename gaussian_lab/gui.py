@@ -30,6 +30,7 @@ from . import __version__
 from .model import Project, Element, Mode, preset, load_project, project_json, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
 from .optics import export_csv, export_result, ALGORITHM_VERSION
 from .charts import PlotCanvas
+from .rendering import common_scale
 from .backend import preview_project
 from .session import ResultCache
 from .storage import csv_export_paths, export_destination_state, stage_image, write_export_bundle
@@ -588,10 +589,16 @@ class MainWindow(QMainWindow):
         self.plane_slider.setRange(0, 64)
         self.plane_slider.setAccessibleName("观察屏位置")
         self.plane_slider.valueChanged.connect(self.request_plane_draw)
+        self.plane_slider.sliderReleased.connect(self.finish_plane_drag)
         observer.addWidget(self.plane_slider, 1)
         self.plane_label = QLabel("— mm")
         self.plane_label.setMinimumWidth(155)
         observer.addWidget(self.plane_label)
+        self.lock_scale = QCheckBox("全程同标尺")
+        self.lock_scale.setToolTip("光斑、剖面、强度曲面与三维观察屏共用视野和所有已保存面的最高强度。"
+                                  "包围能量、相位和三维等值面维持各自定义。")
+        self.lock_scale.toggled.connect(self.draw_plane)
+        observer.addWidget(self.lock_scale)
         self.log_scale = QCheckBox("对数光斑")
         self.log_scale.toggled.connect(self.draw_plane)
         observer.addWidget(self.log_scale)
@@ -800,7 +807,7 @@ class MainWindow(QMainWindow):
                 self.scene = OpticalScene(self.scene_stack)
                 self.scene_stack.addWidget(self.scene.interactor)
                 if self.result is not None:
-                    self.scene.set_result(self.result)
+                    self.scene.set_result(self.result, scale=self._display_scale())
             self.scene_stack.setCurrentWidget(self.scene.interactor)
         else:
             self.scene_stack.setCurrentWidget(self.schematic_plot if mode == "2d" else self.compute_placeholder)
@@ -1495,7 +1502,7 @@ class MainWindow(QMainWindow):
                 self.longitudinal_plot.reset()
                 self.longitudinal_plot.draw_idle()
             if self.scene is not None:
-                self.scene.set_result(result)
+                self.scene.set_result(result, scale=self._display_scale())
         ref = result.reference
         k = result.focus_index
         quality = "快速预览" if self.job.kind == "preview" else "完整计算"
@@ -1564,6 +1571,14 @@ class MainWindow(QMainWindow):
         if self.result is not None and self.result.project.probe_z is not None:
             self.plane_slider.setValue(int(np.searchsorted(self.result.z, self.result.project.probe_z)))
 
+    def finish_plane_drag(self):
+        """停止拖动时立刻恢复精细曲面，取消队列中重复的绘制。"""
+        self.plane_timer.stop()
+        self.draw_plane()
+
+    def _display_scale(self):
+        return common_scale(self.result) if self.lock_scale.isChecked() else None
+
     def draw_plane(self, *_):
         if self.result is None:
             return
@@ -1574,9 +1589,10 @@ class MainWindow(QMainWindow):
         if mode == "none":
             return
         workspace = self.workspace.currentIndex()
+        scale = self._display_scale()
         if workspace == 0:
             if self.scene is not None:
-                self.scene.set_plane(i, log=self.log_scale.isChecked(), smooth=self.spot_render.isChecked())
+                self.scene.set_plane(i, log=self.log_scale.isChecked(), smooth=self.spot_render.isChecked(), scale=scale)
             elif mode == "2d":
                 self.schematic_plot.schematic(r, i)
         if workspace == 1 and self.bottom.currentIndex() == 0:
@@ -1588,11 +1604,11 @@ class MainWindow(QMainWindow):
         if tab != 4:
             self.stop_analysis("phase")
         if tab == 0:
-            self.spot_plot.spot(r, i, self.log_scale.isChecked(), smooth=self.spot_render.isChecked())
+            self.spot_plot.spot(r, i, self.log_scale.isChecked(), smooth=self.spot_render.isChecked(), scale=scale)
         elif tab == 1:
-            self.profile_plot.profile(r, i)
+            self.profile_plot.profile(r, i, scale)
         elif tab == 2:
-            self.surface_plot.intensity_surface(r, i)
+            self.surface_plot.intensity_surface(r, i, scale, fast=self.plane_slider.isSliderDown() or self.play_timer.isActive())
         elif tab == 3:
             self.energy_plot.energy(r, i)
         elif self.phase_index != i:
@@ -1812,6 +1828,8 @@ class MainWindow(QMainWindow):
         if self.play_timer.isActive():
             self.play_timer.stop()
             self.play_button.setText("播放传播")
+            if self.tabs.currentIndex() == 2:
+                self.draw_plane()
         else:
             self.play_timer.start()
             self.play_button.setText("暂停播放")

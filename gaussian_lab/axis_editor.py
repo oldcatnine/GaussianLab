@@ -95,6 +95,6 @@ class AxisEditor(QDialog):
 
     def restore(self):
         self.plot.axis_limits.clear()
-        self.plot.draw_idle()
+        self.plot.refresh_ranges()
         self.refresh_axes()
         self.error.setText("已恢复本图全部自动范围，不改变计算数据。")

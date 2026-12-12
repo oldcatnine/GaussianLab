@@ -4,6 +4,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from .charts import PlotCanvas
+from .rendering import common_scale
 from .scanning import ScanPlan
 from .storage import stage_image
 from .workbench import plot_phase
@@ -107,8 +108,15 @@ def capture_plot(window, key):
         if result is None:
             raise ValueError("请先完成光场计算")
         args = (result, min(index, len(result.z) - 1))
+        scale = common_scale(result) if window.lock_scale.isChecked() else None
         if key == "spot":
-            args += (window.log_scale.isChecked(), window.spot_render.isChecked())
+            args += (window.log_scale.isChecked(), window.spot_render.isChecked(), scale)
+        elif key == "profile":
+            args += (scale,)
+        elif key == "surface":
+            axis = window.surface_plot.ax
+            angles = (float(axis.elev), float(axis.azim), float(axis.roll)) if axis is not None else None
+            args += (scale, angles)
         elif key == "phase":
             args += (window.phase_data,)
     plot = getattr(window, key + "_plot")

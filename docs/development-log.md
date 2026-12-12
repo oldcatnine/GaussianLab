@@ -1239,3 +1239,11 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 目标与方法。用 Python zipfile、SHA-256、Git、prepare_release.py 和 verify_release.py 比对压缩包、标签和解压启动。v5.0.3（0142838）与应用源码包 247 个文件逐项一致，比较文本时统一行尾，未混入 IDE 设置。三个压缩包的 SHA-256 与 CRC 通过，解压后的 EXE 与构建输出相同，顶层中文说明的八个相对链接可用。
 - 结果。CPU 和 NVIDIA GeForce RTX 4060 Laptop GPU 分别以退出码 0 通过三维和传播、后台导出、反求、指定面、选点和收敛检查。三例末端透过率的后端差异最高约 4.44×10⁻¹⁶。两端均在 220 mm 指定面复核 1.5 mm 口径选点，四组收敛各保留两面，强度体磁盘映射分配为 0，收到 63 个进度值。可用于报告中的复现性与内存对照。
 - 范围。Windows 压缩包 603366931 字节，SHA-256 为 3cb6494721001c66063f260336e90a268a5626622e577e3a7625450580fdaef9。使用校验过的本地官方 CUDA 头文件 wheel，未测首次网络下载与异机。仅本地发行。下一步验证观察面动态渲染。关联提交主题「docs: 记录 V5.0.3 选点与比较存储的双后端验收」。
+
+### DEV-079｜2026-12-13｜V5.0.4 观察标尺、曲面和重绘
+
+- 目标与方法。沿传播路径比较光斑真实相对变化，减少观察面切换时的等待。复核 Matplotlib [约束布局](https://matplotlib.org/stable/users/explain/axes/constrainedlayout_guide.html)和[分区重绘](https://matplotlib.org/stable/users/explain/animations/blitting.html)的适用性，结合 [Matplotlib 源仓库](https://github.com/matplotlib/matplotlib)和已有传播项目调研。保留数据变化帧的实际重绘，限制布局复用的范围。采用系统调试、先失败后修复和交付前复核方法，使用 PowerShell、Git、Python、NumPy、PySide6、Matplotlib、PyVista、pytest 和 PyInstaller。
+- 复现。V5.0.3 的 LG₀⁵、0.6 mm 口径、512² 样例中，曲面等步长抽样只保留了约 0.83027 倍峰值。宽视野窄束的 23 点抽样在束腰内只有 1 点。小窗口旋转出现布局警告。手动设置横坐标后曲面没有立即重取样，初次改动还关闭了设置窗口。分别用窄峰、视野外更强峰值、三种角度边界和“应用→恢复”测试复现。纠正视野外亮点用例中原始视野已覆盖整窗的设置。实机复看 1060×700 窗口的坐标、标尺与标题。
+- 变更。optics 和 results 在写入时累计全程峰值。rendering 统一标尺和选择实际顶点。charts、axis_editor、scene、gui 和 plot_export 处理视角保留、缓存、手动范围、低密度交互和快照导出。三维等值面不随屏幕标尺变化。新增 test_rendering，扩展 test_gui 和冻结验收。无新增依赖。
+- 性能与报告素材。采用同机 1360×820 原生 Qt 进程的两轮新旧对照，每轮每图 18 次，曲面 9 次。1024² 单透镜的光斑中位重绘耗时从 70.91 / 71.88 ms 降至 45.10 / 44.97 ms，静止精度的曲面从 141.97 / 139.93 ms 降至 77.71 / 89.25 ms。首轮光斑第 95 百分位为 77.45 / 78.02 ms，高分位未同步改善。详见[测量条件与数据](release-notes-v5.0.4.md)。未量测长时间帧率、跨机器性能或屏幕刷新延迟。
+- 验证。首轮 519 项通过、1 项失败。存储测试中的简化场景未初始化 screen_scale，补齐后验证了来回切换的缓存命中、容量和磁盘释放。全量复测 520 项通过，用时 236.42 s，Windows Qt 初始化诊断与 CuPy 路径探测警告仍存在，退出码为 0。原生 Qt/VTK 专项 16 项通过，依赖检查与协作规则通过。隔离测试初次把 Git 路径传给无仓库测试，随后隔绝 Git 时又影响文件清单测试。按清单把 251 个交付文件组成独立临时仓库，文档、发布和缓存 49 项一并通过。 同步版本、Windows 文件资源、指南、发布说明、内核说明、用途清单和离线阅读版。下一步根据 [Collins 的矩阵衍射积分](https://opg.optica.org/josa/abstract.cfm?uri=josa-60-9-1168)与 [pyoptics 的 ABCD 实现](https://github.com/aeberspaecher/pyoptics/blob/master/pyoptics/abcd.py)，研究在界面内对照基模解析解和单圆瞳径向积分，尚未计入本版功能。关联提交主题「perf: GaussianLab V5.0.4 统一光场标尺并优化曲面采样与重绘」。

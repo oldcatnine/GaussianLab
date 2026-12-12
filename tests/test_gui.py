@@ -1017,7 +1017,11 @@ def test_weak_spot_and_sampled_surface_use_full_plane_peak(window, monkeypatch):
 
     monkeypatch.setattr(Axes3D, "plot_surface", capture)
     window.surface_plot.intensity_surface(result, plane)
-    assert peaks[0] == pytest.approx(.83027, rel=1e-3)
+    assert peaks[0] == pytest.approx(1.)
+    # 将更强的峰值放在视野之外，图上所示部分须继续使用全平面标尺。
+    image[0, 0] = 2 * image.max()
+    window.surface_plot.intensity_surface(result, plane, scale=(.95, float(image.max())))
+    assert peaks[1] == pytest.approx(.5)
 
 
 def test_auto_preview_coalesces_edits_and_reuses_identical_result(window, app, monkeypatch):
@@ -1535,6 +1539,16 @@ def test_all_input_modes_have_matching_true_3d_screens_and_shapes(window, app):
     data = window.spot_plot.ax.images[0].get_array()
     indices = scene.screen_indices
     np.testing.assert_array_equal(scene.screen_mesh["Intensity"].reshape((len(indices),len(indices)),order="F"),data[np.ix_(indices,indices)])
+
+    window.plane_slider.setValue(0)
+    for locked in (True, False):
+        window.lock_scale.setChecked(locked)
+        window.draw_plane()
+        assert (scene.screen_scale is not None) == locked
+        indices = scene.screen_indices
+        sampled = scene.screen_mesh["Intensity"].reshape((len(indices), len(indices)), order="F")
+        expected = window.spot_plot.ax.images[0].get_array()[np.ix_(indices, indices)]
+        np.testing.assert_array_equal(sampled, expected)
 
 
 def test_job_pins_fft_cache_until_main_thread_release(window, monkeypatch):

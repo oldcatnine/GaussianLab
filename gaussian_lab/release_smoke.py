@@ -101,6 +101,20 @@ def run(output: Path):
             app.processEvents()
             window.scene.screenshot(str(output / f"{slug}-scene.png"))
             assert (output / f"{slug}-scene.png").stat().st_size > 5000
+            if slug == "focus":
+                window.surface_plot.ax.view_init(37, 82)
+                window.lock_scale.setChecked(True)
+                window.plane_slider.setValue(0)
+                window.draw_plane()
+                app.processEvents()
+                assert (window.surface_plot.ax.elev, window.surface_plot.ax.azim) == (37, 82)
+                assert window.scene.screen_scale[1] == result.volume_peak
+                ratio = float(result.intensity[0].max()) / result.volume_peak
+                assert 0 < ratio < 1 and abs(float(window.scene.screen_mesh["Intensity"].max()) - ratio) < 1e-6
+                window.tabs.setCurrentIndex(0)
+                assert abs(float(window.spot_plot.ax.images[0].get_array().max()) - ratio) < 1e-6
+                report["shared_scale"] = {"input_ratio": ratio, "angles": [37, 82]}
+                window.lock_scale.setChecked(False)
             save_project(p, output / f"{slug}.json")
             assert load_project(output / f"{slug}.json") == p
             report["cases"].append({"name": name, "seconds": time.perf_counter()-start,
