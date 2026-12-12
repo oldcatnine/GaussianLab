@@ -1,6 +1,7 @@
 """共用界面控件：统一下拉样式，并让长说明按实际换行高度显示。"""
 from PySide6.QtCore import Qt, QEvent, QSize
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QSpinBox, QDoubleSpinBox, QStyleOptionSpinBox, QAbstractSpinBox
 from PySide6.QtWidgets import QComboBox, QListView, QStyle, QStyleOptionComboBox, QLabel, QSizePolicy, QPushButton
 
 
@@ -106,3 +107,45 @@ class RefinedComboBox(QComboBox):
         path.lineTo(cx+3.5, cy-1.5)
         painter.drawPath(path)
         painter.end()
+
+
+class ChevronStepper:
+    """用抗锯齿细线绘制步进符号，点击、长按、键盘及无障碍行为由 Qt 保持。"""
+
+    def wheelEvent(self, event):
+        """让光标下的滚动区域接收滚轮，避免意外改值。"""
+        event.ignore()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        option = QStyleOptionSpinBox()
+        self.initStyleOption(option)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        for control, direction, flag in (
+            (QStyle.SC_SpinBoxUp, -1, QAbstractSpinBox.StepUpEnabled),
+            (QStyle.SC_SpinBoxDown, 1, QAbstractSpinBox.StepDownEnabled),
+        ):
+            rect = self.style().subControlRect(QStyle.CC_SpinBox, option, control, self)
+            if rect.isEmpty():
+                continue
+            active = self.isEnabled() and bool(self.stepEnabled() & flag)
+            pen = QPen(QColor("#64748b" if active else "#cbd5e1"), 1.4)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            painter.setPen(pen)
+            cx, cy = rect.center().x(), rect.center().y()
+            path = QPainterPath()
+            path.moveTo(cx-3, cy-direction*1.5)
+            path.lineTo(cx, cy+direction*1.5)
+            path.lineTo(cx+3, cy-direction*1.5)
+            painter.drawPath(path)
+        painter.end()
+
+
+class NumericSpinBox(ChevronStepper, QSpinBox):
+    """采用细线步进按钮的整数输入框。"""
+
+
+class NumericDoubleSpinBox(ChevronStepper, QDoubleSpinBox):
+    """采用细线步进按钮的小数输入框。"""

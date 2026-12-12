@@ -250,6 +250,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.1.md",
+    "purpose": "工作台操作、后台分析与图表导出指南。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -685,6 +690,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.1.md",
+    "purpose": "任务调度、内存占用和图像导出更新说明。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -801,7 +811,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.0 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.1 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -825,6 +835,11 @@
     "optional_local": false
   },
   {
+    "path": "gaussian_lab/analysis.py",
+    "purpose": "独立于界面和绘图库的相位重建、纵向剖面与积分投影。",
+    "optional_local": false
+  },
+  {
     "path": "gaussian_lab/axis_editor.py",
     "purpose": "各定量图的中文坐标范围编辑窗口，支持数据子图、自动范围、科学计数输入与错误提示。",
     "optional_local": false
@@ -836,17 +851,22 @@
   },
   {
     "path": "gaussian_lab/charts.py",
-    "purpose": "二维图表、纵剖面与投影、光斑标记、游标局部刷新和导出。",
+    "purpose": "二维图表、纵向图显示、光斑标记与游标局部刷新。",
     "optional_local": false
   },
   {
     "path": "gaussian_lab/controls.py",
-    "purpose": "统一下拉样式、展开按钮与动态换行标签，控制下拉框的滚轮行为。",
+    "purpose": "数值步进、滚轮保护、下拉框、展开按钮与动态换行标签。",
     "optional_local": false
   },
   {
     "path": "gaussian_lab/gui.py",
-    "purpose": "工作区导航、可见图表更新、光路联动、后台任务、参数编辑和数据导出。",
+    "purpose": "组装主窗口各面板，路由用户操作、接收后台结果并更新可见视图。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/jobs.py",
+    "purpose": "主计算工作线程、后台分析任务和按类型合并请求的串行队列。",
     "optional_local": false
   },
   {
@@ -865,6 +885,11 @@
     "optional_local": false
   },
   {
+    "path": "gaussian_lab/plot_export.py",
+    "purpose": "图表类型、导出快照、独立画布绘制及安全写入。",
+    "optional_local": false
+  },
+  {
     "path": "gaussian_lab/release_smoke.py",
     "purpose": "在冻结程序内部验证实际计算、三维渲染、配置与导出是否正常。",
     "optional_local": false
@@ -876,7 +901,7 @@
   },
   {
     "path": "gaussian_lab/session.py",
-    "purpose": "按完整输入、后端和质量分级保存体积受限的会话结果缓存。",
+    "purpose": "按项目、后端和质量缓存结果，依据底层数组大小淘汰旧条目。",
     "optional_local": false
   },
   {
@@ -886,12 +911,12 @@
   },
   {
     "path": "gaussian_lab/theme.py",
-    "purpose": "定义白色绘图背景、深色文本、曲线颜色及低强度白底的共享强度色标。",
+    "purpose": "窗口样式、共享绘图颜色和强度色标。",
     "optional_local": false
   },
   {
     "path": "gaussian_lab/workbench.py",
-    "purpose": "工作台标识、异步分析任务、相位绘制及收敛对照表。",
+    "purpose": "工作台标识、相位绘制及收敛对照表。",
     "optional_local": false
   },
   {
@@ -1020,6 +1045,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_analysis.py",
+    "purpose": "无界面分析、弱场、同面元件、磁盘强度与取消回归。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_gui.py",
     "purpose": "真实 Qt/VTK 界面测试，覆盖渲染、观察屏、快照、导出及异步扫描、方案对比和纵向强度交互。",
     "optional_local": false
@@ -1035,6 +1065,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_plot_export.py",
+    "purpose": "验证导出快照、延迟绘制与异常时画布清理。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_project_docs.py",
     "purpose": "检查需求、设计、文档链接与开发过程记录的一致性。",
     "optional_local": false
@@ -1042,6 +1077,11 @@
   {
     "path": "tests/test_release.py",
     "purpose": "验证发行入口、上传保护和已发布版本的证据记录。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_session.py",
+    "purpose": "检查结果底层存储与缓存预算的边界。",
     "optional_local": false
   },
   {
@@ -1061,7 +1101,7 @@
   },
   {
     "path": "tests/test_workbench.py",
-    "purpose": "验证第五代视图切换、相位、投影与暗纹识别。",
+    "purpose": "验证工作区切换、分析排队、扫描交付和绘图调用次数。",
     "optional_local": false
   },
   {

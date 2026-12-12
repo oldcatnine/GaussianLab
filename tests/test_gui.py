@@ -294,20 +294,20 @@ def test_export_refuses_sidecar_appearing_after_confirmation_check(window, monke
 def test_expired_queued_job_signals_do_not_update_new_task(window, app, monkeypatch):
     import sys
     from threading import Event
-    from gaussian_lab import gui
+    from gaussian_lab import jobs
 
     previous = window.result
     previous_rows = window.scan_rows
     received_errors = []
     can_finish = Event()
-    original_scan = gui.scan
+    original_scan = jobs.scan
 
     def delayed_scan(*args, **kwargs):
         if not can_finish.wait(15):
             raise TimeoutError("测试未释放扫描线程")
         return original_scan(*args, **kwargs)
 
-    monkeypatch.setattr(gui, "scan", delayed_scan)
+    monkeypatch.setattr(jobs, "scan", delayed_scan)
     monkeypatch.setattr(sys, "excepthook", lambda _type, error, _trace: received_errors.append(error))
     window.auto_preview.setChecked(False)
     window.waist.setValue(.75)
@@ -860,6 +860,9 @@ def test_all_plot_types_export_white_images_without_switching_tabs(window, app, 
     np.testing.assert_allclose(INTENSITY_CMAP(0)[:3], [1, 1, 1])
     np.testing.assert_allclose(window.scene.background_color.float_rgb, [232/255, 237/255, 242/255])
     np.testing.assert_allclose(window.profile_plot.figure.get_facecolor(), [1, 1, 1, 1])
+    assert not window.profile_plot.figure.axes
+    window.workspace.setCurrentIndex(0)
+    window.tabs.setCurrentIndex(1)
     intensity = window.result.intensity[0]
     np.testing.assert_allclose(window.profile_plot.ax.lines[0].get_ydata(), intensity[p.grid//2] / intensity.max())
     assert window.result.project.waist == p.waist
@@ -1052,17 +1055,17 @@ def test_late_preview_cannot_overwrite_newer_inputs(window):
 
 
 def test_running_preview_is_cancelled_and_only_latest_inputs_are_presented(window, app, monkeypatch):
-    import gaussian_lab.gui as gui
+    from gaussian_lab import jobs
     import threading
     entered = threading.Event()
     release = threading.Event()
-    original = gui.simulate
+    original = jobs.simulate
     def delayed(p, cancel, progress, backend):
         if not entered.is_set():
             entered.set()
             release.wait(5)
         return original(p, cancel, progress, backend=backend)
-    monkeypatch.setattr(gui, "simulate", delayed)
+    monkeypatch.setattr(jobs, "simulate", delayed)
     window.auto_preview.setChecked(True)
     window.request_preview()
     try:
@@ -1539,7 +1542,7 @@ def test_job_pins_fft_cache_until_main_thread_release(window, monkeypatch):
     import sys
     import threading
     from types import SimpleNamespace
-    import gaussian_lab.gui as gui
+    from gaussian_lab import jobs
     class Device:
         def __init__(self, device):
             assert device == 0
@@ -1552,12 +1555,12 @@ def test_job_pins_fft_cache_until_main_thread_release(window, monkeypatch):
     fake = SimpleNamespace(cuda=SimpleNamespace(runtime=SimpleNamespace(getDevice=lambda: 0),Device=Device),
                            fft=SimpleNamespace(config=SimpleNamespace(get_plan_cache=lambda: cache)))
     monkeypatch.setitem(sys.modules,"cupy",fake)
-    for error in (None,gui.Cancelled(),MemoryError(),ValueError("测试异常")):
+    for error in (None,jobs.Cancelled(),MemoryError(),ValueError("测试异常")):
         def compute(*args, **kwargs):
             if error is not None:
                 raise error
             return window.result
-        monkeypatch.setattr(gui,"simulate",compute)
+        monkeypatch.setattr(jobs,"simulate",compute)
         job = Job("simulate",window.result.project,backend="cuda")
         job.run()
         assert job.cuda_fft_cache is cache
@@ -1764,11 +1767,11 @@ def test_cold_start_without_vtk_for_low_memory_modes(mode):
 
 
 def test_actual_out_of_memory_has_actionable_chinese_message(app, monkeypatch):
-    import gaussian_lab.gui as gui
+    from gaussian_lab import jobs
     from gaussian_lab.model import Project
     def allocation_failure(*args, **kwargs):
         raise MemoryError("fixture allocation failure")
-    monkeypatch.setattr(gui, "simulate", allocation_failure)
+    monkeypatch.setattr(jobs, "simulate", allocation_failure)
     job = Job("simulate", Project(grid=128, samples=17))
     failures = []
     job.failed.connect(failures.append)

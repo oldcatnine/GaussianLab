@@ -1,7 +1,8 @@
 """二维分析图和强度曲面，读取计算结果并生成可导出的图像。"""
 import numpy as np
 import weakref
-from .optics import check_cancel, grid_radial_energy
+from .analysis import longitudinal_data
+from .optics import grid_radial_energy
 from .model import input_mode_label
 from .theme import BACKGROUND, TEXT, BORDER, BLUE, ORANGE, INTENSITY_CMAP
 from matplotlib import rcParams
@@ -13,31 +14,6 @@ from PySide6.QtGui import QCursor
 
 rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Microsoft YaHei", "SimHei", "DejaVu Sans"],
                  "axes.unicode_minus": False, "font.size": 9})
-
-
-def longitudinal_data(r, axis="x", cancel=None):
-    """逐面读取强度，避免把磁盘映射的整个三维数组复制进内存。"""
-    if axis not in ("x", "y", "integral"):
-        raise ValueError("纵向图仅支持 x、y 中心剖面和沿 y 的积分投影")
-    check_cancel(cancel)
-    center = r.project.grid // 2
-    projection = axis == "integral"
-    values = np.empty((len(r.z), r.project.grid), dtype=float if projection else r.intensity.dtype)
-    for i, image in enumerate(r.intensity):
-        check_cancel(cancel)
-        if projection:
-            # 均匀网格的 Δy 对所有平面相同，在全图峰值归一化时约去。
-            np.sum(image, axis=0, dtype=float, out=values[i])
-        else:
-            values[i] = image[center, :] if axis == "x" else image[:, center]
-    check_cancel(cancel)
-    peak = float(values.max())
-    dark = not projection and peak <= float(r.intensity[0].max()) * 1e-12
-    values /= peak or 1.
-    np.maximum(values, 1e-5, out=values)
-    np.log10(values, out=values)
-    values *= 10
-    return values, dark
 
 
 def _energy_radius_limit(result, index, radii):

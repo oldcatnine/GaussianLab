@@ -1190,3 +1190,15 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 问题与处理。原生测试进程无法写入默认 TEMP，回落中文路径后 CUDA 缓存被拒绝。长路径又导致头文件复制失败。改用有写权限的独立英文短目录；强制 Qt 离屏模式时 VTK 无法截图，撤去离屏覆盖后成功。使用已缓存并经摘要校验的官方头文件轮子，未验证首次在线下载。没有修改系统环境变量。
 - 结果与报告素材。CPU 及 RTX 4060 Laptop GPU 分别完成三组 1024² 案例、三点扫描、三维截图、图像和矢量导出，两个报告的 EXE 摘要相同。运行包 SHA-256 为 aa9e91a1a356d9383e89282872a820e260a23fcbc38774d08f38252742c80cc9。证据见 outputs/v5-accept 下 archive.json、cpu.json 和 cuda.json。交互截图见 outputs/V5-LG01.png 与 outputs/V5-phase.png。
 - 范围与后续。仅核验本机，未上传发行附件。下一步在其他电脑复核首启缓存目录与显卡驱动兼容性。关联提交主题「docs: 记录 V5.0.0 便携包双后端验收」。
+
+### DEV-076｜2026-12-12｜V5.0.1 工作台架构与资源占用
+
+- 目标与调研。检查当前任务、数值、显示与保存之间的依赖。参照 [napari 的工作线程接口](https://github.com/napari/napari/blob/main/src/napari/_qt/qthreading.py) 与 [Matplotlib Qt 后端](https://github.com/matplotlib/matplotlib/blob/main/lib/matplotlib/backends/backend_qt.py) 的结果投递与合并重绘方式。复用现有 PySide6、NumPy 和 Matplotlib，未引入外部实现或额外运行依赖。
+- 操作与工具。并行审查任务时序、缓存、相位内存与导出。使用测试驱动开发和交付前验证技能，结合 PowerShell、Git、Python AST、tracemalloc、pytest、PyInstaller 和项目手册脚本。项目 JSON 与主传播算法标识沿用 V5.0.0，同步窗口、Windows 资源、指南、发布说明和流水线默认标签。
+- 变更。gui.py 组装面板并按结果种类分别显示。jobs.py 管理主任务及分类型合并的分析队列。analysis.py 提供可脱离 Qt 与绘图库运行的数值分析。optics.py 共用入口缩放规则并支持只保留末段。session.py 按底层分配统计缓存。plot_export.py 固定图表参数，路径确认后才绘制，异常也释放画布。controls.py 与 theme.py 承接数值控件和样式。文件清单及架构图见学习手册第 13 节和附录。
+- 问题与修复。先用测试复现相位请求挤掉投影、切换模式留下忙碌提示、清缓存中断相位、自动预览抢在扫描交付前启动及恢复二维重复绘图。另复现一次修改采样点查询两次内存、极弱 LG01 在相位分析时失效、缓存未覆盖预留焦面和取消导出仍初始化隐藏图表。原扫描导出用例需要实际切回光路搭建后才能查看剖面，修正用例并继续验证曲线原始值。隔离目录测试最初继承 GIT_DIR，干扰无 Git 的临时目录用例，撤去该环境后发行测试通过。
+- 报告素材。Python AST 统计包含定义行，主窗口构造函数 518 → 96 行，job_done 149 → 27 行，export_plot 99 → 11 行。128²、17 面、不细化的缓存占用从 1115680 B 校正为 1181488 B。强度映射按全长计费，缓存值不能替代进程驻留内存。
+- 数值证据。CPU 单面相位重建，512² 网格，12 片焦距交替为 ±0.8 m 的薄透镜，首片 z=0.02 m、间距 0.02 m，观察面 z=0.30 m。预热后各测三次，tracemalloc 峰值约从 114.04 MiB 降至 22.23 MiB，NaN 掩膜一致，有效像素最大相位绝对差为 0 rad。耗时接近，未推断整体速度或显存变化。复测方法及数据在本机 outputs/arch501 下的 peak.py、before.json 和 after.json。
+- 验证。新增 tests/test_analysis.py、test_session.py、test_plot_export.py 并扩展工作台及原交互测试。独立进程执行相位与纵向分析未加载 Qt、Matplotlib 或 VTK。九类图已试存 PNG。隔离发行目录覆盖 224 个受控文件及 114 个导航条目。pip check 与 Test-Agents.ps1 通过，Windows 文件及产品版本均为 5.0.1。
+- 复测。首次全量 385 项通过、1 项因测试仍停留在扫描区失败。补充切换页面步骤后全量 386 项通过、无跳过，含真实 CUDA 对照。CuPy 提示自动路径探测失败，Matplotlib 提示一次小尺寸布局受限。隔离环境首次显示数字控件时记录 Windows 0x8001010d，pytest 最终退出码 0。在 Windows 原生桌面复跑步进、白底导出、工作台和导出快照 18 项全部通过，未再出现该记录。证据见 outputs/arch501 下的 full-final.log、native.log。独立源码目录的文档、外部光学对照与发行测试分组通过。
+- 范围与下一步。高分辨率保存仍在界面线程绘制。后续可以单独评估后台编码和多硬件性能，保留主线程操作 Qt 控件的约束。关联提交主题「refactor: 拆分 GaussianLab V5.0.1 后台分析、工作台与图像导出」。

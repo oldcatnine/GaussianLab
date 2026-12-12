@@ -424,9 +424,9 @@ def test_restoring_input_does_not_validate_result_from_another_requested_backend
 
 @pytest.mark.parametrize('kind', ['preview', 'simulate'])
 def test_load_case_during_active_task_has_effect_or_clear_feedback(user_window, user_app, monkeypatch, kind):
-    import gaussian_lab.gui as gui
+    from gaussian_lab import jobs
     window = user_window
-    original = gui.simulate
+    original = jobs.simulate
     entered, release = threading.Event(), threading.Event()
     first = [True]
 
@@ -437,7 +437,7 @@ def test_load_case_during_active_task_has_effect_or_clear_feedback(user_window, 
             assert release.wait(10)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(gui, 'simulate', paused)
+    monkeypatch.setattr(jobs, 'simulate', paused)
     window.presets.setCurrentIndex(1)
     window.launch_job(kind, automatic=kind == 'preview')
     task = window.job
@@ -464,7 +464,7 @@ def test_load_case_during_active_task_has_effect_or_clear_feedback(user_window, 
 @pytest.mark.parametrize('action', ['定位最小光斑', '计算 B 并比较'])
 def test_view_action_does_not_cancel_active_scan(user_window, user_app, monkeypatch, action):
     """需要重新计算的视图操作提示等待，保留已启动的参数扫描。"""
-    import gaussian_lab.gui as gui
+    from gaussian_lab import jobs
 
     window = user_window
     window.pin_baseline()
@@ -473,14 +473,14 @@ def test_view_action_does_not_cancel_active_scan(user_window, user_app, monkeypa
     window.scan_count.setValue(3)
     user_app.processEvents()
     entered, release = threading.Event(), threading.Event()
-    original_scan = gui.scan
+    original_scan = jobs.scan
 
     def paused_scan(*args, **kwargs):
         entered.set()
         assert release.wait(10)
         return original_scan(*args, **kwargs)
 
-    monkeypatch.setattr(gui, 'scan', paused_scan)
+    monkeypatch.setattr(jobs, 'scan', paused_scan)
     QTest.mouseClick(window.scan_button, Qt.LeftButton)
     job = window.job
     try:

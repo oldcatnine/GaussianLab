@@ -1,7 +1,25 @@
-"""会话内结果缓存；按完整参数与后端区分，体积受限，不写入磁盘。"""
+"""会话内结果缓存，按完整参数、后端和质量区分，不另存结果副本。"""
 from collections import OrderedDict
 from dataclasses import asdict
 import json
+
+import numpy as np
+
+
+def _retained_array_bytes(result):
+    """按单份结果保留的底层数组计费。映射按全长计，不等同于实际驻留内存。"""
+    arrays = list(vars(result).values())
+    for axis in result.beam_axes.values():
+        arrays.append(axis.get("diameter_m"))
+    sizes = {}
+    for array in arrays:
+        if not isinstance(array, np.ndarray):
+            continue
+        # 强度切片仍占用预留焦面，两轴直径可能共享同一块底层数组。
+        while isinstance(array.base, np.ndarray):
+            array = array.base
+        sizes[id(array)] = array.nbytes
+    return sum(sizes.values())
 
 
 class ResultCache:
@@ -25,8 +43,7 @@ class ResultCache:
         return self.entries[key][0]
 
     def put(self, key, result):
-        size = sum(getattr(result, name).nbytes for name in
-                   ("z", "x", "intensity", "gaussian_w", "r86", "transmission"))
+        size = _retained_array_bytes(result)
         if size > self.budget:
             return
         if key in self.entries:

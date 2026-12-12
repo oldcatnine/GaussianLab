@@ -259,9 +259,9 @@ class Result:
 
 
 class Propagation:
-    """每个光学区段缓存起点频谱；任意观察面与焦区只做一次逆 FFT。"""
+    """默认保留各区段场与频谱。单面重建可只保留末段，避免缓存整个光路。"""
 
-    def __init__(self, project, r2, backend=None, cancel=None, *, entrance=None):
+    def __init__(self, project, r2, backend=None, cancel=None, *, entrance=None, only_last=False):
         self.p, self.r2 = project, r2
         self.backend = backend or Backend()
         self.xp, self.fft = self.backend.xp, self.backend.fft
@@ -278,6 +278,11 @@ class Propagation:
         for element in project.ordered():
             check_cancel(cancel)
             value = self.at(element.z)
+            if only_last:
+                # at 返回独立数组，已通过的区段可以在下一个元件运算前释放。
+                self.starts.clear()
+                self.fields.clear()
+                self.spectra.clear()
             diameter = element.value if element.kind == "aperture" else element.clear_diameter
             if diameter is not None:
                 if diameter / dx < 12:
@@ -296,6 +301,8 @@ class Propagation:
         check_cancel(self.cancel)
         i = bisect_right(self.starts, z) - 1
         if i < 0:
+            if z >= 0:
+                raise ValueError("仅缓存末段时不能读取末个元件之前的观察面")
             raise ValueError("传播距离不能为负")
         distance = z - self.starts[i]
         if abs(distance) < 1e-14:
@@ -417,12 +424,9 @@ def simulate(project, cancel=None, progress=None, backend="cpu"):
         return _simulate(project, cancel, progress, cpu)
 
 
-def _simulate(project, cancel, progress, engine):
-    p = project.clone().validate()
-    xp, transforms = engine.xp, engine.fft
-    x, r2 = coordinates(p)
-    r2 = xp.asarray(r2)
-    rr = xp.sqrt(r2)
+def scaled_entrance(p, r2):
+    """统一求解与相位重建的弱场缩放，返回入口复场和物理振幅换算系数。"""
+    xp = array_module(r2)
     # 共同缩放全部振幅，避免弱场写入 float32 时消失；传输比和强度归一化不变。
     largest_amplitude = max(mode.amplitude for mode in p.modes)
     amplitude_scale = largest_amplitude if largest_amplitude < 1e-12 else 1.0
@@ -432,6 +436,16 @@ def _simulate(project, cancel, progress, engine):
     if peak < 1e-15 and amplitude_scale * peak > 0:
         field /= peak
         amplitude_scale *= peak
+    return field, amplitude_scale
+
+
+def _simulate(project, cancel, progress, engine):
+    p = project.clone().validate()
+    xp, transforms = engine.xp, engine.fft
+    x, r2 = coordinates(p)
+    r2 = xp.asarray(r2)
+    rr = xp.sqrt(r2)
+    field, amplitude_scale = scaled_entrance(p, r2)
     input_energy = float(xp.sum(abs(field)**2))
     dx = p.window / p.grid
     input_m2 = _input_beam_quality(field, x, p.wavelength, dx, engine, cancel)

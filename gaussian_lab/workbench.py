@@ -1,11 +1,9 @@
 """工作台视图组件。相位和纵向投影只访问结果快照，主线程负责绘制。"""
-import threading
 import numpy as np
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QPlainTextEdit, QDialogButtonBox,
                                QLabel, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView)
-from .optics import Cancelled, check_cancel, field_at
 
 
 class BeamMark(QWidget):
@@ -27,41 +25,6 @@ class BeamMark(QWidget):
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor("#ffbb55"))
         painter.drawEllipse(16, 16, 8, 8)
-
-
-class AnalysisTask(QThread):
-    """后台计算一张视图。控制器至多保留一个运行任务和一个待处理请求。"""
-    ready = Signal(object)
-    failed = Signal(str)
-
-    def __init__(self, result, kind, index):
-        super().__init__()
-        self.result, self.kind, self.index = result, kind, index
-        self.cancel = threading.Event()
-
-    def run(self):
-        try:
-            check_cancel(self.cancel)
-            r = self.result
-            if self.kind == "phase":
-                z = float(r.z[self.index])
-                p = r.project.clone()
-                p.elements = [e for e in p.ordered() if e.z <= z]
-                squared = r.x**2
-                field = field_at(p, z, np.add.outer(squared, squared), self.cancel)
-                check_cancel(self.cancel)
-                amplitude = np.abs(field)
-                data = np.angle(field).astype(np.float32)
-                data[amplitude <= amplitude.max() * .001] = np.nan
-            else:
-                from .charts import longitudinal_data
-                data = longitudinal_data(r, self.index, self.cancel)
-            check_cancel(self.cancel)
-            self.ready.emit(data)
-        except Cancelled:
-            pass
-        except Exception as exc:
-            self.failed.emit(f"分析视图计算失败：{exc}")
 
 
 def plot_phase(plot, r, index, data):

@@ -98,3 +98,89 @@ def test_convergence_table_distinguishes_dark_lines(workbench):
     assert "暗纹" in table.item(table.rowCount()-1, 1).text()
     assert "%" in table.item(0, 1).text()
     dialog.close()
+
+
+def test_phase_refresh_does_not_evict_integral(workbench):
+    """主事件循环还没处理首个任务时，相位更新不能挤掉待处理的积分投影。"""
+    w = workbench
+    w.workspace.setCurrentIndex(1)
+    w.bottom.setCurrentIndex(4)
+    w.tabs.setCurrentIndex(4)
+    w.phase_timer.stop()
+    w.request_phase()
+    w.longitudinal_axis.setCurrentIndex(2)
+    w.show_longitudinal()
+    for plane in (1, 4, 7):
+        w.plane_slider.setValue(plane)
+        w.phase_timer.stop()
+        w.request_phase()
+    wait_until(lambda: w.phase_index == 7 and w.longitudinal_result is w.result)
+    assert w.longitudinal_kind == "integral"
+    assert w.longitudinal_plot.ax.collections
+
+
+def test_compute_only_cancels_busy_projection_label(workbench):
+    w = workbench
+    w.longitudinal_axis.setCurrentIndex(2)
+    w.show_longitudinal()
+    w.display_mode.setCurrentIndex(w.display_mode.findData("none"))
+    w.display_mode.setCurrentIndex(w.display_mode.findData("2d"))
+    QApplication.processEvents()
+    assert "正在读取" not in w.longitudinal_note.text()
+    assert w.longitudinal_result is None
+
+
+def test_cache_clear_recovers_visible_phase(workbench):
+    w = workbench
+    w.tabs.setCurrentIndex(4)
+    w.plane_slider.setValue(8)
+    w.release_memory_cache()
+    wait_until(lambda: w.phase_index == 8)
+    assert w.phase_plot.ax.images
+
+
+def test_preview_waits_for_queued_scan_delivery(workbench):
+    """模拟扫描线程已退出，但 GUI 尚未接收报告时预览计时器先到。"""
+    w = workbench
+    p = Project(grid=128, samples=17)
+    w.fill_project(p)
+    w.auto_preview.setChecked(True)
+    w.scan_count.setValue(3)
+    w.start_scan()
+    scan_job = w.job
+    w.waist.setValue(.75)
+    assert scan_job.wait(15000)
+    w.preview_timer.stop()
+    w.request_preview()
+    wait_until(lambda: w.result.project.waist == .00075)
+    assert len(w.scan_rows) == 3
+    assert w.scan_project.waist == p.waist
+
+
+def test_display_switch_renders_visible_spot_once(workbench, monkeypatch):
+    w = workbench
+    w.display_mode.setCurrentIndex(w.display_mode.findData("none"))
+    draws = []
+    draw = w.spot_plot.spot
+
+    def track(*args, **kwargs):
+        draws.append(args[1])
+        return draw(*args, **kwargs)
+
+    monkeypatch.setattr(w.spot_plot, "spot", track)
+    w.display_mode.setCurrentIndex(w.display_mode.findData("2d"))
+    assert draws == [w.plane_slider.value()]
+
+
+def test_editing_sampling_queries_memory_only_once(workbench, monkeypatch):
+    from gaussian_lab import gui
+    calls = []
+    original = gui.system_memory
+
+    def count_queries():
+        calls.append(1)
+        return original()
+
+    monkeypatch.setattr(gui, "system_memory", count_queries)
+    workbench.samples.setValue(workbench.samples.value() + 2)
+    assert len(calls) == 1
