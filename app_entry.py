@@ -8,6 +8,9 @@ os.environ.setdefault("QT_API", "pyside6")
 
 
 def main():
+    if sys.argv[1:] == ["--render-plot"]:
+        from gaussian_lab.export_worker import render_main
+        return render_main()
     if "--smoke-test" in sys.argv:
         from gaussian_lab.release_smoke import run
         index = sys.argv.index("--smoke-test")
@@ -27,7 +30,7 @@ if __name__ == "__main__":
         log_dir.mkdir(parents=True, exist_ok=True)
         log = log_dir / "startup-error.txt"
         log.write_text(traceback.format_exc(), encoding="utf-8")
-        if "--smoke-test" in sys.argv:
+        if "--smoke-test" in sys.argv or "--render-plot" in sys.argv:
             sys.exit(1)
         try:
             from PySide6.QtWidgets import QApplication, QMessageBox

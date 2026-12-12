@@ -142,6 +142,21 @@ def refresh_source():
     (RELEASE / "SHA256SUMS.txt").write_text("\n".join(
         hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name for path in sorted(assets)) + "\n", encoding="utf-8")
 
+def portable_document(name):
+    """把从 docs 复制到便携目录根部的说明文件链接改为相对新位置。"""
+    source = (ROOT / "docs" / name).read_text(encoding="utf-8")
+
+    def relocate(match):
+        target, fragment = match.groups()
+        if target == "../README.md":
+            target = "USER_GUIDE.md"
+        if (ROOT / "docs" / target).is_file():
+            return f"](docs/{target}{fragment or ''})"
+        return match.group(0)
+
+    return re.sub(r"\]\(([^):#\n]+)(#[^)]*)?\)", relocate, source)
+
+
 def stage(cache=None):
     RELEASE.mkdir(parents=True, exist_ok=True)
     sources = download_sources(cache)
@@ -168,11 +183,8 @@ def stage(cache=None):
                     dest = cuda_licenses / info.name / path.relative_to(info)
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(path, dest)
-    guide = (ROOT / f"docs/USER_GUIDE-{TAG}.md").read_text(encoding="utf-8")
-    guide = guide.replace("](USER_GUIDE.md)", "](docs/USER_GUIDE.md)").replace("](项目学习手册.html)", "](docs/项目学习手册.html)")
-    guide = guide.replace("](项目学习手册.md)", "](docs/项目学习手册.md)").replace("](../README.md)", "](docs/USER_GUIDE.md)")
-    (bundle / "使用说明.md").write_text(guide, encoding="utf-8")
-    shutil.copy2(ROOT / f"docs/release-notes-{TAG}.md", bundle / "版本说明.md")
+    (bundle / "使用说明.md").write_text(portable_document(f"USER_GUIDE-{TAG}.md"), encoding="utf-8")
+    (bundle / "版本说明.md").write_text(portable_document(f"release-notes-{TAG}.md"), encoding="utf-8")
     shutil.copy2(ROOT / "README.md", bundle / "README.md")
     shutil.copy2(ROOT / "LICENSE", bundle / "LICENSE")
     shutil.copy2(ROOT / "docs/THIRD-PARTY-NOTICES.md", bundle / "THIRD-PARTY-NOTICES.md")

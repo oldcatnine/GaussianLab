@@ -1,6 +1,9 @@
 """桌面界面及任务调度，连接输入、后台计算、图表和三维场景。"""
 from .jobs import AnalysisQueue, Job
 from .theme import STYLE
+from .diagnostics import diagnosis, DiagnosticDialog
+from .optical_tools import DesignDialog, ElementDialog, ElementTable, millimeters
+from .export_worker import ExportTask
 from .plot_export import PLANE_KEYS, PLOT_LABELS, capture_plot
 from .workbench import BeamMark, ConvergenceDialog, difference_rows, plot_phase
 from .controls import NumericDoubleSpinBox, NumericSpinBox, DisclosureButton, RefinedComboBox, WrappingLabel
@@ -69,6 +72,11 @@ class MainWindow(QMainWindow):
         self.resize(1520, 980)
         self.setMinimumSize(1060, 700)
         self.result = None
+        self.last_convergence = None
+        self.export_task = None
+        self.export_timer = QTimer(self)
+        self.export_timer.setInterval(60)
+        self.export_timer.timeout.connect(self.poll_export)
         self.result_request_project = None
         self.result_request_backend = None
         self.baseline = None
@@ -261,6 +269,12 @@ class MainWindow(QMainWindow):
                 widget.currentTextChanged.connect(self.mark_dirty)
             else:
                 widget.valueChanged.connect(self.mark_dirty)
+        self.probe_edit = QLineEdit()
+        self.probe_edit.setAccessibleName("指定观察面")
+        self.probe_edit.setPlaceholderText("全局 z / mm，可留空")
+        self.probe_edit.setToolTip("在均匀采样与元件面之外精确计算此观察面。反求焦距后自动填写。")
+        self.probe_edit.textChanged.connect(self.mark_dirty)
+        sampling_form.addRow("指定观察面", self.probe_edit)
         self.manual_m2_inputs = {}
         for axis in "xy":
             editor = QLineEdit()
@@ -360,25 +374,28 @@ class MainWindow(QMainWindow):
     def _build_elements(self, left_layout):
         element_box = QGroupBox("光路元件")
         el = QVBoxLayout(element_box)
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["类型", "位置", "参数", "名称", "启用", "口径"])
-        self.table.setAlternatingRowColors(True)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.verticalHeader().hide()
-        self.table.setMinimumHeight(125)
-        self.table.setMaximumHeight(220)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        tools = QHBoxLayout()
+        self.element_button = button("元件设置", self.edit_element)
+        self.design_button = button("反求焦距", self.design_lens)
+        self.design_button.setObjectName("accentTool")
+        self.design_button.setToolTip("按指定观察面和目标 1/e² 半径，反求单片理想透镜的焦距。")
+        tools.addWidget(self.element_button)
+        tools.addWidget(self.design_button)
+        el.addLayout(tools)
+        self.table = ElementTable()
         self.table.itemChanged.connect(self.element_changed)
+        self.table.itemSelectionChanged.connect(self.update_element_hint)
+        self.table.cellDoubleClicked.connect(lambda row, col: self.edit_element() if col == 0 else None)
         el.addWidget(self.table)
         row = QHBoxLayout()
         row.addWidget(button("＋透镜", lambda: self.add_element("lens")))
         row.addWidget(button("＋光阑", lambda: self.add_element("aperture")))
         row.addWidget(button("移除选中", self.remove_element))
         el.addLayout(row)
-        hint = QLabel("位置、参数和口径均用 mm。参数为焦距或光阑直径。\n透镜口径留空表示不限，同位置按列表顺序执行。")
-        hint.setWordWrap(True)
-        hint.setStyleSheet("color:#64748b;font-size:10px;")
-        el.addWidget(hint)
+        self.element_hint = WrappingLabel()
+        self.element_hint.setStyleSheet("color:#48637a;font-size:11px;")
+        self.element_hint.setWordWrap(True)
+        el.addWidget(self.element_hint)
         left_layout.addWidget(element_box)
         return element_box
 
@@ -415,7 +432,7 @@ class MainWindow(QMainWindow):
         rv.setContentsMargins(0, 0, 0, 0)
         self._build_metrics(rv)
         main_views = self._build_main_views()
-        views = QSplitter(Qt.Vertical)
+        views = QSplitter(Qt.Horizontal)
         views.setChildrenCollapsible(False)
         upper = QWidget()
         upper_layout = QVBoxLayout(upper)
@@ -426,8 +443,10 @@ class MainWindow(QMainWindow):
         self._build_observer()
         self._build_analysis_tabs()
         views.addWidget(self.bottom)
-        views.setStretchFactor(0, 5)
-        views.setStretchFactor(1, 3)
+        # 700 高度下保留完整图表空间。A/B 仍独占右侧，轴向曲线与观察面并列。
+        upper.setMinimumWidth(300)
+        self.bottom.setMinimumWidth(338)
+        views.setSizes([460, 600])
         self.main_views = main_views
         self.workspace_views = views
         rv.addWidget(views, 1)
@@ -447,9 +466,26 @@ class MainWindow(QMainWindow):
             self.cards.append(card)
             metrics.addWidget(card)
         rv.addLayout(metrics)
+        strip = QHBoxLayout()
+        self.diagnostic_button = button("光场诊断", self.show_diagnostics)
+        self.diagnostic_button.setObjectName("accentTool")
+        self.diagnostic_button.setEnabled(False)
+        self.diagnostic_button.setToolTip("查看焦面面积估计、分辨率、采样提示和每个元件截去的能量。")
+        self.quality_line = QLabel("计算后可检查分辨率、截光与焦面读数")
+        self.quality_line.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.quality_line.setStyleSheet("color:#36576f;font-size:12px;")
+        self.probe_button = button("指定观察面", self.locate_probe)
+        self.probe_button.hide()
+        strip.addWidget(self.diagnostic_button)
+        strip.addWidget(self.quality_line, 1)
+        strip.addWidget(self.probe_button)
+        rv.addLayout(strip)
         self.axis_summary = QGroupBox("双轴光束指标 · 固定 x/y 投影")
+        self.axis_summary.setStyleSheet("QGroupBox {padding:24px 8px 4px;} QGroupBox::title {top:5px;}")
         self.axis_summary.setToolTip("表中复场 M² 由相干输入光场计算；最小直径取最后启用元件后的已计算观察面。")
         axis_layout = QGridLayout(self.axis_summary)
+        axis_layout.setVerticalSpacing(2)
+        axis_layout.setContentsMargins(5, 3, 5, 4)
         for col, title in enumerate(("方向", "复场入射 M²", "最小 D4σ / μm", "最小值 z / mm", "出射半角 / mrad")):
             axis_layout.addWidget(QLabel(title), 0, col)
         self.axis_values = {}
@@ -513,7 +549,7 @@ class MainWindow(QMainWindow):
         self.tabs.setTabToolTip(4, "按当前观察面在 CPU 重算复场，低于峰值 −60 dB 的区域隐藏。")
         self.tabs.setMinimumWidth(300)
         self.tabs.currentChanged.connect(self.draw_plane)
-        self.tabs.setCornerWidget(button("导出此图", lambda: self.export_named(PLANE_KEYS[self.tabs.currentIndex()])))
+        self.tabs.setCornerWidget(button("导出此图", lambda: self.start_image_export(PLANE_KEYS[self.tabs.currentIndex()])))
         main_views.addWidget(self.tabs)
         main_views.setSizes([590, 530])
         return main_views
@@ -582,13 +618,15 @@ class MainWindow(QMainWindow):
         longitudinal_tools.addWidget(self.longitudinal_axis)
         longitudinal_tools.addWidget(button("生成纵向强度图", self.show_longitudinal))
         self.longitudinal_note = QLabel("点击热图可定位观察屏")
+        self.longitudinal_note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.longitudinal_note.setToolTip("点击已生成的纵向图可定位观察面")
         longitudinal_tools.addWidget(self.longitudinal_note, 1)
         longitudinal_layout.addLayout(longitudinal_tools)
         self.longitudinal_plot = PlotCanvas()
         self.longitudinal_plot.mpl_connect("button_press_event", self.locate_longitudinal_plane)
         longitudinal_layout.addWidget(self.longitudinal_plot, 1)
         self.bottom.addTab(longitudinal_panel, "纵向强度")
-        self.bottom.setCornerWidget(button("导出本页", self.export_bottom))
+        self.bottom.setCornerWidget(button("导出本页", lambda: self.export_bottom(background=True)))
         self.workspace_pages = {1: 0, 2: 1}
         self.bottom.currentChanged.connect(lambda _: self.update_workspace_views())
         self.bottom.setMinimumHeight(200)
@@ -606,7 +644,11 @@ class MainWindow(QMainWindow):
         for key, label in PLOT_LABELS.items():
             self.export_target.addItem(label, key)
         exports.addWidget(self.export_target)
-        exports.addWidget(button("导出图片", self.export_plot))
+        self.export_image_button = button("导出图片", lambda: self.start_image_export(self.export_target.currentData()))
+        self.stop_export_button = button("取消导出", self.cancel_export)
+        self.stop_export_button.hide()
+        exports.addWidget(self.export_image_button)
+        exports.addWidget(self.stop_export_button)
         rv.addLayout(exports)
 
     def change_workspace(self, index):
@@ -762,6 +804,8 @@ class MainWindow(QMainWindow):
             except ValueError:
                 self.dirty = True
             self.compare_revision = None
+            if hasattr(self, "diagnostic_button"):
+                self.refresh_diagnosis()
             if hasattr(self, "compare_button"):
                 self.compare_button.setText("计算 B 并比较")
                 self.clear_comparison()
@@ -820,6 +864,7 @@ class MainWindow(QMainWindow):
             for axis, editor in self.manual_m2_inputs.items():
                 value = getattr(p, f"input_m2_{axis}")
                 editor.setText("" if value is None else str(value))
+            self.probe_edit.setText(millimeters(p.probe_z) if p.probe_z is not None else "")
             self.samples.setValue(p.samples)
             self.memory_limit.setValue(p.memory_limit_mib)
             self.focus_refinement.setValue(p.focus_refinement)
@@ -840,6 +885,7 @@ class MainWindow(QMainWindow):
         finally:
             self.loading = False
         self.refresh_targets()
+        self.update_element_hint()
         self.saved_project = self.read_project(validate=False)
         self.mark_dirty()
 
@@ -851,7 +897,10 @@ class MainWindow(QMainWindow):
         self.sampling_info.setText(f"完整计算：Δx={dx:.3f} μm，Δz={dz:.3f} mm。\n自动预览最多 256×256 / 33 点；精细结果请点完整计算。")
         try:
             p = self.read_project(validate=False)
-            if not np.isfinite(p.length) or p.length <= 0 or any(not np.isfinite(e.z) for e in p.elements):
+            if (not np.isfinite(p.length) or p.length <= 0
+                    or (p.probe_z is not None and not 0 <= p.probe_z <= p.length)
+                    or any(not np.isfinite(e.z) or (e.enabled and not 0 <= e.z <= p.length)
+                           for e in p.elements)):
                 raise ValueError()
             estimate = estimate_memory(p)
         except (ValueError, AttributeError):
@@ -919,29 +968,67 @@ class MainWindow(QMainWindow):
         self.mark_dirty()
 
     def insert_element(self, e):
-        def millimeters(value):
-            # 通过十进制数移位，保持米制数值往返转换的精度。
-            return format(Decimal(str(value)).scaleb(3), "f")
+        self.table.set_element(self.table.rowCount(), e)
+        if not self.loading:
+            self.table.selectRow(self.table.rowCount()-1)
+            self.update_element_hint()
+            self.mark_dirty()
 
-        row = self.table.rowCount()
-        self.table.insertRow(row)
-        for col, text in enumerate(("透镜" if e.kind == "lens" else "光阑", millimeters(e.z),
-                                    millimeters(e.value), e.label)):
-            item = QTableWidgetItem(text)
-            if col == 0:
-                item.setFlags(item.flags() & ~Qt.ItemIsEditable)
-            self.table.setItem(row, col, item)
-        enabled = QTableWidgetItem()
-        enabled.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable | Qt.ItemIsSelectable)
-        enabled.setCheckState(Qt.Checked if e.enabled else Qt.Unchecked)
-        self.table.setItem(row, 4, enabled)
-        diameter = QTableWidgetItem("" if e.clear_diameter is None else millimeters(e.clear_diameter))
-        if e.kind != "lens":
-            diameter.setFlags(diameter.flags() & ~Qt.ItemIsEditable)
-        self.table.setItem(row, 5, diameter)
+    def update_element_hint(self):
+        if not self.loading:
+            self.element_hint.setText(self.table.description())
+            self.element_button.setEnabled(self.table.selected_index() >= 0)
+
+    def edit_element(self):
+        row = self.table.selected_index()
+        if row < 0:
+            return
+        try:
+            dialog = ElementDialog(self, self.read_project(validate=False), row)
+        except ValueError as exc:
+            self.show_error(str(exc))
+            return
+        if dialog.exec() and dialog.element is not None:
+            self.apply_element(row, dialog.element)
+        dialog.deleteLater()
+
+    def apply_element(self, row, element):
+        target = self.scan_target.currentData()
+        follow = self.scan_default_range == (self.scan_low.value(), self.scan_high.value())
+        self.table.set_element(row, element)
+        self.table.selectRow(row)
+        self.refresh_targets(keep_row=target)
+        if target == row and follow:
+            self.scan_defaults()
+        self.update_element_hint()
+        self.mark_dirty()
+
+    def design_lens(self):
+        if self.job and self.job.isRunning() and self.job.kind != "preview":
+            self.status.setText("请等待当前任务完成或取消后再反求焦距。")
+            return
+        try:
+            project = self.read_project()
+        except ValueError as exc:
+            self.show_error(str(exc))
+            return
+        dialog = DesignDialog(self, project)
+        if dialog.exec() and dialog.choice is not None:
+            row = dialog.design.lens_index
+            element = project.elements[row]
+            focal = dialog.choice.focal_length
+            if focal is None:
+                element.enabled = False
+            else:
+                element.value = focal
+            with QSignalBlocker(self.probe_edit):
+                self.probe_edit.setText(millimeters(dialog.design.target_z))
+            self.apply_element(row, element)
+            self.workspace.setCurrentIndex(0)
+            self.compute()
+        dialog.deleteLater()
 
     def read_project(self, validate=True):
-        elements = []
         modes = []
         try:
             for row in range(self.mode_table.rowCount()):
@@ -950,16 +1037,14 @@ class MainWindow(QMainWindow):
                                   float(self.mode_table.item(row, 3).text()), float(self.mode_table.item(row, 4).text())))
         except (ValueError, AttributeError) as exc:
             raise ValueError("模式阶数须为整数，振幅与相位须为数值") from exc
+        elements = self.table.read_elements()
         try:
-            for row in range(self.table.rowCount()):
-                diameter = self.table.item(row, 5).text().strip()
-                elements.append(Element("lens" if self.table.item(row, 0).text() == "透镜" else "aperture",
-                    float(Decimal(self.table.item(row, 1).text()).scaleb(-3)),
-                    float(Decimal(self.table.item(row, 2).text()).scaleb(-3)),
-                    self.table.item(row, 3).text(), self.table.item(row, 4).checkState() == Qt.Checked,
-                    float(Decimal(diameter).scaleb(-3)) if diameter else None))
-        except (ValueError, AttributeError, DecimalException) as exc:
-            raise ValueError("元件位置与焦距/直径须为数值，透镜口径可留空") from exc
+            text = self.probe_edit.text().strip()
+            probe = float(Decimal(text).scaleb(-3)) if text else None
+            if probe is not None and not np.isfinite(probe):
+                raise ValueError()
+        except (ValueError, DecimalException, OverflowError) as exc:
+            raise ValueError("指定观察面请输入有限的 z 坐标，单位为 mm，或留空") from exc
         source = [self.loaded_values[widget] if widget in self.loaded_values else
                   float(Decimal(str(widget.value())) / int(scale))
                   for widget, _, _, scale, _ in self.source_fields]
@@ -973,7 +1058,7 @@ class MainWindow(QMainWindow):
         project = Project(self.project_name, *source,
                        int(self.grid.currentText()), self.samples.value(), elements, self.focus_refinement.value(),
                        modes=modes, memory_limit_mib=self.memory_limit.value(), storage_mode=self.storage_mode.currentData(),
-                       **manual_m2)
+                       probe_z=probe, **manual_m2)
         return project.validate() if validate else project
 
     def add_element(self, kind):
@@ -999,6 +1084,7 @@ class MainWindow(QMainWindow):
             elif selected is not None and selected > row:
                 selected -= 1
             self.table.removeRow(row)
+            self.update_element_hint()
             self.mark_dirty()
             self.refresh_targets(keep_row=selected)
 
@@ -1280,6 +1366,7 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             sections.append("记录保存失败：" + str(exc))
         self.last_convergence = result
+        self.refresh_diagnosis()
         self.convergence_text = "\n\n".join([*sections, result.get("image_comparison", ""), result["note"]])
         self.convergence_report_button.setEnabled(True)
         self.status.setText("焦区 r86 等收敛指标已计算，点击「查看结果」查看基准、加密值及记录路径。")
@@ -1332,14 +1419,39 @@ class MainWindow(QMainWindow):
         self.manual_m2_summary.setText("手动输入参考（忽略截光）\n" + " ｜ ".join(lines) if lines else "")
         self.manual_m2_summary.setVisible(bool(lines))
 
+        self.refresh_diagnosis()
         if changed:
             self.plane_slider.blockSignals(True)
             self.plane_slider.setRange(0, len(result.z)-1)
-            self.plane_slider.setValue(k)
+            self.plane_slider.setValue(k if result.project.probe_z is None else
+                                       int(np.searchsorted(result.z, result.project.probe_z)))
             self.plane_slider.blockSignals(False)
             self.draw_plane()
         self.status.setText("；".join(result.warnings) if result.warnings else
                             "计算完成 · 采样诊断无明显异常；尚需网格与窗口收敛验证 · 高斯与 r86 指标不同")
+
+    def refresh_diagnosis(self):
+        info = diagnosis(self.result, self.last_convergence, self.dirty)
+        self.diagnostic_button.setText("光场诊断  ·  " + info.state)
+        self.diagnostic_button.setEnabled(self.result is not None)
+        self.diagnostic_button.setObjectName("cautionTool" if info.caution else "accentTool")
+        self.diagnostic_button.style().polish(self.diagnostic_button)
+        self.quality_line.setText(info.summary)
+        self.quality_line.setToolTip(info.summary)
+        probe = self.result.project.probe_z if self.result is not None else None
+        self.probe_button.setVisible(probe is not None)
+        if probe is not None:
+            self.probe_button.setText(f"指定面 {probe*1e3:.6g} mm")
+
+    def show_diagnostics(self):
+        if self.result is not None:
+            dialog = DiagnosticDialog(self, self.result, self.last_convergence, self.dirty)
+            dialog.exec()
+            dialog.deleteLater()
+
+    def locate_probe(self):
+        if self.result is not None and self.result.project.probe_z is not None:
+            self.plane_slider.setValue(int(np.searchsorted(self.result.z, self.result.project.probe_z)))
 
     def draw_plane(self, *_):
         if self.result is None:
@@ -1721,24 +1833,71 @@ class MainWindow(QMainWindow):
         finally:
             self.export_target.setCurrentIndex(previous)
 
-    def export_bottom(self):
+    def export_bottom(self, *, background=False):
         """数据表导出 CSV，其余页导出所见图像。"""
         if self.bottom.currentIndex() == 2:
             self.export_data(scan=True)
         else:
-            self.export_named(("beam","scan","scan","compare","longitudinal")[self.bottom.currentIndex()])
+            key = ("beam", "scan", "scan", "compare", "longitudinal")[self.bottom.currentIndex()]
+            if background:
+                self.start_image_export(key)
+            else:
+                self.export_named(key)
 
-    def export_plot(self):
-        """先锁定选择时的数据和轴范围，确认路径后再创建导出画布。"""
+    def start_image_export(self, key):
+        self.export_plot(key=key, background=True)
+
+    def export_plot(self, *, key=None, background=False):
+        """按钮异步导出，脚本与自动验收可同步等待指定文件。"""
+        if self.export_task:
+            self.status.setText("已有图片正在导出，请稍候或取消导出。")
+            return
         try:
-            snapshot = capture_plot(self, self.export_target.currentData())
+            snapshot = capture_plot(self, key or self.export_target.currentData())
             path = self.choose_path("导出" + snapshot.label, snapshot.filename,
                                     "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)")
-            if path:
+            if not path or self.closing:
+                return
+            if not background:
                 saved = snapshot.save(path)
                 self.status.setText(f"已导出白底{snapshot.label}：{saved}")
+                return
+            task = ExportTask(snapshot, path)
+            task.start()
+            self.export_task = task
+            self.set_export_busy(True)
+            self.status.setText(f"正在后台导出{snapshot.label}，可继续查看其他观察面。")
+            self.export_timer.start()
         except Exception as exc:
             self.show_error(str(exc))
+
+    def set_export_busy(self, busy):
+        for widget in (self.export_image_button, self.tabs.cornerWidget(), self.bottom.cornerWidget()):
+            widget.setEnabled(not busy)
+        self.export_image_button.setVisible(not busy)
+        self.stop_export_button.setVisible(busy)
+        self.stop_export_button.setEnabled(busy)
+
+    def cancel_export(self):
+        if self.export_task is not None:
+            self.export_task.cancel()
+            self.stop_export_button.setEnabled(False)
+            self.status.setText("正在取消图片导出…")
+
+    def poll_export(self):
+        task = self.export_task
+        if task is None or task.is_alive():
+            return
+        self.export_task = None
+        self.export_timer.stop()
+        self.set_export_busy(False)
+        if task.error:
+            self.status.setText("图片导出失败")
+            self.show_error(task.error)
+        elif task.saved:
+            self.status.setText(f"已导出图片：{task.saved}")
+        else:
+            self.status.setText("图片导出已取消。")
 
     def screenshot(self):
         if self.result is None:
@@ -1771,6 +1930,9 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.closing = True
+        self.export_timer.stop()
+        if self.export_task is not None:
+            self.export_task.cancel()
         self.phase_timer.stop()
         self.analysis.close()
         self.preview_timer.stop()

@@ -19,6 +19,7 @@ from . import __version__
 import numpy as np
 from scipy.fft import fft2, ifft2, fftfreq, fftshift
 from .model import Project
+from .metrology import fold_energy, measure_spot
 from .memory import estimate_memory
 from .storage import allocate_intensity, checkpoint_intensity, csv_export_paths, write_export_bundle
 from .backend import Backend, array_module, select_backend, invalidate_cuda
@@ -26,14 +27,14 @@ from bisect import bisect_right
 from functools import lru_cache
 
 
-ALGORITHM_VERSION = "fresnel-coherent-modes-d4sigma-v3"
+ALGORITHM_VERSION = "fresnel-pupil-zernike-d4sigma-v4"
 
 
 def source_fingerprint():
     """记录加载时的源码摘要；冻结程序可能没有独立源文件，明确返回未知。"""
     digest = hashlib.sha256()
     try:
-        for name in ("optics.py", "model.py", "backend.py"):
+        for name in ("optics.py", "model.py", "backend.py", "metrology.py"):
             digest.update((Path(__file__).parent / name).read_bytes())
     except OSError:
         return None
@@ -114,8 +115,8 @@ def _manual_m2_axes(project, positions):
 
 def coordinates(p):
     x = (np.arange(p.grid) - p.grid // 2) * (p.window / p.grid)
-    xx, yy = np.meshgrid(x, x)
-    return x, xx**2 + yy**2
+    squared = x*x
+    return x, np.add.outer(squared, squared)
 
 
 def initial_field(p, r2, *, amplitude_scale=1.0):
@@ -171,7 +172,29 @@ def fresnel(field, wavelength, dx, distance):
     return ifft2(fft2(field) * phase)
 
 
+class _RadialOrder:
+    """CPU 各观察面共享半径顺序。只折叠同半径能量，不要求光场具有对称性。"""
+
+    def __init__(self, radii):
+        m = len(radii) // 2
+        quadrant = radii[m::-1, m::-1].ravel()
+        self.indices = np.argsort(quadrant)
+        self.radii = quadrant[self.indices]
+
+    def __call__(self, intensity, fraction=.86):
+        data = fold_energy(intensity).ravel()[self.indices]
+        np.cumsum(data, out=data)
+        if not math.isfinite(data[-1]) or data[-1] <= 0:
+            raise ValueError("光场能量为零或无效，请检查光阑与采样")
+        i = min(len(data)-1, int(np.searchsorted(data, fraction * data[-1])))
+        return float(self.radii[i])
+
+
 def encircled_radius(intensity, radii, fraction=.86, order=None):
+    if isinstance(order, _RadialOrder):
+        if not 0 < fraction < 1:
+            raise ValueError("包围能量比例须在 0 与 1 之间")
+        return order(intensity, fraction)
     xp = array_module(intensity)
     energy = xp.asarray(intensity).ravel()
     if not bool(xp.isfinite(energy).all()) or float(energy.sum()) <= 0:
@@ -245,6 +268,7 @@ class Result:
     focus: dict = field(default_factory=dict)
     provenance: dict = field(default_factory=dict)
     beam_axes: dict = field(default_factory=dict)
+    elements: list[dict] = field(default_factory=list)
 
     @property
     def focus_index(self):
@@ -271,11 +295,15 @@ class Propagation:
         self.fields = [value]
         self.spectra = [None]
         self.warnings = []
+        self.elements = []
         dx = project.window / project.grid
         f = self.fft.fftfreq(project.grid, dx)
         # 方形等距网格的菲涅耳传递函数可分离，两个方向共用一条频率轴。
         self.axis_phase_rate = -1j * np.pi * project.wavelength * f**2
-        for element in project.ordered():
+        throughput = 1.
+        for row, element in sorted(enumerate(project.elements), key=lambda entry: entry[1].z):
+            if not element.enabled:
+                continue
             check_cancel(cancel)
             value = self.at(element.z)
             if only_last:
@@ -283,16 +311,45 @@ class Propagation:
                 self.starts.clear()
                 self.fields.clear()
                 self.spectra.clear()
+            xp = self.xp
             diameter = element.value if element.kind == "aperture" else element.clear_diameter
+            ratio = 1.
             if diameter is not None:
                 if diameter / dx < 12:
                     self.warnings.append(f"{element.label} 孔径不足 12 像素：请加密网格")
+                incident = float(xp.sum(abs(value)**2))
                 value *= r2 <= (diameter / 2)**2
+                ratio = float(xp.sum(abs(value)**2)) / incident if incident > 0 else 0.
+                ratio = min(1., ratio)
+            self.elements.append({
+                "row": row, "kind": element.kind, "label": element.label, "z_m": element.z,
+                "diameter_m": diameter, "diameter_px": diameter / dx if diameter else None,
+                "spherical_waves": element.spherical_waves, "throughput": ratio,
+                "lost_fraction": throughput * (1. - ratio)})
+            throughput *= ratio
             if element.kind == "lens":
-                illuminated = self.xp.sqrt(r2)[abs(value)**2 > abs(value).max()**2 * 1e-5]
-                if illuminated.size and float(illuminated.max()) * 2 * dx > project.wavelength * abs(element.value):
+                power = abs(value)**2
+                illuminated = xp.where(power > power.max() * 1e-5, r2, 0.)
+                extent = math.sqrt(float(illuminated.max()))
+                del power, illuminated
+                slope = extent / (project.wavelength * abs(element.value))
+                phase = -np.pi * r2 / (project.wavelength * element.value)
+                if element.spherical_waves:
+                    # 均匀单位圆瞳上的 Z₄⁰，正系数增加光程。孔径外截零，避免高阶项溢出。
+                    radius = diameter / 2
+                    if radius**2 == 0 or not math.isfinite(2*np.pi*math.sqrt(5)*element.spherical_waves):
+                        raise ValueError("球差系数或口径超出可计算范围")
+                    u = xp.minimum(r2 / radius**2, 1.)
+                    amplitude = math.sqrt(5) * element.spherical_waves
+                    phase += 2*np.pi*amplitude*(6*u*(u-1) + 1)
+                    del u
+                    # |dZ₄⁰/dρ| ≤ 12√5，保守检查透镜与球差相位叠加后的采样。
+                    slope += 12 * abs(amplitude) / radius
+                    self.warnings.append(f"{element.label} 含初级球差，理想高斯及手动 M² 参考未计入像差")
+                if 2 * dx * slope > 1:
                     self.warnings.append(f"{element.label} 透镜相位采样偏粗：请加密网格")
-                value *= self.xp.exp(-1j * np.pi * r2 / (project.wavelength * element.value))
+                value *= xp.exp(1j * phase)
+                del phase
             self.starts.append(element.z)
             self.fields.append(value)
             self.spectra.append(None)
@@ -312,6 +369,9 @@ class Propagation:
         axis_phase = self.xp.exp(self.axis_phase_rate * distance)
         spectrum = self.spectra[i] * axis_phase[None, :]
         spectrum *= axis_phase[:, None]
+        if self.fft is scipy.fft:
+            # spectrum 是本次传播的临时复场，区段的频谱缓存未被修改。
+            return self.fft.ifft2(spectrum, overwrite_x=True)
         return self.fft.ifft2(spectrum)
 
 
@@ -462,7 +522,7 @@ def _simulate(project, cancel, progress, engine):
             warnings.append("手动 M² 参考按理想薄透镜传播，忽略光阑和透镜口径造成的截光与衍射")
     if len(p.modes) != 1 or p.modes[0].n or p.modes[0].m:
         warnings.append("高阶/相干叠加输入：高斯 w、束腰与 θ 仅为基模包络参考，可查看 r86、θ86 和双轴二阶矩")
-    order = xp.argsort(rr.ravel())
+    order = _RadialOrder(rr) if xp is np else xp.argsort(rr.ravel())
     border = xp.ones(r2.shape, bool)
     border[8:-8, 8:-8] = False
     last_element_field = propagation.fields[-1]
@@ -482,7 +542,7 @@ def _simulate(project, cancel, progress, engine):
     frequencies = transforms.fftshift(transforms.fftfreq(p.grid, dx)) * p.wavelength
     angular_r = xp.sqrt(frequencies[:, None]**2 + frequencies[None, :]**2)
     angular_i = abs(transforms.fftshift(transforms.fft2(last_element_field)))**2
-    theta = encircled_radius(angular_i, angular_r)
+    theta = encircled_radius(angular_i, angular_r, order=_RadialOrder(angular_r) if xp is np else None)
     angular_sigmas = _projected_sigmas(engine.host(frequencies), angular_i, engine)
     if theta > .7 * p.wavelength / (2 * dx):
         warnings.append("远场角谱接近采样边界：θ86 可能欠采样")
@@ -509,6 +569,9 @@ def _simulate(project, cancel, progress, engine):
     reference["manual_m2_axes"] = _manual_m2_axes(p, zs)
     result = Result(p, zs, x, images[:len(zs)], analytic(p, zs), sizes, np.asarray(powers),
                     theta, reference, list(dict.fromkeys(warnings)), focus, calculation_provenance())
+    result.elements = propagation.elements
+    check_cancel(cancel)
+    result.focus["spot"] = measure_spot(result.intensity[result.focus_index], x)
     start = int(np.searchsorted(zs, propagation.starts[-1]))
     for axis, diameters, angular_sigma in zip("xy", 4 * np.asarray(spatial_sigmas).T, angular_sigmas):
         index = start + int(np.argmin(diameters[start:]))
@@ -615,16 +678,25 @@ def grid_radial_energy(intensity, x):
     m = n // 2
     if n % 2 or x[m] != 0 or not np.array_equal(x[1:m], -x[:m:-1]):
         return radial_energy(intensity, np.sqrt(np.add.outer(x**2, x**2)))
-    # 原网格覆盖 [-m, m-1]。零坐标和负边界都只出现一次，内点另有镜像。
-    image = np.asarray(intensity)
-    folded = np.array(image[m::-1, m::-1], dtype=float, copy=True)
-    folded[1:m, :] += image[m+1:, m::-1]
-    folded[:, 1:m] += image[m::-1, m+1:]
-    folded[1:m, 1:m] += image[m+1:, m+1:]
+    folded = fold_energy(np.asarray(intensity))
     squared = x[m::-1]**2
     radii = np.add.outer(squared, squared)
     np.sqrt(radii, out=radii)
     return radial_energy(folded, radii)
+
+
+def probe_summary(result):
+    """指定面来自传播网格的实际读数；1/e² 半径与 2σ 只在理想基模下等价。"""
+    z = result.project.probe_z
+    if z is None:
+        return None
+    index = int(np.searchsorted(result.z, z))
+    if index == len(result.z) or result.z[index] != z:
+        return None
+    return {"z_m": float(z), "r86_m": float(result.r86[index]),
+            "transmission": float(result.transmission[index]),
+            "diameter_x_m": float(result.beam_axes["x"]["diameter_m"][index]),
+            "diameter_y_m": float(result.beam_axes["y"]["diameter_m"][index])}
 
 
 def result_summary(result, *, focus_energy=None):
@@ -639,7 +711,9 @@ def result_summary(result, *, focus_energy=None):
     quality = {"r50_m": float(radii[np.searchsorted(energy, .5)]),
                "r95_m": float(radii[np.searchsorted(energy, .95)]),
                "energy_inside_2r86": float(np.interp(2 * result.r86[k], radii, energy))}
-    return {"quality": quality, "provenance": result.provenance, "endpoint_r86_m": float(result.r86[-1]), "focus_r86_m": float(result.r86[k]),
+    return {"quality": quality, "probe": probe_summary(result),
+            "area_r86_m": result.focus["spot"]["area_radius_m"],
+            "elements": result.elements, "provenance": result.provenance, "endpoint_r86_m": float(result.r86[-1]), "focus_r86_m": float(result.r86[k]),
             "focus_z_m": float(result.z[k]), "theta86_rad": result.theta86,
             "beam_axes": {axis: {**values, "diameter_m": values["diameter_m"].tolist()}
                           for axis, values in result.beam_axes.items()},
@@ -742,7 +816,7 @@ def convergence(project, cancel=None, backend="cpu"):
     if summaries is None:
         summaries, changes, _ = calculate_variants("cpu")
     base = summaries["base"]
-    metrics = (("endpoint_r86_m", "endpoint_r86_absolute_m"), ("focus_r86_m", "focus_r86_absolute_m"),
+    metrics = (("area_r86_m", "area_r86_absolute_m"), ("endpoint_r86_m", "endpoint_r86_absolute_m"), ("focus_r86_m", "focus_r86_absolute_m"),
                ("theta86_rad", "theta86_absolute_rad"), ("transmission", "transmission_absolute"))
     axes_metrics = (("half_angle_rad", "half_angle_absolute_rad"), ("min_diameter_m", "min_diameter_absolute_m"))
     for name in ("grid", "window", "axial"):
@@ -771,25 +845,33 @@ def convergence(project, cancel=None, backend="cpu"):
             "note": "分别比较网格、等间距扩大窗口及轴向细化。基准值为零时，相对变化不可定义。结果变化不是严格误差界，也不自动构成精度认证。"}
 
 
+def matching_report(result, convergence_report):
+    """仅关联项目、源码和实际后端匹配的计算，避免把完整对照附在快速预览上。"""
+    if (not convergence_report or convergence_report.get("algorithm_version") != ALGORITHM_VERSION
+            or result.provenance.get("quality") == "preview"):
+        return None
+    base = convergence_report.get("variants", {}).get("base", {})
+    source = base.get("provenance", {})
+    expected = source.get("backend", {})
+    backend = result.provenance.get("backend", {})
+    if (base.get("project") == asdict(result.project)
+            and source.get("source_sha256") == result.provenance.get("source_sha256")
+            and all(k in backend and backend[k] == expected.get(k) for k in ("used", "device", "precision"))):
+        return convergence_report
+    return None
+
+
 def result_metadata(result, convergence_report=None, *, focus_energy=None):
     """导出结果摘要，仅关联匹配项目、源码和实际求解后端的收敛记录。"""
-    matching = False
-    if convergence_report is not None and convergence_report.get("algorithm_version") == ALGORITHM_VERSION:
-        base = convergence_report["variants"]["base"]
-        base_provenance = base.get("provenance", {})
-        base_backend = base_provenance.get("backend", {})
-        backend = result.provenance.get("backend", {})
-        matching = (
-            base["project"] == asdict(result.project)
-            and base_provenance.get("source_sha256") == result.provenance.get("source_sha256")
-            and all(field in backend and backend[field] == base_backend.get(field)
-                    for field in ("used", "device", "precision"))
-        )
     return {"schema_version": 2, "software_version": __version__, "algorithm_version": ALGORITHM_VERSION,
             "python": platform.python_version(), "numpy": np.__version__, "units": "SI",
             "project": asdict(result.project), "provenance": result.provenance,
             "metrics": result_summary(result, focus_energy=focus_energy),
-            "definitions": {"gaussian_w_m": "无截断理想高斯强度 1/e² 半径参考",
+            "definitions": {"probe": "指定 z 上的数值强度读数。diameter_x_m、diameter_y_m 为各轴 4σ 全直径。",
+                            "elements": "按传播顺序列出启用元件。row 从零开始。throughput 为元件出入能量比，lost_fraction 为相对总入射能量的损失。",
+                            "spherical_waves": "单位圆瞳上正交归一的初级球差 Z₄⁰ 系数，以当前波长为单位，正值表示光程增加。",
+                            "spot": "离散最小 r86 所在面。area_radius_m 假设各像素内强度均匀。lower_m 和 upper_m 仅为同一采样图的几何范围，不是物理误差界。",
+                            "gaussian_w_m": "无截断理想高斯强度 1/e² 半径参考",
                             "r86_m": "以光轴为圆心的 86% 包围能量半径",
                             "theta86_rad": "末个启用元件出射角谱的 86% 包围能量半角",
                             "beam_axes": "固定实验室 x/y 投影，全部光斑共同按质心计算，未旋转至主轴",
@@ -803,7 +885,7 @@ def result_metadata(result, convergence_report=None, *, focus_energy=None):
                             "input_amplitude_scale": "求解时所有输入振幅除以此系数",
                             "input_power_integral": "按求解时的振幅尺度计算，和保存的强度处于同一尺度"},
             "reference": result.reference, "warnings": result.warnings,
-            "convergence": convergence_report if matching else None,
+            "convergence": matching_report(result, convergence_report),
             "precision_status": "需复核采样与模型边界"}
 
 

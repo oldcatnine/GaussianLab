@@ -9,9 +9,38 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 from . import __version__
 from .model import Mode, preset, save_project, load_project
-from .optics import simulate, scan, export_csv
+from .optics import simulate, scan, export_csv, probe_summary
+from .design import solve_lens
 from .gui import MainWindow, Job
 from .backend import preview_project
+
+
+def check_lens_design(backend):
+    """两支反求解逐个回代传播，同时验证指定面、球差和能量记录。"""
+    project = preset("单透镜聚焦")
+    project.grid, project.samples = 512, 17
+    project.probe_z = .22
+    design = solve_lens(project, project.probe_z, .0001)
+    assert len(design.solutions) == 2
+    lens = project.elements[design.lens_index]
+    measured = []
+    for solution in design.solutions:
+        lens.value = solution.focal_length
+        result = simulate(project, backend=backend)
+        assert result.provenance["backend"]["used"] == backend
+        probe = probe_summary(result)
+        assert probe["z_m"] == project.probe_z
+        radius = probe["diameter_x_m"] / 2
+        assert abs(radius - design.target_radius) < 1e-9, radius
+        measured.append({"f_m": lens.value, "radius_m": radius})
+    lens.clear_diameter, lens.spherical_waves = .001, .08
+    result = simulate(project, backend=backend)
+    assert result.provenance["backend"]["used"] == backend
+    audit = result.elements[0]
+    assert .90 < audit["throughput"] < .93 and audit["spherical_waves"] == .08, audit
+    assert abs(result.transmission[-1] + audit["lost_fraction"] - 1) < 1e-8
+    assert result.focus["spot"]["area_radius_m"] > 0
+    return {"solutions": measured, "pupil": audit, "spot": result.focus["spot"]}
 
 
 def run(output: Path):
@@ -82,6 +111,19 @@ def run(output: Path):
             window.export_plot()
             assert target.is_file() and target.stat().st_size > 1000, errors
         assert not errors, errors
+        target = output / "async-spot.png"
+        window.choose_path = lambda *args, **kwargs: str(target)
+        window.start_image_export("spot")
+        assert window.export_task is not None, errors
+        deadline = time.monotonic() + 60
+        while window.export_task is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.01)
+        assert window.export_task is None and not errors, errors
+        assert target.is_file() and target.stat().st_size > 5000
+        with Image.open(target) as image:
+            image.verify()
+        report["async_export"] = target.name
         window.tabs.setCurrentIndex(3)
         app.processEvents()
         window.grab().save(str(output / "desktop-v3.png"))
@@ -132,6 +174,7 @@ def run(output: Path):
                 assert abs(axes["x"]["input_m2"] - 3) < .01 and abs(axes["y"]["input_m2"] - 5) < .01
                 assert axes["x"]["diameter_m"][0] < axes["y"]["diameter_m"][0]
                 report["asymmetric_input"] = {axis: axes[axis]["input_m2"] for axis in "xy"}
+        report["lens_design"] = check_lens_design(requested)
         report["higher_modes"] = ["HG12", "LG12"]
         report.update({"scan_points": len(rows), "scan_statuses": [row["status"] for row in rows],
                        "exported_plots": exported, "formats": ["png", "svg", "pdf"],

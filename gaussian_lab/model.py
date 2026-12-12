@@ -18,6 +18,7 @@ class Element:
     label: str = "L1"
     enabled: bool = True
     clear_diameter: float | None = None  # 透镜有效通光直径，单位为米；空值表示不限口径。
+    spherical_waves: float = 0.0  # 单位圆瞳归一化 Z₄⁰ 的有符号系数，单位为当前波长。
 
 
 @dataclass
@@ -50,6 +51,7 @@ class Project:
     # 空值沿用相干模式的自动读数，手动值用于该轴的等效二阶矩参考传播。
     input_m2_x: float | None = None
     input_m2_y: float | None = None
+    probe_z: float | None = None  # 追加的精确观察面，与均匀采样和元件面合并。
 
     def validate(self):
         if not isinstance(self.name, str):
@@ -59,6 +61,11 @@ class Project:
             raise ValueError("光源与距离参数必须为有限数值")
         if min(self.wavelength, self.waist, self.length, self.window) <= 0:
             raise ValueError("波长、束腰、传播长度和窗口必须大于零")
+        if self.probe_z is not None and (
+            type(self.probe_z) not in (int, float) or not math.isfinite(self.probe_z)
+            or not 0 <= self.probe_z <= self.length
+        ):
+            raise ValueError("指定观察面须在 0 和传播终点之间，或留空")
         for axis, value in (("x", self.input_m2_x), ("y", self.input_m2_y)):
             if value is not None and (type(value) not in (int, float) or not 1 <= value <= float_info.max):
                 raise ValueError(f"{axis} 轴手动入射 M² 须为空或大于等于 1 的有限数")
@@ -105,6 +112,10 @@ class Project:
                 or not math.isfinite(e.clear_diameter) or e.clear_diameter <= 0
             ):
                 raise ValueError("透镜有效通光直径须为空或有限正数，仅适用于透镜")
+            if type(e.spherical_waves) not in (int, float) or not math.isfinite(e.spherical_waves):
+                raise ValueError("初级球差系数须为有限数值，单位为波长")
+            if e.spherical_waves and (e.kind != "lens" or e.clear_diameter is None):
+                raise ValueError("设置初级球差需要先指定透镜的有效通光口径")
         required = self.result_storage_bytes()
         if self.storage_mode == "ram" and required > self.memory_limit_mib * 1024**2:
             raise ValueError(f"结果体积预计 {required / 1024**2:.1f} MiB，超过已设 {self.memory_limit_mib} MiB 上限；"
@@ -116,6 +127,8 @@ class Project:
         step = self.length / (self.samples - 1)
         uniform = {i: i * step for i in range(1, self.samples - 1)}
         elements = {e.z for e in self.elements if e.enabled}
+        if self.probe_z is not None:
+            elements.add(self.probe_z)
         for z in elements:
             index = round(z / step) if step else 0
             if index in uniform and math.isclose(z, uniform[index], rel_tol=8 * math.ulp(1.0)):
@@ -157,12 +170,14 @@ def project_json(project):
     """校验项目并生成包含版本、单位与参数的 JSON 文本。"""
     project.validate()
     data = asdict(project)
-    for key in ("input_m2_x", "input_m2_y"):
+    for key in ("input_m2_x", "input_m2_y", "probe_z"):
         if data[key] is None:
             del data[key]
     for element in data["elements"]:
         if element["clear_diameter"] is None:
             del element["clear_diameter"]
+        if element["spherical_waves"] == 0:
+            del element["spherical_waves"]
     return json.dumps({"schema_version": 1, "units": "SI", "project": data},
                       ensure_ascii=False, indent=2)
 

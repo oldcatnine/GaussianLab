@@ -24,6 +24,19 @@ QGroupBox::title {subcontrol-origin:margin;subcontrol-position:top left;left:13p
 QPushButton {background:#ffffff;border:1px solid #cad8e4;border-radius:7px;padding:6px 10px;}
 QPushButton:hover {background:#eff6ff;border-color:#60a5fa;}
 QPushButton:disabled {color:#94a3b8;background:#f1f5f9;}
+QDialog#opticalTool {background:#f4f8fb;}
+QLabel#toolTitle {color:#103952;font-size:19px;font-weight:700;}
+QLabel#toolHeading {color:#105766;font-size:15px;font-weight:bold;padding:3px;}
+QLabel#toolInfo {background:#e2f5f2;color:#075860;border-radius:7px;padding:8px 10px;}
+QLabel#toolWarning {background:#fff0d9;color:#8c4011;border-radius:7px;padding:8px 10px;}
+QPushButton#accentTool {background:#e3f5f3;color:#066568;border-color:#a6d9d2;font-weight:bold;}
+QPushButton#accentTool:hover {background:#ccf0ea;border-color:#078487;}
+QPushButton#cautionTool {background:#fff1dc;color:#874213;border-color:#f1cf97;font-weight:bold;}
+QPushButton#cautionTool:hover {background:#ffe9c8;border-color:#d69050;}
+QPushButton#accentTool:disabled {color:#738599;background:#eef4f7;border-color:#dae3ec;}
+QDialog#opticalTool QLineEdit {background:white;border:1px solid #bfd0dd;border-radius:6px;padding:6px;}
+QDialog#opticalTool QLineEdit:focus {border-color:#0a8e8c;}
+QDialog#opticalTool QTableWidget {selection-background-color:#d9f2ef;selection-color:#09424a;}
 QPushButton#sectionToggle {text-align:left;font-weight:bold;}
 QPushButton#sectionToggle:checked {color:#174477;background:#e8f0fc;border-color:#a7bad5;}
 QPushButton#primary {background:#007f83;border-color:#00777c;color:white;font-weight:bold;}

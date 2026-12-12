@@ -48,7 +48,8 @@ def plot_phase(plot, r, index, data):
 def difference_rows(change):
     def percent(value):
         return "基准为零" if value is None else f"{value:.3%}"
-    rows = [("焦面二维差", "focus_image_l2"), ("末面二维差", "endpoint_image_l2"),
+    rows = [("离散 r86", "focus_r86_m_relative"), ("面积估计 r86", "area_r86_m_relative"),
+            ("焦面二维差", "focus_image_l2"), ("末面二维差", "endpoint_image_l2"),
             ("x 投影差", "projection_x_l2"), ("y 投影差", "projection_y_l2")]
     values = [(title, percent(change[key])) for title, key in rows if key in change]
     for axis, metrics in change.get("beam_axes", {}).items():
