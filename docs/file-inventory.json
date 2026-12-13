@@ -285,6 +285,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.8.md",
+    "purpose": "从入口基模和焦面试算单模耦合，说明读数、容差及保存。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -755,6 +760,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.8.md",
+    "purpose": "列出单模耦合、诊断页面及投影计算限制。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -871,7 +881,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.7 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.8 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -917,6 +927,16 @@
   {
     "path": "gaussian_lab/controls.py",
     "purpose": "数值步进、滚轮保护、下拉框、展开按钮与动态换行标签。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/coupling.py",
+    "purpose": "按实际复场计算单模耦合、横向位移曲线和相对 1 dB 余量，导出光路和读数。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/coupling_view.py",
+    "purpose": "按需创建单模耦合页，管理接收参数、后台请求和曲线快照。",
     "optional_local": false
   },
   {
@@ -986,7 +1006,7 @@
   },
   {
     "path": "gaussian_lab/reference_view.py",
-    "purpose": "诊断窗口按需创建的独立核验页，处理换面取消、复算、采用与导出。",
+    "purpose": "独立核验界面和诊断曲线页面的共用导出、取消与清理。",
     "optional_local": false
   },
   {
@@ -1185,6 +1205,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_coupling.py",
+    "purpose": "用解析投影、奇模、截光、直接求和与越窗验证单模耦合。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_design.py",
     "purpose": "验证反求分支、下限、无光焦度和不适用的项目。",
     "optional_local": false
@@ -1251,7 +1276,7 @@
   },
   {
     "path": "tests/test_reference_view.py",
-    "purpose": "覆盖独立核验的换面、取消、导出、数据时效和采纳后定位。",
+    "purpose": "验证独立核验与单模耦合页切换、异步结果和数据图像导出。",
     "optional_local": false
   },
   {

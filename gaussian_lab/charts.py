@@ -419,6 +419,30 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.set_title(self._surface_title)
         self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-limit, limit), "z": (0., 1.)}
 
+    def coupling(self, shifts, x_total, y_total):
+        """两个独立方向的接收位移对照，以入射功率为共同分母。"""
+        from .coupling import LOSS_1DB
+        self.clear_data()
+        ax = self.ax = self.figure.add_subplot(111)
+        peak = max(float(np.nanmax(x_total)), float(np.nanmax(y_total)))
+        center = x_total[len(shifts)//2]
+        ax.set(xlabel="相对当前接收中心的位移 / μm", ylabel="总效率 / %",
+               ylim=(0, min(100.,max(1.,peak*1.07))), xlim=(shifts[0],shifts[-1]))
+        ax.axvline(0, lw=.9, color="#8397ab")
+        ax.plot(shifts,x_total,color=BLUE,lw=2,label="沿 x 移动")
+        ax.plot(shifts,y_total,color=ORANGE,lw=1.6,ls="--",label="沿 y 移动")
+        if center >= 1e-10:
+            ax.axhline(center*LOSS_1DB,color="#008478",ls=":",lw=1.25,label="当前值 −1 dB")
+        ax.plot(0,center,"o",color="#008478",mec="white",ms=7,clip_on=False)
+        ax.grid(color=BORDER,lw=.7,alpha=.6)
+        ax.set_axisbelow(True)
+        ax.tick_params(labelsize=8, colors=TEXT)
+        for name, spine in ax.spines.items():
+            spine.set_color(BORDER)
+            spine.set_visible(name in ("bottom","left"))
+        ax.legend(loc="lower center",bbox_to_anchor=(.5,1),borderaxespad=.05,ncol=3,fontsize=8,frameon=False)
+        self.draw_idle()
+
     def radial(self, x_mm, calculated, reference, delta_percent, wide=None, wide_delta=None):
         """参考峰值统一标尺，差值另画在共享横轴上。"""
         from matplotlib.ticker import FormatStrFormatter, MaxNLocator

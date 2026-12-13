@@ -48,7 +48,41 @@ def _text(style=""):
     return label
 
 
-class ReferenceView(QWidget):
+class DiagnosticPlotPage(QWidget):
+    """诊断曲线页面共用导出、取消、状态反馈及线程回收。"""
+
+    def _message(self, text):
+        self.feedback.setText(text)
+        self.feedback.show()
+
+    def export_plot(self):
+        if self._export:
+            if self.desk.export_task is self._export:
+                self.desk.cancel_export()
+            return
+        if self.desk.export_task:
+            self._message("工作台正在导出其他图片，请稍候。")
+            return
+        if self.report is not None:
+            self.desk.export_plot(snapshot=self.capture_plot(), background=True)
+            self._export = self.desk.export_task
+            if self._export:
+                self.image_button.setText("取消导出")
+                self._message("曲线正在后台导出，可以更换观察面或关闭诊断窗口。")
+
+    def _poll_export(self):
+        if self._export and self.desk.export_task is not self._export:
+            self._message(self.desk.status.text())
+            self._export = None
+            self.image_button.setText("导出曲线")
+            self.image_button.setEnabled(self.report is not None)
+
+    def shutdown(self):
+        self.queue.close()
+        self.result = None
+
+
+class ReferenceView(DiagnosticPlotPage):
     def __init__(self, desk, result, current_index):
         super().__init__()
         self.desk = desk
@@ -215,10 +249,6 @@ class ReferenceView(QWidget):
                        for axis, pair in axes.items())
         return PlotSnapshot("radial", data.plot_data(), limits, preview, title)
 
-    def _message(self, text):
-        self.feedback.setText(text)
-        self.feedback.show()
-
     def export_data(self):
         data = self.report
         if data is None:
@@ -233,29 +263,3 @@ class ReferenceView(QWidget):
                 self._message(f"已保存核验数据、项目和说明    {path}")
         except Exception as exc:
             self._message(f"数据导出失败    {exc}")
-
-    def export_plot(self):
-        if self._export:
-            if self.desk.export_task is self._export:
-                self.desk.cancel_export()
-            return
-        if self.desk.export_task:
-            self._message("工作台正在导出其他图片，请稍候。")
-            return
-        if self.report is not None:
-            self.desk.export_plot(snapshot=self.capture_plot(), background=True)
-            self._export = self.desk.export_task
-            if self._export:
-                self.image_button.setText("取消导出")
-                self._message("曲线正在后台导出，可以更换观察面或关闭诊断窗口。")
-
-    def _poll_export(self):
-        if self._export and self.desk.export_task is not self._export:
-            self._message(self.desk.status.text())
-            self._export = None
-            self.image_button.setText("导出曲线")
-            self.image_button.setEnabled(self.report is not None)
-
-    def shutdown(self):
-        self.queue.close()
-        self.result = None

@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 from .analysis import longitudinal_data, phase_data
 from .scanning import ScanPlan
 from .reference import compare_reference, expand_reference
+from .coupling import CouplingStudy
 from .radial import ReferenceUnavailable
 from .optics import Cancelled, check_cancel, convergence, scan, simulate
 
@@ -100,7 +101,7 @@ class AnalysisTask(QThread):
                 self.data = expand_reference(self.result, self.cancel)
                 return
             compute = {"phase": phase_data, "longitudinal": longitudinal_data,
-                       "reference": compare_reference}[self.kind]
+                       "reference": compare_reference, "coupling": CouplingStudy.evaluate}[self.kind]
             self.data = compute(self.result, self.index, self.cancel)
         except Cancelled:
             self.cancel.set()
@@ -125,7 +126,7 @@ class AnalysisQueue(QObject):
     def submit(self, result, kind, index):
         if self._closed:
             return
-        if kind not in ("phase", "longitudinal", "reference", "expand"):
+        if kind not in ("phase", "longitudinal", "reference", "expand", "coupling"):
             raise ValueError("未知分析类型")
         task = self._running
         if task is not None and task.kind == kind and not task.cancel.is_set():

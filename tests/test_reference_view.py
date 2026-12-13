@@ -270,3 +270,48 @@ def test_use_expanded_window_recomputes_and_reopens_inspected_plane(window):
     assert window.result.project.probe_z == .22
     values = window.result.intensity[i,256,256:256+len(expected)]
     np.testing.assert_allclose(values,expected,rtol=2e-6)
+
+
+def test_coupling_lazy_selection_cache_and_export(window, tmp_path):
+    dialog, reference = open_view(window)
+    assert dialog.coupling_view is None
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    view = dialog.coupling_view
+    view.mfd.setValue(900)
+    wait_for(lambda: view.report is not None)
+    assert view.report.total == pytest.approx(1)
+    assert view.report.z_m == 0 and view.chart.ax.lines
+    view.x_shift.setValue(-200)
+    view.x_shift.setValue(450)
+    assert view.report is None and not view.csv_button.isEnabled()
+    wait_for(lambda: view.report is not None)
+    assert view.report.total == pytest.approx(np.exp(-1))
+    window.choose_path = lambda *a, **k: str(tmp_path/"耦合.csv")
+    view.csv_button.click()
+    assert load_project(tmp_path/"耦合.project.json") == window.result.project
+    window.choose_path = lambda *a, **k: str(tmp_path/"耦合.png")
+    view.image_button.click()
+    assert window.export_task is not None
+    view.mfd.setValue(1)
+    wait_for(lambda: "像素" in view.notice.text())
+    assert not view.csv_button.isEnabled() and view.report is None
+    wait_for(lambda: window.export_task is None)
+    assert (tmp_path/"耦合.png").stat().st_size>5000
+    dialog.close()
+    assert view.study is None and view.queue._closed
+
+
+def test_coupling_switch_to_reference_and_no_stale_result(window):
+    dialog = DiagnosticDialog(window,window.result,current_index=0)
+    dialog.show()
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    view = dialog.coupling_view
+    view.position.setCurrentIndex(view.position.findData(len(window.result.z)-1))
+    view.mfd.setValue(800)
+    wait_for(lambda: view.report is not None)
+    assert view.report.z_m == window.result.z[-1]
+    dialog.tabs.setCurrentWidget(dialog._reference_tab)
+    assert dialog.reference_view is not None
+    view.mfd.setValue(750)
+    dialog.close()
+    assert not view.timer.isActive() and view.study is None

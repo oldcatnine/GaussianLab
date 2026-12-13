@@ -124,6 +124,9 @@ EXTRA_FILES += [
 EXTRA_FILES += ['docs/USER_GUIDE-v5.0.7.md', 'docs/release-notes-v5.0.7.md']
 
 
+EXTRA_FILES += ['docs/USER_GUIDE-v5.0.8.md', 'docs/release-notes-v5.0.8.md', 'gaussian_lab/coupling.py', 'gaussian_lab/coupling_view.py', 'tests/test_coupling.py']
+
+
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode('utf-8').split('\0')

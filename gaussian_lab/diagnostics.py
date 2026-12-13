@@ -199,7 +199,11 @@ class DiagnosticDialog(QDialog):
                            [row(k, name) for k, name in (("base", "基准"), ("grid", "加密网格"),
                                                         ("window", "扩窗"), ("axial", "轴向细化"))])
             self.tabs.addTab(table, "加密对照")
-        self.reference_view = None
+        self.reference_view = self.coupling_view = None
+        self._coupling_tab = QWidget()
+        self._coupling_layout = QVBoxLayout(self._coupling_tab)
+        self._coupling_layout.setContentsMargins(0, 0, 0, 0)
+        self.tabs.addTab(self._coupling_tab, "单模耦合")
         self._source = (result, k if current_index is None else current_index)
         self._reference_tab = QWidget()
         self._reference_layout = QVBoxLayout(self._reference_tab)
@@ -219,10 +223,15 @@ class DiagnosticDialog(QDialog):
             from .reference_view import ReferenceView
             self.reference_view = ReferenceView(self.parentWidget(), *self._source)
             self._reference_layout.addWidget(self.reference_view)
-            self._source = None
+        if self.tabs.widget(index) is self._coupling_tab and self.coupling_view is None and self._source:
+            from .coupling_view import CouplingView
+            self.coupling_view = CouplingView(self.parentWidget(), *self._source)
+            self._coupling_layout.addWidget(self.coupling_view)
 
     def shutdown(self):
         """释放诊断页的快照。结束前等待已取消的求积任务离开工作线程。"""
         self._source = None
         if self.reference_view is not None:
             self.reference_view.shutdown()
+        if self.coupling_view is not None:
+            self.coupling_view.shutdown()

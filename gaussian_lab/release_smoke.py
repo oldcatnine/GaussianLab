@@ -110,7 +110,24 @@ def check_reference(window, app, output, backend):
         assert window.export_task is not None
         wait_for(lambda: window.export_task is None)
         assert (output/"radial.png").stat().st_size > 5000
-        return {"z_m": data.z_m, "method": data.ref.method, "order": data.ref.order,
+        dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+        view = dialog.coupling_view
+        view.position.setCurrentIndex(view.position.findData(0))
+        view.mfd.setValue(900)
+        view.x_shift.setValue(180)
+        wait_for(lambda: view.report is not None)
+        efficiency = view.report.total
+        assert abs(efficiency - .8521437889662113) < 1e-9
+        window.choose_path = lambda *args, **kwargs: str(output/"coupling.csv")
+        view.csv_button.click()
+        exported = json.loads((output/"coupling.csv.meta.json").read_text(encoding="utf8"))
+        assert exported["total"] == efficiency
+        window.choose_path = lambda *args, **kwargs: str(output/"coupling.png")
+        view.image_button.click()
+        assert window.export_task is not None
+        wait_for(lambda: window.export_task is None)
+        assert (output/"coupling.png").stat().st_size > 5000
+        return {"coupling": efficiency, "z_m": data.z_m, "method": data.ref.method, "order": data.ref.order,
                 "base_backend": backend, "wide_backend": "cpu", "count": len(data.radius_m),
                 "base": data.max_difference, "wide": data.expanded.max_difference}
     finally:
