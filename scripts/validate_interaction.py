@@ -36,6 +36,8 @@ def main():
     # 保持历史 512 网格基准和 128 MiB 结果缓存可比，不把新默认 1024 混入旧计时。
     project.grid = 512
     window.fill_project(project)
+    # 固定历史轻量档，避免将清晰预览的 512² 和一级细化混入原始性能基准。
+    window.detail_preview.setChecked(False)
     window.backend_choice.setCurrentIndex(window.backend_choice.findData("cuda"))
     app.processEvents()
     heartbeat.start()
@@ -49,7 +51,7 @@ def main():
         wait(app, lambda: window.result is not None and abs(window.result.project.waist - .00076) < 1e-14 and not window.job.isRunning())
         preview_seconds = time.perf_counter() - start
         preview = window.result
-        assert preview.provenance["backend"]["used"] == "cuda"
+        assert preview.provenance["backend"]["used"] == "cuda", preview.provenance["backend"]
         assert preview.provenance["quality"] == "preview"
         assert preview.project.grid == 256 and preview.project.focus_refinement == 0
         window.waist.setValue(.77)

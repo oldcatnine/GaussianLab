@@ -903,7 +903,9 @@ def wait_until(app, predicate, seconds=120):
     assert predicate()
 
 
-def test_preview_uses_own_ram_budget_and_preserves_scan_tab(window, app):
+@pytest.mark.parametrize("samples, expected_grid", [(17, 512), (65, 256)])
+def test_preview_uses_own_ram_budget_and_preserves_scan_tab(window, app, samples, expected_grid):
+    window.samples.setValue(samples)
     window.storage_mode.setCurrentIndex(window.storage_mode.findData("ram"))
     window.memory_limit.setValue(32)
     window.grid.setCurrentText("2048")
@@ -912,7 +914,7 @@ def test_preview_uses_own_ram_budget_and_preserves_scan_tab(window, app):
     window.auto_preview.setChecked(True)
     window.request_preview()
     wait_until(app, lambda: window.result.provenance.get("quality") == "preview")
-    assert window.result.project.grid == 256 and not window.dirty
+    assert window.result.project.grid == expected_grid and not window.dirty
     assert window.bottom.currentIndex() == 2
     with pytest.raises(ValueError, match="32 MiB"):
         window.read_project()

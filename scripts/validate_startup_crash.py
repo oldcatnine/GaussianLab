@@ -61,6 +61,13 @@ def run(output, backend="auto", runs=3):
             return
         if not state["started"]:
             report["preview_grid"] = window.result.project.grid
+            report["preview_refinement"] = window.result.project.focus_refinement
+            report["preview_backend"] = window.result.provenance["backend"]["used"]
+            if backend != "auto" and report["preview_backend"] != backend:
+                actual = window.result.provenance["backend"]
+                report["errors"].append(f"预览要求 {backend}，实际使用 {actual['used']}。{actual['reason']}")
+                finish(1)
+                return
             state["started"] = True
             save()
             window.compute()
@@ -72,6 +79,11 @@ def run(output, backend="auto", runs=3):
         report["runs"].append({"grid": result.project.grid, "backend": result.provenance["backend"]["used"],
                                "scene_matches": window.scene.result is result,
                                "fft_cache_released": window.job.cuda_fft_cache is None})
+        actual = result.provenance["backend"]
+        if backend != "auto" and actual["used"] != backend:
+            report["errors"].append(f"要求使用 {backend}，实际使用 {actual['used']}。{actual['reason']}")
+            finish(1)
+            return
         save()
         if len(report["runs"]) >= runs:
             finish(0)

@@ -299,10 +299,14 @@ def test_observer_change_closes_outdated_axis_editor(user_window, user_app):
     assert not isValid(editor) or not editor.isVisible()
 
 
-def test_3d_plane_browsing_reuses_render_objects_and_updates_visible_data(user_window):
+def test_3d_plane_browsing_reuses_render_objects_and_updates_visible_data(user_window, user_app):
     """切换观察面和显示选项时沿用场景对象，绘制新的坐标和强度。"""
     window = user_window
     window.display_mode.setCurrentIndex(window.display_mode.findData("3d"))
+    deadline = time.monotonic()+20
+    while window.scene is None and time.monotonic() < deadline:
+        user_app.processEvents()
+        time.sleep(.005)
     scene = window.scene
     screen = scene.screen_actor
     label = scene.actors["mode_label"]

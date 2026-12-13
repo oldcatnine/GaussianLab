@@ -36,7 +36,9 @@ class Job(QThread):
             elif self.kind == "convergence":
                 result = convergence(self.project, self.cancel, backend=self.backend, progress=self.progress.emit)
             else:
-                key = self.cache.key(self.request_project, self.backend, self.kind == "preview") if self.cache else None
+                # 相同项目可能生成不同的预览，完整结果和各档预览分别索引。
+                quality = (self.project.grid, self.project.samples, self.project.focus_refinement) if self.kind == "preview" else False
+                key = self.cache.key(self.request_project, self.backend, quality) if self.cache else None
                 result = self.cache.get(key) if self.cache else None
                 self.cache_hit = result is not None
                 if result is None:

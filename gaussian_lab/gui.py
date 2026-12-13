@@ -33,8 +33,14 @@ from .charts import PlotCanvas
 from .rendering import common_scale
 from .backend import preview_project
 from .session import ResultCache
+from .scene_loader import SceneLoader, import_scene
 from .storage import csv_export_paths, export_destination_state, stage_image, write_export_bundle
 from .memory import estimate_memory, system_memory, format_memory
+
+def startup_size(width, height):
+    """根据工作区的逻辑像素给系统边框和任务栏留出空间。"""
+    return min(1520, max(960, width-32)), min(980, max(560, height-50))
+
 
 def button(text, callback, primary=False):
     widget = QPushButton(text)
@@ -61,6 +67,9 @@ class MainWindow(QMainWindow):
         self.settings = QSettings("GaussianLab", "GaussianLab") if display_mode is None else None
         self.initial_display_mode = display_mode or str(self.settings.value("display_mode", "2d"))
         self.scene = None
+        self.scene_loader = SceneLoader(self)
+        self.scene_loader.ready.connect(self._show_loaded_scene)
+        self.scene_loader.failed.connect(self._scene_failed)
         self.analysis = AnalysisQueue(self)
         self.analysis.ready.connect(self.accept_analysis)
         self.analysis.failed.connect(self.analysis_error)
@@ -72,8 +81,10 @@ class MainWindow(QMainWindow):
         self.phase_timer.setInterval(110)
         self.phase_timer.timeout.connect(self.request_phase)
         self.setWindowTitle(f"GaussianLab · 高斯光束传输与光斑分析 V{__version__}")
-        self.resize(1520, 980)
-        self.setMinimumSize(1060, 700)
+        area = self.screen().availableGeometry()
+        width, height = startup_size(area.width(), area.height())
+        self.resize(width, height)
+        self.setMinimumSize(min(width, 1060), min(height, 700))
         self.result = None
         self.last_convergence = None
         self.export_task = None
@@ -149,14 +160,20 @@ class MainWindow(QMainWindow):
         self.scan_plot.draw_idle()
         self.display_mode.setCurrentIndex(max(0, self.display_mode.findData(self.initial_display_mode)))
         self.display_mode.currentIndexChanged.connect(self.apply_display_mode)
-        self.apply_display_mode()
+        self.apply_display_mode(immediate=display_mode == "3d")
         self.fill_project(preset("单透镜聚焦"))
         self.memory_timer = QTimer(self)
         self.memory_timer.setInterval(5000)
         self.memory_timer.timeout.connect(self.update_sampling_info)
         self.memory_timer.start()
         if auto_compute:
-            self.preview_timer.start()
+            self._initial_revision = self.revision
+            QTimer.singleShot(0, self._initial_preview)
+
+    def _initial_preview(self):
+        if not self.closing and self.job is None and self._initial_revision == self.revision:
+            self.preview_timer.stop()
+            self.request_preview()
 
     def _build_header(self, root):
         header = QWidget()
@@ -369,9 +386,15 @@ class MainWindow(QMainWindow):
         performance_form.addRow(button("清空缓存与方案 A", self.release_memory_cache))
         self.auto_preview = QCheckBox("改参后自动预览")
         self.auto_preview.setChecked(auto_compute)
-        self.auto_preview.setToolTip("停止输入 400 ms 后更新；预览最多 256 网格、33 个轴向点，不进行焦区细化。")
+        self.auto_preview.setToolTip("停止输入 400 ms 后更新，预览最多使用 33 个基础观察面。")
         self.auto_preview.toggled.connect(self.preview_toggled)
         performance_form.addRow(self.auto_preview)
+        self.detail_preview = QCheckBox("清晰预览（最高 512²）")
+        self.detail_preview.setToolTip("最多细化一级焦区。关闭时使用轻量预览，网格上限 256²，不细化焦区。"
+                                       "若清晰档的强度体积超出预算，将自动使用轻量档。")
+        self.detail_preview.setChecked(self.settings is None or self.settings.value("detail_preview", True, type=bool))
+        self.detail_preview.toggled.connect(self.change_preview_detail)
+        performance_form.addRow(self.detail_preview)
         return performance_box
 
     def _build_elements(self, left_layout):
@@ -751,6 +774,12 @@ class MainWindow(QMainWindow):
             self.draw_plane()
 
     def switch_display(self):
+        if self.scene_loader.requested:
+            self.scene_loader.cancel()
+            self.quick_display.setText("切到 3D")
+            self.scene_caption.setText("点击光路定位观察屏")
+            self.status.setText("已取消切换，继续使用二维光路。")
+            return
         target = "3d" if self.display_mode.currentData() == "2d" else "2d"
         self.display_mode.setCurrentIndex(self.display_mode.findData(target))
 
@@ -789,9 +818,33 @@ class MainWindow(QMainWindow):
         self.update_sampling_info()
         self.status.setText("已清空缓存和方案 A，保留当前结果；系统和驱动可能保留部分内存。")
 
-    def apply_display_mode(self, *_):
+    def _show_loaded_scene(self):
+        if not self.closing:
+            self.display_mode.setCurrentIndex(self.display_mode.findData("3d"))
+
+    def _scene_failed(self, message):
+        if self.closing:
+            return
+        with QSignalBlocker(self.display_mode):
+            self.display_mode.setCurrentIndex(self.display_mode.findData("2d"))
+        self.apply_display_mode()
+        reason = str(message).replace("\n", " ")[:180]
+        self.status.setText("三维场景未能启动，已回到二维光路。"+reason)
+
+    def apply_display_mode(self, *_, immediate=False):
         """按需创建三维上下文；退出三维时释放场景，计算模式不自动绘图。"""
         mode = self.display_mode.currentData()
+        if (mode == "3d" and self.scene is None and not immediate
+                and self.scene_loader.factory is None):
+            # 等待期间保留二维画布及观察屏操作。依赖可用后才切换控件。
+            with QSignalBlocker(self.display_mode):
+                self.display_mode.setCurrentIndex(self.display_mode.findData("2d"))
+            self.apply_display_mode()
+            self.quick_display.setText("取消加载")
+            self.scene_caption.setText("正在加载三维组件…")
+            self.scene_loader.request()
+            return
+        self.scene_loader.cancel()
         if self.settings is not None:
             self.settings.setValue("display_mode", mode)
         if mode != "3d" and self.scene is not None:
@@ -803,11 +856,18 @@ class MainWindow(QMainWindow):
             old.deleteLater()
         if mode == "3d":
             if self.scene is None:
-                from .scene import OpticalScene
-                self.scene = OpticalScene(self.scene_stack)
-                self.scene_stack.addWidget(self.scene.interactor)
-                if self.result is not None:
-                    self.scene.set_result(self.result, scale=self._display_scale())
+                try:
+                    factory = self.scene_loader.factory or import_scene()
+                    self.scene_loader.factory = factory
+                    self.scene = factory(self.scene_stack)
+                    self.scene_stack.addWidget(self.scene.interactor)
+                    if self.result is not None:
+                        self.scene.set_result(self.result, scale=self._display_scale(),
+                                              index=self.plane_slider.value(),
+                                              options=(self.log_scale.isChecked(), self.spot_render.isChecked()))
+                except Exception as exc:
+                    self._scene_failed(exc)
+                    return
             self.scene_stack.setCurrentWidget(self.scene.interactor)
         else:
             self.scene_stack.setCurrentWidget(self.schematic_plot if mode == "2d" else self.compute_placeholder)
@@ -869,6 +929,21 @@ class MainWindow(QMainWindow):
                 self.preview_timer.start()
                 if self.job and self.job.isRunning() and self.job.kind in ("simulate", "preview"):
                     self.job.cancel.set()
+
+    def change_preview_detail(self, enabled):
+        if self.settings is not None:
+            self.settings.setValue("detail_preview", enabled)
+        self.update_sampling_info()
+        if self.closing or not self.auto_preview.isChecked():
+            return
+        if self.job and self.job.kind == "preview" and self.job.isRunning():
+            self.job.cancel.set()
+        elif self.result is not None and self.result.provenance.get("quality") != "preview" and not self.dirty:
+            return
+        elif self.job and self.job.isRunning():
+            return
+        self.pending_preview = True
+        self.preview_timer.start()
 
     def preview_toggled(self, enabled):
         if enabled:
@@ -943,7 +1018,8 @@ class MainWindow(QMainWindow):
             return
         dx = self.window_size.value() * 1000 / int(self.grid.currentText())
         dz = self.length.value() / (self.samples.value() - 1)
-        self.sampling_info.setText(f"完整计算：Δx={dx:.3f} μm，Δz={dz:.3f} mm。\n自动预览最多 256×256 / 33 点；精细结果请点完整计算。")
+        detail = "清晰预览最高 512²，超预算回落至 256×256" if self.detail_preview.isChecked() else "轻量预览最高 256×256，最多 33 个基础面"
+        self.sampling_info.setText(f"完整计算：Δx={dx:.3f} μm，Δz={dz:.3f} mm。\n{detail}。")
         try:
             p = self.read_project(validate=False)
             if (not np.isfinite(p.length) or p.length <= 0
@@ -1230,7 +1306,7 @@ class MainWindow(QMainWindow):
         self.play_button.setText("播放传播")
         try:
             p = self.read_project(validate=kind != "preview")
-            actual = preview_project(p) if kind == "preview" else p
+            actual = preview_project(p, detailed=self.detail_preview.isChecked()) if kind == "preview" else p
         except Exception as exc:
             if automatic:
                 self.status.setText("等待有效参数：" + str(exc))
@@ -2104,6 +2180,7 @@ class MainWindow(QMainWindow):
             self.export_task.cancel()
         self.phase_timer.stop()
         self.analysis.close()
+        self.scene_loader.close()
         self.preview_timer.stop()
         self.plane_timer.stop()
         self.play_timer.stop()

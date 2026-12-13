@@ -369,7 +369,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         diameter_pixels = 2 * r.r86[index] / dx
         quality = "仅显示平滑" if smooth else "原始像素"
         quality += " · 建议加密网格" if diameter_pixels < 8 else ""
-        ax.texts[0].set_text(f"Δx {dx*1e6:.3f} μm  ·  2r86 ≈ {diameter_pixels:.1f} 像素\n{quality}")
+        ax.texts[0].set_text(f"Δx {dx*1e6:.3f} μm  ·  离散 2r86 ≈ {diameter_pixels:.1f} 像素\n{quality}")
         ax.texts[0].set_color(ORANGE if diameter_pixels < 8 else TEXT)
         self.draw_idle()
 

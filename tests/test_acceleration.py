@@ -227,8 +227,40 @@ def test_fresh_process_3d_preview_then_first_cuda_calculation(tmp_path):
                              "--output",str(output),"--runs","3"],cwd=root,capture_output=True,timeout=150)
     assert result.returncode == 0, (result.returncode,result.stderr.decode(errors="replace")[-5000:])
     report = json.loads(output.read_text(encoding="utf-8"))
-    assert report["status"] == "passed" and report["preview_grid"] == 256
+    assert report["status"] == "passed" and report["preview_grid"] == 512
+    assert report["preview_refinement"] == 1
     assert len(report["runs"]) == 3
     assert all(row == {"grid":1024,"backend":"cuda","scene_matches":True,"fft_cache_released":True} for row in report["runs"])
     assert len(report["cleanup_threads"]) >= 3
     assert set(report["cleanup_threads"]) == {report["main_thread"]}
+
+
+def test_cuda_chinese_temp_uses_memory_cache_respects_override(tmp_path, monkeypatch):
+    import os
+    monkeypatch.delenv("CUPY_CACHE_IN_MEMORY", raising=False)
+    monkeypatch.delenv("CUPY_CACHE_DIR", raising=False)
+    directory = tmp_path / "中文临时目录"
+    backend.configure_cuda_cache(directory)
+    assert os.environ["CUPY_CACHE_IN_MEMORY"] == "1"
+    assert os.environ["CUPY_CACHE_DIR"] == str(directory / "GaussianLab" / "cupy-cache")
+    monkeypatch.setenv("CUPY_CACHE_IN_MEMORY", "0")
+    backend.configure_cuda_cache(directory)
+    assert os.environ["CUPY_CACHE_IN_MEMORY"] == "0"
+
+
+def test_cuda_compiles_with_chinese_temp_in_new_process(tmp_path):
+    import os
+    import subprocess
+    import sys
+    engine = backend.select_backend("cuda")
+    if engine.name != "cuda":
+        pytest.skip(engine.reason)
+    folder = tmp_path / "带空格的 临时目录"
+    folder.mkdir()
+    env = dict(os.environ, TMP=str(folder), TEMP=str(folder), TMPDIR=str(folder))
+    env.pop("CUPY_CACHE_IN_MEMORY", None)
+    env.pop("CUPY_CACHE_DIR", None)
+    code = ("import tempfile,os; from gaussian_lab.backend import select_backend; "
+            "assert not tempfile.gettempdir().isascii(); b=select_backend('cuda'); "
+            "assert b.name=='cuda', b.reason; assert os.environ['CUPY_CACHE_IN_MEMORY']=='1'")
+    subprocess.run([sys.executable, "-X", "utf8", "-c", code], env=env, check=True, timeout=90)

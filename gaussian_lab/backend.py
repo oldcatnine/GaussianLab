@@ -151,18 +151,35 @@ def array_module(value):
     return importlib.import_module("cupy") if type(value).__module__.split(".")[0] == "cupy" else np
 
 
+def configure_cuda_cache(temp):
+    """避免 NVRTC 解码非 ASCII 临时源文件名失败，保留外部已指定的缓存策略。"""
+    temp = Path(temp)
+    if not str(temp).isascii():
+        os.environ.setdefault("CUPY_CACHE_IN_MEMORY", "1")
+    # CuPy 还可能在磁盘缓存辅助数据，避免尝试在不可写的用户根目录下新建目录。
+    if "CUPY_CACHE_DIR" not in os.environ:
+        cache = temp / "GaussianLab" / "cupy-cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        os.environ["CUPY_CACHE_DIR"] = str(cache)
+
+
 @lru_cache(maxsize=1)
 def cuda_probe():
     """在工作线程中首次检测设备及 FFT；缓存失败，避免每次改参反复初始化。"""
     try:
-        cache = Path(tempfile.gettempdir()) / "GaussianLab" / "cupy-cache"
-        cache.mkdir(parents=True, exist_ok=True)
-        os.environ.setdefault("CUPY_CACHE_DIR", str(cache))
+        temp = Path(tempfile.gettempdir())
+        configure_cuda_cache(temp)
         default = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "GaussianLab" / "cuda-v2-dev"
         runtime = os.environ.get("GAUSSIANLAB_CUDA_PATH", str(default) if default.is_dir() else "")
         if getattr(sys, "frozen", False):
             packaged = Path(sys._MEIPASS) / "cuda_runtime"
-            runtime = str(bundled_runtime(packaged)) if packaged.is_dir() else ""
+            # 优先保持历史缓存位置。临时目录含中文时，尝试用户本地应用数据目录。
+            root = None
+            if not str(temp).isascii() and not os.environ.get("GAUSSIANLAB_CUDA_CACHE"):
+                local = default.parent / "runtimes"
+                if str(local.resolve()).isascii():
+                    root = local
+            runtime = str(bundled_runtime(packaged, root)) if packaged.is_dir() else ""
             if runtime:
                 ensure_cuda_headers(runtime)
         if runtime:
@@ -209,7 +226,13 @@ def invalidate_cuda(error):
     _cuda_failure = f"{type(error).__name__}: {error}"
 
 
-def preview_project(project):
-    """预览保留物理输入，限制网格和轴向点数；不代替完整精度结果。"""
-    return replace(project, grid=min(project.grid, 256), samples=min(project.samples, 33),
-                   focus_refinement=0).clone()
+def preview_project(project, *, detailed=False):
+    """清晰预览最多 512² 并细化一级。体积超预算时保留轻量档，不改变用户项目。"""
+    samples = min(project.samples, 33)
+    if detailed:
+        candidate = replace(project, grid=min(project.grid, 512), samples=samples,
+                            focus_refinement=min(project.focus_refinement, 1))
+        candidate.validate(volume=False)
+        if candidate.result_storage_bytes() <= project.memory_limit_mib*1024**2:
+            return candidate.clone()
+    return replace(project, grid=min(project.grid, 256), samples=samples, focus_refinement=0).clone()

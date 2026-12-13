@@ -63,16 +63,17 @@ class OpticalScene(QtInteractor):
         font = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts/msyh.ttc"
         self.text_font = {"font_file": str(font)} if font.is_file() else {}
 
-    def set_result(self, result, *, scale=None):
+    def set_result(self, result, *, scale=None, index=None, options=None):
         previous = self.suppress_rendering
         self.suppress_rendering = True
         try:
             self._screen_cache.clear()
             self._set_result(result)
             self.update_mode_volume()
-            log, smooth = self.screen_options or (False, True)
-            # 界面接收新结果后也定位焦面，避免先渲染一次已失效的旧索引。
-            self.set_plane(result.focus_index, log, smooth, scale=scale)
+            log, smooth = options or self.screen_options or (False, True)
+            # 依赖加载时仍可浏览二维结果，创建场景时使用最新观察面。
+            selected = result.focus_index if index is None else min(max(index,0),len(result.z)-1)
+            self.set_plane(selected, log, smooth, scale=scale)
         finally:
             self.suppress_rendering = previous
         self.render()

@@ -41,7 +41,8 @@ def diagnosis(result, report=None, dirty=False):
         state = "已有对照"
     else:
         state = "待对照"
-    parts = [f"焦面直径约 {px:.1f} 像素"]
+    diameter = "焦面面积估计直径" if "diameter_px" in spot else "焦面离散直径"
+    parts = [f"{diameter}约 {px:.1f} 像素"]
     if "bracket_m" in result.focus:
         lo, hi = result.focus["bracket_m"]
         parts.append(f"搜索区间 {lo*1e3:.3f} – {hi*1e3:.3f} mm")
@@ -157,7 +158,8 @@ class DiagnosticDialog(QDialog):
         if dirty:
             messages.append("参数已改变，本页为上次结果，请重新计算后再判断。")
         if snapshot == "预览":
-            messages.append("预览限制网格和采样点，未做焦区细化。请先完整计算。")
+            refine = f"焦区细化上限 {p.focus_refinement} 级" if p.focus_refinement else "未做焦区细化"
+            messages.append(f"预览使用 {p.grid}² 网格、{p.samples} 个基础面，{refine}。定量比较请先完整计算。")
         if spot and spot["undersampled"]:
             messages.append("焦面直径不足 8 像素。面积估计仅供诊断，建议增大横向网格，复核窗口。")
         if any(item["diameter_m"] is not None for item in result.elements):

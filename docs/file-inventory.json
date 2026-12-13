@@ -275,6 +275,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.6.md",
+    "purpose": "说明清晰与轻量预览、观察屏、取消加载及口径对照操作。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -735,6 +740,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.6.md",
+    "purpose": "说明预览采样与三维按需加载，列出本机实测耗时和限制。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -851,7 +861,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.5 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.6 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -971,7 +981,7 @@
   },
   {
     "path": "gaussian_lab/release_smoke.py",
-    "purpose": "用冻结程序验证双后端传播、场景与标尺、反求、扫描、独立核验、扩窗及图表导出。",
+    "purpose": "验证冻结程序从预览进入三维、双后端传播、共同标尺、反求、扫描、独立核验、扩窗和导出。",
     "optional_local": false
   },
   {
@@ -997,6 +1007,11 @@
   {
     "path": "gaussian_lab/scene.py",
     "purpose": "三维等值面、镜片、光阑、实验台、焦点与观察屏采样缓存。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/scene_loader.py",
+    "purpose": "在线程中导入三维依赖，处理取消、失败和退出，主线程接收可用的场景类。",
     "optional_local": false
   },
   {
@@ -1106,7 +1121,7 @@
   },
   {
     "path": "scripts/validate_interaction.py",
-    "purpose": "真实 Qt/VTK 窗口验证连续改参、CUDA 预览、完整计算、缓存和界面心跳。",
+    "purpose": "固定轻量预览和 512² 完整网格，验证 CUDA 连续改参、缓存和窗口响应。",
     "optional_local": false
   },
   {
@@ -1237,6 +1252,11 @@
   {
     "path": "tests/test_rendering.py",
     "purpose": "核对全程峰值、曲面视角、自动范围、排版复用和导出快照。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_responsiveness.py",
+    "purpose": "验证两档预览及缓存、诊断读数、桌面尺寸、三维加载和退出。",
     "optional_local": false
   },
   {

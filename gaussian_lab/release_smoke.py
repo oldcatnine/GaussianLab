@@ -119,10 +119,34 @@ def check_reference(window, app, output, backend):
         app.processEvents()
 
 
+def check_startup(window, app):
+    """从二维自动预览进入三维，确保加载期间选择的观察面没有丢失。"""
+    def wait(condition):
+        end = time.monotonic() + 90
+        while not condition() and time.monotonic() < end:
+            app.processEvents()
+            time.sleep(.01)
+        assert condition(), window.status.text()
+
+    wait(lambda: window.result is not None and window._awaiting_delivery is None)
+    result = window.result
+    assert result.provenance["quality"] == "preview"
+    assert result.project == preview_project(window.read_project(), detailed=True)
+    assert result.project.grid == 512 and result.project.focus_refinement == 1
+    assert window.scene is None and result.focus_index != 0
+    window.auto_preview.setChecked(False)
+    window.quick_display.click()
+    window.plane_slider.setValue(0)
+    wait(lambda: window.scene is not None and window.scene.plane_index == 0)
+    assert window.scene.result is result and window.plane_slider.value() == 0
+    return {"grid": result.project.grid, "refinement": result.project.focus_refinement,
+            "focus_z_m": float(result.z[result.focus_index]), "scene_index": window.scene.plane_index}
+
+
 def run(output: Path):
     output.mkdir(parents=True, exist_ok=True)
     app = QApplication.instance() or QApplication([])
-    window = MainWindow(auto_compute=False, display_mode="3d")
+    window = MainWindow(auto_compute=True, display_mode="2d")
     window.show()
     app.processEvents()
     report = {"version": __version__, "frozen": bool(getattr(sys, "frozen", False)), "cases": []}
@@ -131,6 +155,7 @@ def run(output: Path):
         assert f"V{__version__}" in window.windowTitle()
         report["default_backend"] = window.backend_choice.currentData()
         assert report["default_backend"] == "cpu"
+        report["startup"] = check_startup(window, app)
         for name, slug in (("单透镜聚焦", "focus"), ("双透镜扩束", "expander"), ("光阑衍射", "diffraction")):
             p = preset(name)
             start = time.perf_counter()

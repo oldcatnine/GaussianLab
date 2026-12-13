@@ -1268,3 +1268,12 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 2026-12-13。用 Git、PowerShell、Python、scripts/prepare_release.py 和 scripts/verify_release.py 核对 681b033、v5.0.5、源码和解压后的冻结程序。三个压缩包的 SHA-256 与 ZIP CRC 通过。统一文本换行后，应用源码与标签的 260 个文件一致，程序构建输入和标签一致。Windows x64 包 603411724 字节，SHA-256 为 947f8e66e780d246aa1fb3e4788e4efd749ed5b426633d4cca4a01b9cbf9e5e4。解压的 EXE 与本次构建的摘要匹配。
 - CPU 与 NVIDIA GeForce RTX 4060 Laptop GPU 的冻结进程均退出 0。两次 400 mm 终点对照均为 35 点、64 阶，原始最大差 4.6193065852%，同像素间距的 CPU 单面扩窗后为 0.2160799685%。三文件核验数据回读、扩窗折线的子进程渲染与此前同标尺角度测试通过。CUDA 验证使用本地官方头文件包，在隔离缓存下通过摘要检查。仅为本机测试，未发布到远端。
 - 关联提交主题「docs: 补录 V5.0.5 独立核验和同间距扩窗的双后端实测」。
+
+### DEV-081｜2026-12-13｜V5.0.6 预览、首次交互与中文路径
+
+- 目标。改善初次读图和切换三维时的响应，避免小屏窗口越界，核对请求的计算后端确实执行。
+- 调研与方法。用系统调试、测试驱动开发和完成前验证技能，结合 Python cProfile、Qt 计时器、PowerShell、pytest、PyInstaller、Git 独立索引及桌面截图。参考 [PyVistaQt](https://github.com/pyvista/pyvistaqt)、[Qt 线程与对象](https://doc.qt.io/qt-6/threads-qobject.html) 和 [OpenGL 约束](https://doc.qt.io/qt-6/qopenglcontext.html)。尝试先建 OpenGL 上下文，仍有约 679 ms 阻塞，未采用。工作线程只负责模块导入。主线程按最新观察面创建场景，导入期间可取消切换，失败回到二维。退出时等待导入结束。
+- 实现。backend.py、jobs.py、gui.py 和 scene_loader.py 区分清晰、轻量、完整结果。清晰档最高 512²、33 个基础面、一级细化，超体积预算回落。窗口按可用桌面留出边框。scene.py 保留所选面，diagnostics.py 与 charts.py 标出实际细化、面积和离散直径。release_smoke.py 增加首屏到三维的检查。更新版本、资源、工作流、操作指南、发布说明、内核说明、手册、文件清单和离线版。
+- 复现与修正。tests/test_responsiveness.py 等先验证未实现的接口和误报的诊断文字，改用页面实际的多行文本控件检查。首轮全量 584 项通过，1 项仍断言旧默认 256，已补测默认 512 和两种内存预算。CUDA 实际启动试验曾在中文临时目录中回退 CPU。NVRTC 读到乱码路径，单独打开内存编译又可能访问不可写的用户根目录。按 [CuPy 说明](https://docs.cupy.dev/en/stable/reference/environment.html) 和 [编译模块源码](https://github.com/cupy/cupy/blob/main/cupy/cuda/compiler.py) 设置内存编译并保留独立辅助缓存。随包运行库依然要求英文可写目录。tests/test_acceleration.py 增加中文临时目录新进程回归。validate_startup_crash.py 明确指定后端时检查预览与完整任务的实际执行值，回退会失败。validate_interaction.py 固定历史轻量档。
+- 验证与报告素材。全量 587 项通过，277.16 s，退出码 0，保留 CuPy 路径探测警告和 Qt 在 Windows 初始化时的进程诊断。独立 264 文件副本另有 49 项通过。pip check、项目规则、版本资源、手册清单和代码链接已核对。 在中文临时目录重跑真实窗口，512² 一级预览和三次 1024² 均使用 CUDA，三维结果对象匹配、FFT 缓存释放。独立副本的 256² 连续改参、完整计算和缓存测试也通过。125% 缩放同一单透镜示例的两次独立启动对照中，预览焦点由 212.50 移至 220.31 mm，首个预览用时 2508→2815 ms。三维切换调用 1866→3.9 ms，最长回调间隔 1867→1410 ms，首帧 1930→2521 ms。200% 等效缩放时窗口含边框 1248 × 659，落在 1280 × 690 可用区域内。过程证据保存在本机 outputs/deep506，见[版本说明](release-notes-v5.0.6.md)。
+- 限制及后续。单组时间不代表其他配置。首次建立图形上下文仍有停顿，清晰预览不能替代加密与扩窗对照。后续可在不同驱动及多显示器下复测。关联提交主题「perf: GaussianLab V5.0.6 改善预览和三维加载并修正中文临时目录的 CUDA 回退」。
