@@ -100,6 +100,19 @@ EXTRA_FILES += [
 ]
 
 
+EXTRA_FILES += [
+    'docs/USER_GUIDE-v5.0.5.md',
+    'docs/release-notes-v5.0.5.md',
+    'gaussian_lab/radial.py',
+    'gaussian_lab/reference.py',
+    'gaussian_lab/reference_view.py',
+    'tests/test_radial.py',
+    'tests/test_reference.py',
+    'tests/test_reference_view.py',
+    'tests/test_collins.py',
+]
+
+
 def inventory():
     """每个受版本管理的文件都必须有明确用途，新文件没有说明时直接报错。"""
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode('utf-8').split('\0')

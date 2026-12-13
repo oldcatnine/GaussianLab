@@ -6,19 +6,25 @@ import numpy as np
 from .optics import Propagation, check_cancel, scaled_entrance
 
 
+def reconstruct_plane(project, z, axis, cancel=None):
+    """仅传播到目标面。相位重建和同间距扩窗共用，逐段释放前一段的场和频谱。"""
+    check_cancel(cancel)
+    upstream = [e for e in project.elements if e.enabled and e.z <= z]
+    project = replace(project, elements=upstream)
+    squared = axis**2
+    r2 = np.add.outer(squared, squared)
+    check_cancel(cancel)
+    field, scale = scaled_entrance(project, r2)
+    propagation = Propagation(project, r2, cancel=cancel, only_last=True, entrance=field)
+    del r2, field
+    return propagation.at(z), scale, propagation.warnings
+
+
 def phase_data(result, index, cancel=None):
     """按观察面重建包裹相位（rad），相对强度不高于 −60 dB 处返回 NaN。"""
     check_cancel(cancel)
     z = float(result.z[index])
-    # 同一位置的所有元件均生效。只替换快照的列表，不改变原始项目。
-    upstream = [e for e in result.project.elements if e.enabled and e.z <= z]
-    project = replace(result.project, elements=upstream)
-    squared = result.x**2
-    r2 = np.add.outer(squared, squared)
-    check_cancel(cancel)
-    field = Propagation(project, r2, cancel=cancel, only_last=True,
-                        entrance=scaled_entrance(project, r2)[0]).at(z)
-    del r2
+    field, _, _ = reconstruct_plane(result.project, z, result.x, cancel)
     # 先逐块写相位，再复用临时复场的实部存放振幅，避免全图浮点副本。
     phase = np.empty(field.shape, dtype=np.float32)
     for start in range(0, len(field), 128):

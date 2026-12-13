@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView,
-                               QLabel, QPlainTextEdit, QPushButton, QTableWidget,
+                               QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from .optics import matching_report, probe_summary
@@ -102,14 +102,21 @@ class PowerBar(QWidget):
         painter.fillRect(0, 6, right, 30, QColor("#08858b"))
 
 
+class _DiagnosticTabs(QTabWidget):
+    """窗口按可用高度分配图表，避免用旧画布高度约束新窗口。"""
+
+    def heightForWidth(self, width):
+        return self.minimumHeight()
+
+
 class DiagnosticDialog(QDialog):
     """只读取当前快照。对照结果须匹配同一套输入、版本和实际后端。"""
 
-    def __init__(self, parent, result, report=None, dirty=False):
+    def __init__(self, parent, result, report=None, dirty=False, *, current_index=None):
         super().__init__(parent)
         self.setObjectName("opticalTool")
         self.setWindowTitle("光场诊断")
-        self.resize(790, 536)
+        self.resize(864, 624)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(10)
@@ -120,7 +127,10 @@ class DiagnosticDialog(QDialog):
         title = f"{status.state}    /    {p.name}   ·   {snapshot} {p.grid}²"
         layout.addWidget(_label(title, "toolTitle"))
         layout.addWidget(_label(status.summary, "toolWarning" if status.caution else "toolInfo"))
-        self.tabs = QTabWidget()
+        self.tabs = _DiagnosticTabs()
+        # 防止 Qt 用画布上一次尺寸与全部标签页的折行高度撑大 Windows 小窗口。
+        self.tabs.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+        self.tabs.setMinimumHeight(358)
         layout.addWidget(self.tabs, 1)
         page = QWidget()
         summary = QVBoxLayout(page)
@@ -187,9 +197,30 @@ class DiagnosticDialog(QDialog):
                            [row(k, name) for k, name in (("base", "基准"), ("grid", "加密网格"),
                                                         ("window", "扩窗"), ("axial", "轴向细化"))])
             self.tabs.addTab(table, "加密对照")
+        self.reference_view = None
+        self._source = (result, k if current_index is None else current_index)
+        self._reference_tab = QWidget()
+        self._reference_layout = QVBoxLayout(self._reference_tab)
+        self._reference_layout.setContentsMargins(0, 0, 0, 0)
+        self.tabs.addTab(self._reference_tab, "独立核验")
+        self.tabs.currentChanged.connect(self._show_tab)
+        self.finished.connect(self.shutdown)
         buttons = QHBoxLayout()
         buttons.addStretch()
         close = QPushButton("关闭")
         close.clicked.connect(self.accept)
         buttons.addWidget(close)
         layout.addLayout(buttons)
+
+    def _show_tab(self, index):
+        if self.tabs.widget(index) is self._reference_tab and self.reference_view is None and self._source:
+            from .reference_view import ReferenceView
+            self.reference_view = ReferenceView(self.parentWidget(), *self._source)
+            self._reference_layout.addWidget(self.reference_view)
+            self._source = None
+
+    def shutdown(self):
+        """释放诊断页的快照。结束前等待已取消的求积任务离开工作线程。"""
+        self._source = None
+        if self.reference_view is not None:
+            self.reference_view.shutdown()

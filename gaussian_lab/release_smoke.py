@@ -69,6 +69,56 @@ def check_comparison(backend):
             "selected_mm": rows[index]["value_m"] * 1e3, "progress_steps": len(percent)}
 
 
+def check_reference(window, app, output, backend):
+    """在冻结程序中执行圆瞳积分、CPU 同间距扩窗及报告和异步图像导出。"""
+    from .diagnostics import DiagnosticDialog
+    p = preset("单透镜聚焦")
+    p.grid, p.samples = 512, 17
+    p.elements[0].clear_diameter = .001
+    p.elements[0].spherical_waves = .075
+    result = simulate(p, backend=backend)
+    assert result.provenance["backend"]["used"] == backend
+    dialog = DiagnosticDialog(window, result, current_index=len(result.z)-1)
+
+    def wait_for(predicate):
+        deadline = time.monotonic()+60
+        while not predicate() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.01)
+        assert predicate(), view.notice.text()
+
+    try:
+        dialog.show()
+        dialog.tabs.setCurrentIndex(dialog.tabs.count()-1)
+        view = dialog.reference_view
+        view.span.setCurrentIndex(view.span.findData("fixed"))
+        wait_for(lambda: view.report is not None)
+        view.expand_button.click()
+        wait_for(lambda: view.report.expanded is not None)
+        data = view.report
+        assert data.ref.method == "collins" and data.ref.change < 2e-8
+        assert .0461 < data.max_difference < .0463 and .0021 < data.expanded.max_difference < .0022
+        assert data.expanded.grid == 1024 and len(data.radius_m) == 35
+        window.choose_path = lambda *args, **kwargs: str(output/"radial.csv")
+        view.csv_button.click()
+        assert load_project(output/"radial.project.json") == p
+        info = json.loads((output/"radial.csv.meta.json").read_text(encoding="utf8"))
+        assert info["expanded"]["max_difference"] == data.expanded.max_difference
+        window.choose_path = lambda *args, **kwargs: str(output/"radial.png")
+        view.image_button.click()
+        assert window.export_task is not None
+        wait_for(lambda: window.export_task is None)
+        assert (output/"radial.png").stat().st_size > 5000
+        return {"z_m": data.z_m, "method": data.ref.method, "order": data.ref.order,
+                "base_backend": backend, "wide_backend": "cpu", "count": len(data.radius_m),
+                "base": data.max_difference, "wide": data.expanded.max_difference}
+    finally:
+        dialog.close()
+        dialog.shutdown()
+        dialog.deleteLater()
+        app.processEvents()
+
+
 def run(output: Path):
     output.mkdir(parents=True, exist_ok=True)
     app = QApplication.instance() or QApplication([])
@@ -216,6 +266,8 @@ def run(output: Path):
                 report["asymmetric_input"] = {axis: axes[axis]["input_m2"] for axis in "xy"}
         report["lens_design"] = check_lens_design(requested)
         report["comparison"] = check_comparison(requested)
+        report["reference"] = check_reference(window, app, output, requested)
+        assert not errors, errors
         report["higher_modes"] = ["HG12", "LG12"]
         report.update({"scan_points": len(rows), "scan_statuses": [row["status"] for row in rows],
                        "exported_plots": exported, "formats": ["png", "svg", "pdf"],

@@ -43,7 +43,10 @@ def _pack(snapshot, directory, cancel=None):
                           beam_axes={a: {"diameter_m": v["diameter_m"]} for a, v in r.beam_axes.items()},
                           reference={"manual_m2_axes": r.reference.get("manual_m2_axes", {})}))
 
-    if key == "scan":
+    if key == "radial":
+        arrays.update({f"line{i}": line for i, line in enumerate(args)})
+        extra = ()
+    elif key == "scan":
         extra = ([dict(row) for row in args[0]], args[1])
     elif key == "longitudinal":
         r, axis, data = args
@@ -68,11 +71,12 @@ def _pack(snapshot, directory, cancel=None):
 
 def _unpack(directory):
     """只在渲染子进程的主线程加载绘图组件。"""
-    from .plot_export import PlotSnapshot, PLOT_LABELS
+    from .plot_export import PlotSnapshot, SNAPSHOT_LABELS
     meta = json.loads((directory / "plot.json").read_text(encoding="utf-8"))
     key, extra = meta["key"], meta.pop("extra")
-    if key not in PLOT_LABELS:
+    if key not in SNAPSHOT_LABELS:
         raise ValueError("未知图表类型")
+    meta["limits"] = tuple((i, name, tuple(bounds)) for i, name, bounds in meta["limits"])
     args = []
     with np.load(directory / "arrays.npz", allow_pickle=False) as arrays:
         for n, fields in enumerate(meta.pop("views")):
@@ -87,7 +91,11 @@ def _unpack(directory):
             args.append(_View(**fields))
             if index is not None:
                 args.append(index)
-        if key == "phase":
+        if key == "radial":
+            if len(arrays.files) not in (4, 6):
+                raise ValueError("核验图像快照缺少曲线")
+            args.extend(arrays[f"line{i}"] for i in range(len(arrays.files)))
+        elif key == "phase":
             args.append(arrays["phase"])
         elif key == "longitudinal":
             args.extend((extra[0], (arrays["db"], extra[1])))

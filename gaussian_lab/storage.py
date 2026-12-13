@@ -66,11 +66,16 @@ def _lock_export_directory(directory):
             os.close(fd)
 
 
+def paired_export_paths(path):
+    """数据表、可重开的项目及相应元数据使用同一组名称。"""
+    path = Path(path)
+    return path, path.with_suffix(".project.json"), Path(str(path) + ".meta.json")
+
+
 def csv_export_paths(path, *, scan=False):
     """返回主 CSV 和相应的配套路径，顺序与写入函数一致。"""
-    path = Path(path)
-    common = (path, path.with_suffix(".project.json"), Path(str(path) + ".meta.json"))
-    return common if scan else (*common, path.with_suffix(".energy.csv"))
+    common = paired_export_paths(path)
+    return common if scan else (*common, common[0].with_suffix(".energy.csv"))
 
 
 def export_destination_state(targets):

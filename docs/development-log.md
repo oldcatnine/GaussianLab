@@ -1253,3 +1253,12 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 2026-12-13。用 scripts/prepare_release.py、scripts/verify_release.py、PowerShell、Git 和 Python 检查 50ad0dc、标签 v5.0.4 与本地发行。三个压缩包的 SHA-256 和 CRC 校验通过。对照 git archive 的 251 个文件，应用源码包经文本换行统一后内容全部一致。构建输入与标签、解压 EXE 与构建版分别相符。Windows 文件与产品版本均为 5.0.4。
 - Windows x64 便携包为 603375760 字节，SHA-256 为 8588af90d4392b1427a4f3b248adfcc8188ea272c1a48407f3480f1afbbb6e18。重新解压后使用 CPU 和 NVIDIA GeForce RTX 4060 Laptop GPU 运行，两个后端均通过，退出码均为 0。单透镜 1024² 样例中同标尺入口峰值均为全程的 0.014242100275156178，二维与三维屏幕匹配。将曲面设为仰角 37°、方位 82° 后换面，方向保持。两个后端的案例末端透过率最大差约 4.44×10⁻¹⁶。
 - 此处仅核验本机发行资产。继续保留此前版本，不推送远端。关联提交主题「docs: 记录 V5.0.4 标尺与视角的解压验收」。
+
+### DEV-080｜2026-12-13｜V5.0.5 独立核验和单面扩窗
+
+- 目标。把单圆瞳交叉核对带到工作台，检验当前用户选择的截面，在统一的强度单位与坐标上比较扩大窗口前后的差异。
+- 调研与方法。复用本地滕树云等的孔径光阑论文、BYU 教材和 V5.0.3 的径向积分脚本。补查 [Collins 原文](https://opg.optica.org/josa/abstract.cfm?uri=josa-60-9-1168)、[国内矩阵衍射积分论文](https://www.researching.cn/ArticlePdf/m00001/1980/7/8/1980-08-0026.pdf)、[pyoptics 源码](https://github.com/aeberspaecher/pyoptics/blob/master/pyoptics/abcd.py)与 BSD-3-Clause 许可，自行实现直接求积。用 GitHub 连接器、网页检索、PowerShell、Git、NumPy、SciPy、pytest、Qt、Matplotlib 和 PyInstaller。沿用系统调试、测试驱动开发、交付前验证流程。
+- 实现。radial.py 使用独立矩阵、高斯解、成像极限与分级求积。reference.py 保留一行数据，analysis.py 重建单面，reference_view.py 按需请求 jobs.py，diagnostics.py 接入页签。gui.py 在回填前核对快照，按原观察位置恢复。charts、plot_export、export_worker 和 storage 负责图表与三文件导出。新增 test_radial、test_collins、test_reference 和 test_reference_view。无新增依赖。
+- 复现与修正。先记录缺模块和核验页能力的测试失败。旧版焦面和末端差异不能从一张图判断。使用固定半径范围分别改变窗口、像素间距。真实 Windows 上窗口意外被撑到 807 像素高，调整高度策略并复测。图例挡住峰值、说明文字显示转义符及采用后从 400 mm 跳回 220 mm 均已复现、修正和回归。首次相关 81 项检查中相位取消顺序退化 1 项，已在读取结果前检查取消。
+- 报告素材。分工核验的独立算法采用两条基准光线、逐段追迹和实虚部分开自适应积分。七组十点检验与矩阵分级求积之间的最大差占各组参考峰值约 1.11×10⁻¹⁴。主计算对比为九组网格窗口、三个固定位置。口径 1 mm、+0.075 λ、z=400 mm，35 个共同样点的差异由 4.61931% 降至 0.21608%，两处近焦位置略增。详见[表格和条件](release-notes-v5.0.5.md)和[公式](软件内核计算说明.md)。仅覆盖同轴单基模、至多一次圆瞳、正 x 样点，不外推到实物和任意光路。
+- 验证。全量 573 项通过，244.05 s，退出码 0，仍见 Windows Qt 初始化诊断和 CuPy 路径探测警告。独立临时仓库 260 个文件的 49 项检查、依赖和协作规则通过。源码 CPU 与 CUDA 均复现同一 35 点结果、CPU 扩窗、CSV 与后台 PNG 导出。 Windows 资源、版本、指南、手册、用途清单和离线阅读版同步。下一步改善首次打开时 256² 预览的焦面分辨率，以及首次切换三维依赖加载时的响应。前期原生 Qt 测得首次三维切换约 2.07 s，仍须分离窗口和导入开销。关联提交主题「feat: GaussianLab V5.0.5 新增独立光场核验和同间距单面扩窗」。

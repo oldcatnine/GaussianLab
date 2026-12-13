@@ -419,6 +419,48 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.set_title(self._surface_title)
         self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-limit, limit), "z": (0., 1.)}
 
+    def radial(self, x_mm, calculated, reference, delta_percent, wide=None, wide_delta=None):
+        """参考峰值统一标尺，差值另画在共享横轴上。"""
+        from matplotlib.ticker import FormatStrFormatter, MaxNLocator
+        self.clear_data()
+        grid = self.figure.add_gridspec(2, 1, height_ratios=(2, 1))
+        ax = self.ax = self.figure.add_subplot(grid[0])
+        residual = self.figure.add_subplot(grid[1], sharex=ax)
+        ax.plot(x_mm, reference, color=BLUE, linewidth=1.8, label="独立参考")
+        ax.plot(x_mm, calculated, color=ORANGE, marker="o", ms=3.8, mfc="none",
+                markevery=max(1, len(x_mm)//70), ls="--", lw=1., label="二维 FFT")
+        if wide is not None:
+            ax.plot(x_mm, wide, color="#007c80", lw=1.3, ls=":", label="扩窗 FFT")
+        ax.set(xlim=(0, x_mm[-1]), ylabel="I / 参考峰值")
+        ax.yaxis.label.set_fontsize(8)
+        ax.set_ylim(bottom=0)
+        ax.tick_params(labelbottom=False)
+        ax.legend(loc="lower center", bbox_to_anchor=(.5,1.01), ncols=3, fontsize=8,
+                  frameon=False, borderaxespad=0., borderpad=.2)
+        residual.plot(x_mm, delta_percent, color=ORANGE, label="计算减参考", lw=1.4)
+        residual.fill_between(x_mm, 0, delta_percent, color="#ed8c50", alpha=.17)
+        if wide_delta is not None:
+            residual.plot(x_mm, wide_delta, color="#007c80", lw=1.4, label="扩窗减参考")
+        residual.axhline(0, color="#8195ab", lw=.85, zorder=0)
+        peak = int(np.argmax(np.abs(delta_percent)))
+        residual.plot(x_mm[peak], delta_percent[peak], "o", color=ORANGE, ms=5,
+                      mec="white", label="最大绝对差", clip_on=False)
+        bound = max(1e-10, abs(delta_percent[peak])*1.24)
+        if wide_delta is not None:
+            bound = max(bound, 1.24*np.max(np.abs(wide_delta)))
+        residual.set(xlabel="正 x 半轴 / mm", ylabel="差 / %", ylim=(-bound, bound))
+        residual.yaxis.label.set_fontsize(8)
+        for panel, ticks in ((ax, 4), (residual, 3)):
+            panel.yaxis.set_major_locator(MaxNLocator(nbins=ticks, min_n_ticks=2))
+            panel.yaxis.set_major_formatter(FormatStrFormatter("%.3g"))
+            panel.grid(color=BORDER, lw=.7, alpha=.6)
+            panel.set_axisbelow(True)
+            panel.tick_params(labelsize=8, colors=TEXT)
+            for name, spine in panel.spines.items():
+                spine.set_color(BORDER)
+                spine.set_visible(name in ("bottom", "left"))
+        self.draw_idle()
+
     def scanning(self, rows, kind):
         """焦面、指定面与透过率共用横轴，失败点中断曲线。"""
         ax = self.reset()

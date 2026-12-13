@@ -270,6 +270,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.5.md",
+    "purpose": "按单透镜案例说明独立核验、同间距扩窗、应用参数和数据导出。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -725,6 +730,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.5.md",
+    "purpose": "列出独立参考的范围及九组窗口与网格的对照数据。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -841,7 +851,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.4 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.5 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -866,7 +876,7 @@
   },
   {
     "path": "gaussian_lab/analysis.py",
-    "purpose": "独立于界面和绘图库的相位重建、纵向剖面与积分投影。",
+    "purpose": "从快照重建单个观察面的复场、相位及纵向投影，单面传播也用于扩窗复核。",
     "optional_local": false
   },
   {
@@ -911,7 +921,7 @@
   },
   {
     "path": "gaussian_lab/jobs.py",
-    "purpose": "主计算工作线程、后台分析任务和按类型合并请求的串行队列。",
+    "purpose": "调度传播、扫描、收敛、相位、纵向图、独立核验及单面扩窗的后台计算。",
     "optional_local": false
   },
   {
@@ -945,8 +955,23 @@
     "optional_local": false
   },
   {
+    "path": "gaussian_lab/radial.py",
+    "purpose": "计算独立的高斯解析曲线、圆瞳共轭像或分级求积的径向强度。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/reference.py",
+    "purpose": "统一强度单位，比较实际正半轴采样点，进行单面扩窗并写入配套数据。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/reference_view.py",
+    "purpose": "诊断窗口按需创建的独立核验页，处理换面取消、复算、采用与导出。",
+    "optional_local": false
+  },
+  {
     "path": "gaussian_lab/release_smoke.py",
-    "purpose": "在冻结程序中验证双后端传播、三维场景、同标尺、反求、指定面、球差、选点和导出。",
+    "purpose": "用冻结程序验证双后端传播、场景与标尺、反求、扫描、独立核验、扩窗及图表导出。",
     "optional_local": false
   },
   {
@@ -1130,6 +1155,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_collins.py",
+    "purpose": "用逐段光线追迹和分实虚自适应积分独立检验七条单圆瞳光路。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_design.py",
     "purpose": "验证反求分支、下限、无光焦度和不适用的项目。",
     "optional_local": false
@@ -1180,8 +1210,23 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_radial.py",
+    "purpose": "以自由传播、轴上解析值、艾里暗环、共轭像和负 B 检查光学参考及其适用性。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_radial_reference.py",
     "purpose": "用有限孔径轴上解析值、艾里暗环及正负离焦差异检验径向参考。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_reference.py",
+    "purpose": "验证弱场比例、原网格剖面、功率、扩窗坐标、存储开销和配套导出。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_reference_view.py",
+    "purpose": "覆盖独立核验的换面、取消、导出、数据时效和采纳后定位。",
     "optional_local": false
   },
   {

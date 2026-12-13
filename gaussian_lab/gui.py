@@ -497,7 +497,7 @@ class MainWindow(QMainWindow):
         self.diagnostic_button = button("光场诊断", self.show_diagnostics)
         self.diagnostic_button.setObjectName("accentTool")
         self.diagnostic_button.setEnabled(False)
-        self.diagnostic_button.setToolTip("查看焦面面积估计、分辨率、采样提示和每个元件截去的能量。")
+        self.diagnostic_button.setToolTip("查看焦面、采样、元件损耗，并用独立参考核验当前屏的强度。")
         self.quality_line = QLabel("计算后可检查分辨率、截光与焦面读数")
         self.quality_line.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.quality_line.setStyleSheet("color:#36576f;font-size:12px;")
@@ -1259,7 +1259,7 @@ class MainWindow(QMainWindow):
         self._awaiting_delivery = self.job
         self.job.start()
 
-    def compute(self, *, compare_after=False):
+    def compute(self, *, compare_after=False, observe_at=None):
         running = self.job is not None and self.job.isRunning()
         if running and self.job.kind != "preview":
             self.status.setText("请等待当前任务完成或取消后再计算光场。")
@@ -1272,7 +1272,7 @@ class MainWindow(QMainWindow):
             self.pending_full = True
             self.job.cancel.set()
             return
-        self.launch_job("simulate")
+        self.launch_job("simulate", options=None if observe_at is None else {"observer_z": observe_at})
 
     def start_scan(self):
         target = self.scan_target.currentData()
@@ -1538,15 +1538,20 @@ class MainWindow(QMainWindow):
         self.manual_m2_summary.setVisible(bool(lines))
 
         self.refresh_diagnosis()
-        if changed:
-            self.plane_slider.blockSignals(True)
-            self.plane_slider.setRange(0, len(result.z)-1)
-            self.plane_slider.setValue(k if result.project.probe_z is None else
-                                       int(np.searchsorted(result.z, result.project.probe_z)))
-            self.plane_slider.blockSignals(False)
+        message = ("；".join(result.warnings) if result.warnings else
+                   "计算完成 · 采样诊断无明显异常；尚需网格与窗口收敛验证 · 高斯与 r86 指标不同")
+        options = getattr(self.job, "options", None)
+        selected = options.get("observer_z") if isinstance(options, dict) else None
+        if changed or selected is not None:
+            target = result.project.probe_z if selected is None else selected
+            index = k if target is None else int(np.argmin(abs(result.z-target)))
+            if selected is not None and result.z[index] != selected:
+                message = f"原核验面未单列，已定位最近观察面 {result.z[index]*1e3:.6g} mm。"+message
+            with QSignalBlocker(self.plane_slider):
+                self.plane_slider.setRange(0, len(result.z)-1)
+                self.plane_slider.setValue(index)
             self.draw_plane()
-        self.status.setText("；".join(result.warnings) if result.warnings else
-                            "计算完成 · 采样诊断无明显异常；尚需网格与窗口收敛验证 · 高斯与 r86 指标不同")
+        self.status.setText(message)
 
     def refresh_diagnosis(self):
         info = diagnosis(self.result, self.last_convergence, self.dirty)
@@ -1561,11 +1566,35 @@ class MainWindow(QMainWindow):
         if probe is not None:
             self.probe_button.setText(f"指定面 {probe*1e3:.6g} mm")
 
+    def adopt_expanded_window(self, source, data):
+        """采用已复算的窗口和网格，保留其余输入、项目路径及上次保存的基准。"""
+        if data.provenance.get("quality") == "preview":
+            raise ValueError("当前为快速预览，请先完整计算再复核。")
+        if (self.result is not source or self.dirty or self.read_project() != data.project
+                or data.expanded is None):
+            raise ValueError("当前光路和核验快照不一致，请重新计算并复核。")
+        if (self.job and self.job.isRunning()) or self._awaiting_delivery is not None:
+            raise ValueError("请等待当前任务结束后重新核验。")
+        p = data.project.clone()
+        p.window, p.grid = data.expanded.window_m, data.expanded.grid
+        p.validate()
+        if p.window*1e3 > self.window_size.maximum():
+            raise ValueError("扩窗值超出当前窗口控件允许的范围，保留核验结果。")
+        with QSignalBlocker(self.window_size), QSignalBlocker(self.grid):
+            self.window_size.setValue(p.window*1e3)
+            self.loaded_values[self.window_size] = p.window
+            self.grid.setCurrentText(str(p.grid))
+        self.mark_dirty()
+
     def show_diagnostics(self):
         if self.result is not None:
-            dialog = DiagnosticDialog(self, self.result, self.last_convergence, self.dirty)
-            dialog.exec()
-            dialog.deleteLater()
+            dialog = DiagnosticDialog(self, self.result, self.last_convergence, self.dirty,
+                                      current_index=self.plane_slider.value())
+            try:
+                dialog.exec()
+            finally:
+                dialog.shutdown()
+                dialog.deleteLater()
 
     def locate_probe(self):
         if self.result is not None and self.result.project.probe_z is not None:
@@ -1908,6 +1937,22 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             self.show_error(str(exc))
 
+    def select_data_target(self, title, filename, *, energy=False):
+        """先检查整组路径，仅在用户确认后交给写入端核对文件状态。"""
+        path = self.choose_path(title, filename, "CSV (*.csv)", True, False)
+        if not path:
+            return None
+        targets = csv_export_paths(path, scan=not energy)
+        if any(file.is_dir() for file in targets):
+            raise ValueError("导出文件路径与已有目录重名，请选择其他文件名")
+        expected = export_destination_state(targets)
+        existing = [file.name for file, state in zip(targets, expected) if state is not None]
+        if existing and self.ask_question(
+            "覆盖导出文件", "以下导出文件已存在，是否覆盖？\n" + "\n".join(existing),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return None
+        return path, targets, expected
+
     def export_data(self, *, scan=None):
         try:
             is_scan = self.workspace.currentIndex() == 2 if scan is None else scan
@@ -1923,17 +1968,9 @@ class MainWindow(QMainWindow):
             filename = "scan.csv" if is_scan else "propagation-preview.csv" if preview else "propagation.csv"
             project = self.scan_project if is_scan else snapshot.project
             kind = "扫描表" if is_scan else ("传播预览数据" if preview else "传播数据")
-            path = self.choose_path(f"导出{kind} · {project.name}", filename, "CSV (*.csv)", True, False)
-            if path:
-                targets = csv_export_paths(path, scan=is_scan)
-                if any(file.is_dir() for file in targets):
-                    raise ValueError("导出文件路径与已有目录重名，请选择其他文件名")
-                expected = export_destination_state(targets)
-                existing = [file.name for file, state in zip(targets, expected) if state is not None]
-                if existing and self.ask_question(
-                    "覆盖导出文件", "以下导出文件已存在，是否覆盖？\n" + "\n".join(existing),
-                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
-                    return
+            chosen = self.select_data_target(f"导出{kind} · {project.name}", filename, energy=not is_scan)
+            if chosen:
+                path, targets, expected = chosen
                 if is_scan:
                     def write_files(csv_path, project_path, meta_path):
                         export_csv(scan_rows, csv_path)
@@ -1978,13 +2015,14 @@ class MainWindow(QMainWindow):
     def start_image_export(self, key):
         self.export_plot(key=key, background=True)
 
-    def export_plot(self, *, key=None, background=False):
+    def export_plot(self, *, key=None, background=False, snapshot=None):
         """按钮异步导出，脚本与自动验收可同步等待指定文件。"""
         if self.export_task:
             self.status.setText("已有图片正在导出，请稍候或取消导出。")
             return
         try:
-            snapshot = capture_plot(self, key or self.export_target.currentData())
+            if snapshot is None:
+                snapshot = capture_plot(self, key or self.export_target.currentData())
             path = self.choose_path("导出" + snapshot.label, snapshot.filename,
                                     "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)")
             if not path or self.closing:

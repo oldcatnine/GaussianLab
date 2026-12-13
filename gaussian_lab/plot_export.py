@@ -18,6 +18,10 @@ PLOT_LABELS = MappingProxyType({
 })
 
 
+# 独立核验只在诊断窗口中有明确的截面与范围，不加入工作台的全局导出列表。
+SNAPSHOT_LABELS = MappingProxyType({**PLOT_LABELS, "radial": "独立核验"})
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class PlotSnapshot:
     """固定图表参数，借用已完成的结果数组，避免复制整份光场或持有窗口。"""
@@ -30,7 +34,7 @@ class PlotSnapshot:
 
     @property
     def label(self):
-        return PLOT_LABELS[self.key]
+        return SNAPSHOT_LABELS[self.key]
 
     @property
     def filename(self):
