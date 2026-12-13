@@ -2,6 +2,7 @@
 import numpy as np
 from pathlib import Path
 import os
+import sys
 from matplotlib.colors import LinearSegmentedColormap
 from scipy.ndimage import map_coordinates
 import pyvista as pv
@@ -52,7 +53,14 @@ class OpticalScene(QtInteractor):
     def __init__(self, parent=None):
         super().__init__(parent, auto_update=False)
         self.set_background("#e8edf2", top="#fbfdff")
-        self.enable_anti_aliasing("fxaa")
+        # Windows 上 Qt 已持有图形上下文。直接配置当前渲染器，避免 PyVista 为
+        # 探测 EGL 另建并销毁原生窗口，后者曾在初始化阶段触发 0xC0000008。
+        if sys.platform == "win32" and self.render_window.IsA("vtkGenericOpenGLRenderWindow"):
+            self.render_window.SetMultiSamples(0)
+            for renderer in self.renderers:
+                renderer.SetUseFXAA(True)
+        else:
+            self.enable_anti_aliasing("fxaa")
         self.scale_transverse = 25
         self.result = None
         self.screen_actor = None

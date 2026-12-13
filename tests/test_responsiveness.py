@@ -1,4 +1,5 @@
 """验证首次预览、清晰档缓存和三维按需加载过程中的操作。"""
+import sys
 import threading
 import time
 
@@ -169,3 +170,115 @@ def test_diagnostic_explains_preview_sampling(window, clear, expected):
     finally:
         dialog.close()
         dialog.deleteLater()
+
+
+def _test_scene_factory(window, on_open, fail_on):
+    """只替代可能抛出驱动错误的控件，仍使用真实 Qt 堆叠布局和事件。"""
+    from PySide6.QtWidgets import QWidget
+
+    class Scene(QWidget):
+        def __init__(self, parent):
+            super().__init__(parent)
+            self.interactor = self
+            self.result = None
+            on_open()
+
+        def set_result(self, result, **kwargs):
+            if fail_on[0] == "result":
+                raise RuntimeError("三维更新失败")
+            self.result = result
+
+        def set_plane(self, *args, **kwargs):
+            if fail_on[0] == "plane":
+                raise RuntimeError("三维切面失败")
+
+        def clear(self):
+            if fail_on[0] == "plane":
+                raise RuntimeError("图形上下文已释放")
+
+        def close(self):
+            if fail_on[0] == "close":
+                raise RuntimeError("窗口已失效")
+            return super().close()
+
+    window.scene_loader.factory = Scene
+
+
+def test_three_d_persisted_only_after_orderly_close(window, tmp_path):
+    from PySide6.QtCore import QSettings
+    ini = str(tmp_path / "窗口设置.ini")
+    window.settings = QSettings(ini, QSettings.IniFormat)
+    window.settings.setValue("display_mode", "3d")
+    observed = []
+
+    def next_boot():
+        return QSettings(ini, QSettings.IniFormat).value("display_mode")
+
+    _test_scene_factory(window, lambda: observed.append(next_boot()), [None])
+    window.quick_display.click()
+    assert window.scene is not None and window.display_mode.currentData() == "3d"
+    assert observed == ["2d"] and next_boot() == "2d"
+    window.confirm_project_replacement = lambda: False
+    assert not window.close()
+    assert next_boot() == "2d"
+    window.confirm_project_replacement = lambda: True
+    assert window.close()
+    assert next_boot() == "3d"
+
+
+@pytest.mark.parametrize("fault", ["result", "plane"])
+def test_live_3d_error_keeps_selected_result_and_working_2d(window, fault):
+    from dataclasses import replace
+    control = [None]
+    _test_scene_factory(window, lambda: None, control)
+    window.quick_display.click()
+    assert window.scene is not None
+    control[0] = fault
+    result = window.result
+    if fault == "result":
+        result = replace(result)
+        window._present_field(result)
+    else:
+        window.draw_plane()
+    assert window.scene is None and window.display_mode.currentData() == "2d"
+    assert window.result is result and window.spot_plot.ax.images
+    assert "二维" in window.status.text() and "失败" in window.status.text()
+    window.plane_slider.setValue(1)
+    window.draw_plane()
+    assert window.plane_slider.value() == 1 and window.scene_stack.currentWidget() is window.schematic_plot
+
+
+def test_error_during_native_close_keeps_2d_preference(window, tmp_path):
+    from PySide6.QtCore import QSettings
+    window.settings = QSettings(str(tmp_path / "关闭失败.ini"), QSettings.IniFormat)
+    _test_scene_factory(window, lambda: None, ["close"])
+    window.quick_display.click()
+    assert window.scene is not None
+    window.confirm_project_replacement = lambda: True
+    window.close()
+    assert window.settings.value("display_mode") == "2d"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="检查 Windows 嵌入式绘图后端")
+def test_windows_3d_keeps_fxaa_without_second_native_window(monkeypatch):
+    from pyvista.plotting import renderer as pv_renderer
+    from gaussian_lab.scene import OpticalScene
+
+    app = QApplication.instance() or QApplication([])
+    probes = []
+
+    def observe_probe():
+        probes.append("额外的原生探测")
+        return False
+
+    monkeypatch.setattr(pv_renderer, "uses_egl", observe_probe)
+    scene = OpticalScene()
+    try:
+        assert scene.render_window.GetMultiSamples() == 0
+        assert scene.renderer.GetUseFXAA()
+        assert probes == [], scene.render_window.GetClassName()
+    finally:
+        scene.close()
+        scene.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        app.processEvents()

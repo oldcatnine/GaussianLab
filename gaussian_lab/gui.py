@@ -1,4 +1,6 @@
 """桌面界面及任务调度，连接输入、后台计算、图表和三维场景。"""
+from contextlib import suppress
+
 from .jobs import AnalysisQueue, Job
 from .theme import STYLE
 from .diagnostics import diagnosis, DiagnosticDialog
@@ -578,8 +580,8 @@ class MainWindow(QMainWindow):
         scene_toolbar.addWidget(self.scene_caption, 1)
         self.play_button = button("播放传播", self.toggle_play)
         scene_toolbar.addWidget(self.play_button)
-        self.side_view = button("侧视", lambda: self.scene.view_xy() if self.scene else None)
-        self.front_view = button("正看光斑", lambda: self.scene.view_yz() if self.scene else None)
+        self.side_view = button("侧视", lambda: self._scene_action("view_xy"))
+        self.front_view = button("正看光斑", lambda: self._scene_action("view_yz"))
         scene_toolbar.addWidget(self.side_view)
         scene_toolbar.addWidget(self.front_view)
         self.reset_view_button = button("复位视角", self.reset_scene_view)
@@ -791,8 +793,16 @@ class MainWindow(QMainWindow):
             self.plane_slider.setValue(int(np.argmin(abs(self.result.z - event.xdata * 1e-3))))
 
     def reset_scene_view(self):
-        if self.scene is not None:
-            self.scene.reset_view()
+        self._scene_action("reset_view")
+
+    def _scene_action(self, action, *args, **kwargs):
+        """图形环境失效时保留光场及操作位置，切回二维后仍能继续工作。"""
+        if self.scene is None:
+            return
+        try:
+            getattr(self.scene, action)(*args, **kwargs)
+        except Exception as exc:
+            self._scene_failed(exc)
 
     def release_memory_cache(self):
         """显式释放可重建的结果和显卡缓存，保留当前计算结果供查看与导出。"""
@@ -829,11 +839,16 @@ class MainWindow(QMainWindow):
             self.display_mode.setCurrentIndex(self.display_mode.findData("2d"))
         self.apply_display_mode()
         reason = str(message).replace("\n", " ")[:180]
-        self.status.setText("三维场景未能启动，已回到二维光路。"+reason)
+        self.status.setText("三维场景不可用，已回到二维光路。"+reason)
 
     def apply_display_mode(self, *_, immediate=False):
         """按需创建三维上下文；退出三维时释放场景，计算模式不自动绘图。"""
         mode = self.display_mode.currentData()
+        if self.settings is not None:
+            # 进入三维前写入安全启动方式。仅在正常退出并释放图形环境后恢复三维偏好。
+            self.settings.setValue("display_mode", "2d" if mode == "3d" else mode)
+            if mode == "3d":
+                self.settings.sync()
         if (mode == "3d" and self.scene is None and not immediate
                 and self.scene_loader.factory is None):
             # 等待期间保留二维画布及观察屏操作。依赖可用后才切换控件。
@@ -845,15 +860,15 @@ class MainWindow(QMainWindow):
             self.scene_loader.request()
             return
         self.scene_loader.cancel()
-        if self.settings is not None:
-            self.settings.setValue("display_mode", mode)
         if mode != "3d" and self.scene is not None:
             old, self.scene = self.scene, None
-            self.scene_stack.removeWidget(old.interactor)
+            # 已失效的 Qt 控件可能抛出 RuntimeError，仍应继续释放后续资源。
+            with suppress(RuntimeError):
+                self.scene_stack.removeWidget(old.interactor)
             old.result = None
-            old.clear()
-            old.close()
-            old.deleteLater()
+            for release in (old.clear, old.close, old.deleteLater):
+                with suppress(RuntimeError):
+                    release()
         if mode == "3d":
             if self.scene is None:
                 try:
@@ -873,6 +888,9 @@ class MainWindow(QMainWindow):
             self.scene_stack.setCurrentWidget(self.schematic_plot if mode == "2d" else self.compute_placeholder)
         self.tabs.setVisible(mode != "none")
         self.sync_workspace_tabs()
+        if mode != self.display_mode.currentData():
+            # 首帧绘制失败时，内层调用已重建二维工具栏。
+            return
         for control in (self.side_view, self.front_view, self.reset_view_button):
             control.setVisible(mode == "3d")
             control.setEnabled(mode == "3d")
@@ -1566,6 +1584,7 @@ class MainWindow(QMainWindow):
         self.status.setText("焦区 r86 等收敛指标已计算，点击「查看结果」查看基准、加密值及记录路径。")
 
     def _present_field(self, result):
+        active_scene = self.scene
         changed = self.result is not result
         self.result = result
         if changed:
@@ -1578,7 +1597,7 @@ class MainWindow(QMainWindow):
                 self.longitudinal_plot.reset()
                 self.longitudinal_plot.draw_idle()
             if self.scene is not None:
-                self.scene.set_result(result, scale=self._display_scale())
+                self._scene_action("set_result", result, scale=self._display_scale())
         ref = result.reference
         k = result.focus_index
         quality = "快速预览" if self.job.kind == "preview" else "完整计算"
@@ -1627,7 +1646,8 @@ class MainWindow(QMainWindow):
                 self.plane_slider.setRange(0, len(result.z)-1)
                 self.plane_slider.setValue(index)
             self.draw_plane()
-        self.status.setText(message)
+        if active_scene is None or self.scene is not None:
+            self.status.setText(message)
 
     def refresh_diagnosis(self):
         info = diagnosis(self.result, self.last_convergence, self.dirty)
@@ -1697,7 +1717,10 @@ class MainWindow(QMainWindow):
         scale = self._display_scale()
         if workspace == 0:
             if self.scene is not None:
-                self.scene.set_plane(i, log=self.log_scale.isChecked(), smooth=self.spot_render.isChecked(), scale=scale)
+                self._scene_action("set_plane", i, log=self.log_scale.isChecked(),
+                                   smooth=self.spot_render.isChecked(), scale=scale)
+                if self.scene is None:
+                    return
             elif mode == "2d":
                 self.schematic_plot.schematic(r, i)
         if workspace == 1 and self.bottom.currentIndex() == 0:
@@ -2191,7 +2214,15 @@ class MainWindow(QMainWindow):
         if self.job:
             self.job.release_cuda_cache()
         if self.scene is not None:
-            self.scene.close()
+            try:
+                self.scene.close()
+            except RuntimeError:
+                # 下次从二维启动，避免继续使用未正常释放的图形环境。
+                pass
+            else:
+                if self.settings is not None:
+                    self.settings.setValue("display_mode", "3d")
+                    self.settings.sync()
         super().closeEvent(event)
 
 

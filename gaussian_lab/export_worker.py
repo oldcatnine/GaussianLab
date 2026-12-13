@@ -159,7 +159,10 @@ class ExportTask(threading.Thread):
         self._stop_event.set()
 
     def _render(self, folder):
-        env = dict(os.environ, GAUSSIANLAB_RENDER_JOB=str(folder),
+        # 子进程会切换工作目录。沿用本次任务实际创建成功的临时根目录，避免另行回落。
+        root_dir = str(folder.parent.resolve())
+        env = dict(os.environ, TMPDIR=root_dir, TMP=root_dir, TEMP=root_dir,
+                   GAUSSIANLAB_RENDER_JOB=str(folder.absolute()),
                    GAUSSIANLAB_RENDER_FORMAT=self.path.suffix.lower())
         root = Path(__file__).resolve().parents[1]
         with subprocess.Popen(_command(), cwd=root, env=env, stdin=subprocess.DEVNULL,
@@ -176,13 +179,19 @@ class ExportTask(threading.Thread):
             if child.returncode:
                 error = folder / "error.txt"
                 detail = error.read_text(encoding="utf-8") if error.is_file() else ""
+                if child.returncode == 2 and not detail:
+                    detail = "绘图进程退出，任务目录或文件校验未通过。请检查系统临时目录是否可写。"
                 raise RuntimeError(detail or f"绘图进程异常退出，代码 {child.returncode}")
 
     def run(self):
         try:
             if self.cancelled:
                 return
-            with tempfile.TemporaryDirectory(prefix=_PREFIX) as tmp:
+            try:
+                scratch = tempfile.TemporaryDirectory(prefix=_PREFIX)
+            except OSError as exc:
+                raise OSError("无法创建绘图临时目录，请确认系统临时目录可写且空间充足。") from exc
+            with scratch as tmp:
                 folder = Path(tmp)
                 _pack(self.snapshot, folder, self._stop_event)
                 if self.cancelled:

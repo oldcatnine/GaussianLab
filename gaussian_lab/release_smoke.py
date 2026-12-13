@@ -1,4 +1,5 @@
 """由冻结可执行程序执行的冒烟断言，包含实际 Qt/VTK 场景渲染。"""
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import sys
@@ -119,7 +120,7 @@ def check_reference(window, app, output, backend):
         app.processEvents()
 
 
-def check_startup(window, app):
+def check_startup(window, app, stage):
     """从二维自动预览进入三维，确保加载期间选择的观察面没有丢失。"""
     def wait(condition):
         end = time.monotonic() + 90
@@ -135,28 +136,61 @@ def check_startup(window, app):
     assert result.project.grid == 512 and result.project.focus_refinement == 1
     assert window.scene is None and result.focus_index != 0
     window.auto_preview.setChecked(False)
+    stage("预览完成，进入三维场景")
     window.quick_display.click()
     window.plane_slider.setValue(0)
     wait(lambda: window.scene is not None and window.scene.plane_index == 0)
     assert window.scene.result is result and window.plane_slider.value() == 0
-    return {"grid": result.project.grid, "refinement": result.project.focus_refinement,
+    render_window = window.scene.render_window
+    fxaa = bool(window.scene.renderer.GetUseFXAA())
+    if sys.platform == "win32" and render_window.IsA("vtkGenericOpenGLRenderWindow"):
+        assert fxaa and render_window.GetMultiSamples() == 0
+    return {"window": render_window.GetClassName(), "fxaa": fxaa,
+            "grid": result.project.grid, "refinement": result.project.focus_refinement,
             "focus_z_m": float(result.z[result.focus_index]), "scene_index": window.scene.plane_index}
 
 
-def run(output: Path):
+@contextmanager
+def _session(output, report, stage):
+    """记录首次建窗到关闭的完整过程，窗口释放失败也要判定验收失败。"""
+    try:
+        stage("初始化 Qt 应用")
+        app = QApplication.instance() or QApplication([])
+        stage("创建主窗口")
+        window = MainWindow(auto_compute=True, display_mode="2d")
+        try:
+            stage("显示主窗口")
+            window.show()
+            app.processEvents()
+            yield window, app
+        finally:
+            stage("关闭主窗口与工作线程")
+            window.confirm_project_replacement = lambda: True
+            window.close()
+            stage("释放窗口和绘图资源")
+            window.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+            app.processEvents()
+            gc.collect()
+    except Exception as exc:
+        report.update({"status": "failed", "error": str(exc) or type(exc).__name__})
+        raise
+    finally:
+        (output / "smoke-result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def run(output: Path, stage=lambda message: None):
     output.mkdir(parents=True, exist_ok=True)
-    app = QApplication.instance() or QApplication([])
-    window = MainWindow(auto_compute=True, display_mode="2d")
-    window.show()
-    app.processEvents()
     report = {"version": __version__, "frozen": bool(getattr(sys, "frozen", False)), "cases": []}
     requested = os.environ.get("GAUSSIANLAB_SMOKE_BACKEND", "cpu")
-    try:
+    with _session(output, report, stage) as (window, app):
+        stage("等待首次二维预览")
         assert f"V{__version__}" in window.windowTitle()
         report["default_backend"] = window.backend_choice.currentData()
         assert report["default_backend"] == "cpu"
-        report["startup"] = check_startup(window, app)
+        report["startup"] = check_startup(window, app, stage)
         for name, slug in (("单透镜聚焦", "focus"), ("双透镜扩束", "expander"), ("光阑衍射", "diffraction")):
+            stage(f"{requested} 计算并显示{name}")
             p = preset(name)
             start = time.perf_counter()
             result = simulate(p, backend=requested)
@@ -204,6 +238,7 @@ def run(output: Path):
         window.plane_slider.setValue(0)
         window.advance_plane()
         assert window.plane_slider.value() == 1
+        stage("扫描及导出图表")
         window.job = Job("scan", p, (0, .0006, .0012, 3))
         window.job_done(rows)
         exported = []
@@ -238,6 +273,7 @@ def run(output: Path):
         assert target.is_file() and target.stat().st_size > 5000
         with Image.open(target) as image:
             image.verify()
+        stage("异步导出成功，检查改参与模式切换")
         report["async_export"] = target.name
         window.tabs.setCurrentIndex(3)
         app.processEvents()
@@ -289,6 +325,7 @@ def run(output: Path):
                 assert abs(axes["x"]["input_m2"] - 3) < .01 and abs(axes["y"]["input_m2"] - 5) < .01
                 assert axes["x"]["diameter_m"][0] < axes["y"]["diameter_m"][0]
                 report["asymmetric_input"] = {axis: axes[axis]["input_m2"] for axis in "xy"}
+        stage("检查反求、独立核验与扩窗")
         report["lens_design"] = check_lens_design(requested)
         report["comparison"] = check_comparison(requested)
         report["reference"] = check_reference(window, app, output, requested)
@@ -298,17 +335,5 @@ def run(output: Path):
                        "exported_plots": exported, "formats": ["png", "svg", "pdf"],
                        "theme": "white", "window_title": window.windowTitle(), "status": "passed"})
         report["backend"] = requested
-        (output / "smoke-result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        return 0
-    except Exception as exc:
-        report.update({"status": "failed", "error": str(exc)})
-        (output / "smoke-result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        raise
-    finally:
-        # 冒烟窗口的参数是测试数据，关闭时无需保存。
-        window.confirm_project_replacement = lambda: True
-        window.close()
-        window.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
-        app.processEvents()
-        gc.collect()
+    stage("验收完成")
+    return 0

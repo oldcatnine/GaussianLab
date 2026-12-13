@@ -99,9 +99,9 @@ def test_published_private_release_has_verified_frozen_evidence():
 
 def test_current_versions_and_export_backends_are_consistent():
     from gaussian_lab import __version__
-    assert __version__ == "5.0.6"
+    assert __version__ == "5.0.7"
     text = (ROOT / "packaging/windows-version-info.txt").read_text(encoding="utf-8")
-    assert "filevers=(5, 0, 6, 0)" in text and "prodvers=(5, 0, 6, 0)" in text
+    assert "filevers=(5, 0, 7, 0)" in text and "prodvers=(5, 0, 7, 0)" in text
     for field in ("FileVersion", "ProductVersion"):
         assert f"StringStruct('{field}', '{__version__}')" in text
     spec = (ROOT / "GaussianLab.spec").read_text(encoding="utf-8")
@@ -438,7 +438,7 @@ def test_patch_version_policy_and_explicit_release_tag():
     policy = (ROOT / "agents.md").read_text(encoding="utf-8")
     assert "0.0.1" in policy and "4.0.0 → 4.0.1 → 4.0.2" in policy
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-    assert "default: v5.0.6" in workflow
+    assert "default: v5.0.7" in workflow
     publisher = (ROOT / "scripts/publish_github.py").read_text(encoding="utf-8")
     assert 'parser.add_argument("--tag", required=True' in publisher
     for name in ("prepare_release.py", "verify_release.py"):
@@ -493,3 +493,91 @@ def test_v404_portable_release_has_verified_binary_and_backends():
         assert set(v["formats"]) == {"png", "svg", "pdf"}
     assert smoke["cpu"]["executable_sha256"] == smoke["cuda"]["executable_sha256"]
     assert smoke["cuda"]["headers_verified"]
+
+
+def test_smoke_error_without_writable_user_logs_exits_without_secondary_error(tmp_path):
+    blocked = tmp_path / "不可用路径"
+    blocked.write_text("保留", encoding="utf8")
+    result = subprocess.run([sys.executable, str(ROOT / "app_entry.py"), "--smoke-test", str(blocked)],
+                            cwd=tmp_path, env=dict(os.environ, LOCALAPPDATA=str(blocked)),
+                            capture_output=True, timeout=35)
+    assert result.returncode == 1
+    assert b"During handling" not in result.stderr
+    assert blocked.read_text(encoding="utf8") == "保留"
+
+
+def test_smoke_window_init_records_failure_and_stack_without_gui_dialog(tmp_path, monkeypatch):
+    import app_entry
+    from gaussian_lab import release_smoke
+    import pytest
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("模拟窗口初始化失败")
+
+    monkeypatch.setattr(sys, "argv", ["GaussianLab", "--smoke-test", str(tmp_path)])
+    monkeypatch.setattr(release_smoke, "MainWindow", broken)
+    with pytest.raises(RuntimeError, match="模拟窗口初始化失败"):
+        app_entry.main()
+    result = json.loads((tmp_path / "smoke-result.json").read_text(encoding="utf8"))
+    trace = (tmp_path / "smoke-trace.log").read_text(encoding="utf8")
+    assert result["status"] == "failed" and "窗口初始化失败" in result["error"]
+    assert "创建主窗口" in trace and "RuntimeError" in trace
+
+
+def test_smoke_traces_cleanup_error_even_after_checks(tmp_path, monkeypatch):
+    import app_entry
+    import pytest
+    from gaussian_lab import release_smoke
+    calls = []
+
+    class FakeWindow:
+        def __init__(self, **kwargs):
+            pass
+
+        def show(self):
+            raise RuntimeError("模拟首次显示异常")
+
+        def close(self):
+            calls.append("关闭")
+            raise RuntimeError("模拟资源清理异常")
+
+    monkeypatch.setattr(sys, "argv", ["GaussianLab", "--smoke-test", str(tmp_path)])
+    monkeypatch.setattr(release_smoke, "MainWindow", FakeWindow)
+    with pytest.raises(RuntimeError):
+        app_entry.main()
+    trace = (tmp_path / "smoke-trace.log").read_text(encoding="utf8")
+    assert "模拟首次显示异常" in trace and "模拟资源清理异常" in trace and calls == ["关闭"]
+    result = json.loads((tmp_path / "smoke-result.json").read_text(encoding="utf8"))
+    assert result["status"] == "failed"
+
+
+def test_timeout_keeps_partial_logs_and_last_known_stage(tmp_path, monkeypatch):
+    import pytest
+    from scripts import verify_release
+
+    def timeout(cmd, **options):
+        (Path(options["cwd"]) / "smoke-trace.log").write_text("进入三维场景", encoding="utf8")
+        if options.get("stdout") is not None:
+            options["stdout"].write(b"out before timeout")
+            options["stderr"].write(b"err before timeout")
+        raise subprocess.TimeoutExpired(cmd, 240)
+
+    monkeypatch.setattr(verify_release.subprocess, "run", timeout)
+    out = tmp_path / "运行记录"
+    with pytest.raises(RuntimeError, match="超时.*进入三维场景"):
+        verify_release.run_frozen_smoke(tmp_path, out)
+    assert (out / "stdout.log").read_bytes() == b"out before timeout"
+    assert (out / "stderr.log").read_bytes() == b"err before timeout"
+
+
+def test_process_status_preserves_windows_code_and_last_stage(tmp_path, monkeypatch):
+    import pytest
+    from scripts import verify_release
+
+    def invalid_handle(cmd, **options):
+        (Path(options["cwd"]) / "smoke-trace.log").write_text("开始验收\n创建主窗口", encoding="utf8")
+        return subprocess.CompletedProcess(cmd, 3221225480, b"", b"")
+
+    monkeypatch.setattr(verify_release.subprocess, "run", invalid_handle)
+    with pytest.raises(RuntimeError, match=r"3221225480.*0xC0000008.*创建主窗口"):
+        verify_release.run_frozen_smoke(tmp_path, tmp_path / "日志")

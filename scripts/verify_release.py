@@ -81,12 +81,25 @@ def run_frozen_smoke(bundle, output, backend="cpu"):
         environment.pop("GAUSSIANLAB_DISABLE_CUDA", None)
         environment["GAUSSIANLAB_CUDA_CACHE"] = str(Path(tempfile.gettempdir()) / ("GL3-" + str(time.time_ns())))
     environment["PYTHONNOUSERSITE"] = "1"
-    result = subprocess.run([str(bundle / "GaussianLab.exe"), "--smoke-test", str(output)],
-                            cwd=output, env=environment, capture_output=True, timeout=240)
-    (output / "stdout.log").write_bytes(result.stdout)
-    (output / "stderr.log").write_bytes(result.stderr)
+    def failure(reason):
+        trace = output / "smoke-trace.log"
+        step = "未记录启动阶段"
+        if trace.is_file():
+            lines = trace.read_text(encoding="utf-8", errors="replace").splitlines()
+            if lines:
+                step = lines[-1][:180]
+        return RuntimeError(f"冻结程序冒烟测试{reason}。最后记录为 {step}。详情见 {output}")
+
+    # 让系统把输出直接写入文件。异常或超时时保留日志，并隔离父进程的输入句柄。
+    with (output / "stdout.log").open("wb") as out, (output / "stderr.log").open("wb") as err:
+        try:
+            result = subprocess.run([str(bundle / "GaussianLab.exe"), "--smoke-test", str(output)],
+                                    cwd=output, env=environment, stdin=subprocess.DEVNULL,
+                                    stdout=out, stderr=err, timeout=240)
+        except subprocess.TimeoutExpired as exc:
+            raise failure("超时") from exc
     if result.returncode != 0:
-        raise RuntimeError(f"冻结程序冒烟测试退出码为 {result.returncode}，详情见 {output}")
+        raise failure(f"退出码为 {result.returncode} (0x{result.returncode & 0xffffffff:08X})")
     report = json.loads((output / "smoke-result.json").read_text(encoding="utf-8"))
     if report["version"] != __version__ or not report["frozen"] or report["status"] != "passed":
         raise RuntimeError("冻结程序版本或冒烟报告无效")

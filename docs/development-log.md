@@ -1284,3 +1284,13 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - CPU 和 NVIDIA GeForce RTX 4060 Laptop GPU 的解压包实测均通过，退出码 0。清晰预览 512²、一级细化，加载三维期间选择入口，完成后仍显示第 0 面。验证反求、扫描、同标尺、独立核验、扩窗与异步导出。三案例末端透过率的双后端最大差为 4.44 × 10⁻¹⁶。设备和误差记录仅适用于此次验证。
 - 首次受限环境启动退出码 3221225480，标准输出和错误为空，未确定原因，同一包复跑成功。桌面环境一次指定的临时目录不可用，实际临时路径落在工作目录，导出子进程退出码 2，外部验证器 240 秒超时。Windows 默认临时目录在该环境也不可用。明确使用同一可写中文临时目录后，CPU 连续三次从解压包完成全部操作，详见本机 outputs/v506-accept/cpu4 至 cpu6。尚未验证不可写临时目录下的导出兼容性，后续需继续采集异常启动栈并检查子进程目录。未向远端发布。
 - 关联提交主题「docs: 补录 V5.0.6 冻结包验证和中文临时目录复测」。
+
+### DEV-082｜2026-12-13｜V5.0.7 三维首次渲染、图表导出与启动稳定性
+
+- 目标与方法。复核 V5.0.6 的间歇退出和导出失败。并行只读检查进程边界与启动清理，主流程用系统调试、测试驱动开发和完成前验证技能，结合 Python、PowerShell、pytest、Qt 实窗、故障栈、PyInstaller、Git 独立索引、压缩包验证及像素差分。调研 [CPython 临时目录实现](https://github.com/python/cpython/blob/3.10/Lib/tempfile.py)、[PyInstaller 窗口入口](https://github.com/pyinstaller/pyinstaller/blob/develop/bootloader/src/pyi_launch.c)、[PyVista 后端探测](https://raw.githubusercontent.com/pyvista/pyvista/v0.49.2/pyvista/plotting/utilities/gl_checks.py)、[PyVistaQt 对接 Qt 的窗口](https://github.com/pyvista/pyvistaqt/blob/main/pyvistaqt/rwi.py)和 [VTK 渲染器](https://vtk.org/doc/nightly/html/classvtkRenderer.html)。未新增第三方依赖。
+- 导出复现。父进程缓存路径与环境变量不同时，原实现的 PNG、PDF、SVG 均失败，退出码 2。桌面环境中再将临时目录指向一个普通文件，旧包主程序回落到验收目录，绘图进程回落到 _internal，实测再次失败。另一环境能回落到同一个系统目录，故障未复现。export_worker.py 仅给绘图进程指定本次任务实际使用的临时根目录，保留目录、格式、既有文件、取消和原子保存校验。相同桌面环境的新版 EXE 验收通过。完全无法创建绘图临时目录时提示检查权限和空间。
+- 启动与验收。输出目录和用户日志位置均不可用时，旧包在 15 秒后仍未退出，新构建 0.47 秒返回失败状态 1。app_entry.py 区分非交互失败与主窗口错误，避免日志写入再触发异常。release_smoke.py 覆盖窗口构造与销毁，在释放后保存判定。verify_release.py 直接保存输出，超时保留过程，失败报告附退出码和最近记录。冻结验收从导入前写入阶段日志，增加超时线程栈。
+- 三维复现。未在本机应用事件中检出可归因的旧包日志。一次全量源码测试在 Windows 以 -1073741816 即 0xC0000008 终止。堆栈定位到 scene.py 启用 FXAA 时 PyVista 0.49.2 的 gl_checks.py 第 213 行，额外构造默认原生渲染窗口。探针在修复前实测调用一次。Windows 的 vtkGenericOpenGLRenderWindow 已由 Qt 管理，现通过 VTK 直接为已有渲染器启用 FXAA，实测没有额外探测。其余平台保留原路径。gui.py 在三维正常关闭后再保存三维偏好，捕获运行中切面或结果刷新异常时保留二维结果。真实 Qt 连续两次启动验证了运行中回退设置、正常关闭后恢复三维和手动切回二维。异常退出不保证未保存内容能恢复。
+- 验证与问题。修复后全量 606 项通过，278.85 秒，退出码 0，保留 CuPy 路径探测警告。另启动 5 个独立进程，各运行首次控件、真实三维和 FXAA 测试 4 项，均通过，无 0xC0000008。 新增或更新 tests/test_export_worker.py、tests/test_release.py、tests/test_responsiveness.py。独立发行副本 266 个文件，54 项通过，pip check、项目规则、代码链接、版本资源和离线手册已核对。首次清单比较把运行基线时生成的 __pycache__ 当成版本文件，已改为从 22d1176 的 Git 树取清单。窗口启动仍有 0x8001010d 诊断，测试能够继续运行。不能从新栈断定前次无日志退出也发生在同一位置。
+- 报告素材。Windows 125% 缩放，1360 × 820，默认 CPU 单透镜。交替启动两版，各三次。切换至三维首帧中位数 2489.9→2288.8 ms，10 ms 计时器的最长间隔中位数 1288.6→1236.8 ms，后续切面帧中位数 46.1→46.0 ms。首组首帧及移动后的两对截图逐像素比较，差异仅在标题栏版本号。本机过程文件见 outputs/deep507，含 first-full-0xc0000008.log、first-render 各轮日志和实窗截图。详见[版本说明](release-notes-v5.0.7.md)及[操作指南](USER_GUIDE-v5.0.7.md)。
+- 后续。首次三维上下文初始化仍可能停顿，需在其他 GPU 和驱动上复查。关联提交主题「fix: GaussianLab V5.0.7 复用三维渲染器并修复导出目录分歧和验收阻塞」。

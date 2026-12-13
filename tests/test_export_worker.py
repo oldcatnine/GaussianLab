@@ -83,3 +83,61 @@ def test_invalid_invocation_or_extension(field, tmp_path, monkeypatch):
     assert worker.render_main() != 0
     with pytest.raises(ValueError):
         worker.ExportTask(snapshot(field), tmp_path / "bad.npy")
+
+
+@pytest.mark.parametrize("suffix", [".png", ".pdf", ".svg"])
+def test_child_uses_parent_selected_temp_even_if_environment_differs(field, monkeypatch, tmp_path, suffix):
+    """模拟父进程已缓存可写目录、子进程另行探测到不同路径。"""
+    import os
+    selected = tmp_path / "父进程 临时目录"
+    selected.mkdir()
+    other = tmp_path / "另一个目录"
+    if suffix == ".pdf":
+        other.write_bytes(b"unavailable")
+    else:
+        other.mkdir()
+    monkeypatch.setattr(worker.tempfile, "tempdir", str(selected))
+    for key in ("TMPDIR", "TMP", "TEMP"):
+        monkeypatch.setenv(key, str(other))
+    target = tmp_path / ("结果" + suffix)
+    task = worker.ExportTask(snapshot(field), target)
+    task.start()
+    task.join(45)
+    assert not task.is_alive() and not task.error, task.error
+    assert task.saved == target and target.stat().st_size > 5000
+    assert not list(selected.iterdir())
+    assert all(os.environ[key] == str(other) for key in ("TMPDIR", "TMP", "TEMP"))
+
+
+@pytest.mark.parametrize("mode", ["outside", "existing", "error", "prefix", "wrong_format"])
+def test_render_main_rejects_untrusted_directory_and_prior_files(monkeypatch, tmp_path, mode):
+    root = tmp_path / "允许"
+    root.mkdir()
+    name = ("其他" if mode == "prefix" else worker._PREFIX) + "case"
+    job = (tmp_path if mode == "outside" else root) / name
+    job.mkdir()
+    if mode in ("existing", "error"):
+        existing = job / ("image.png" if mode == "existing" else "error.txt")
+        existing.write_bytes(b"original")
+    monkeypatch.setattr(worker.tempfile, "tempdir", str(root))
+    monkeypatch.setenv("GAUSSIANLAB_RENDER_JOB", str(job))
+    monkeypatch.setenv("GAUSSIANLAB_RENDER_FORMAT", ".exe" if mode == "wrong_format" else ".png")
+    monkeypatch.setattr(sys, "argv", ["GaussianLab", "--render-plot"])
+    assert worker.render_main() == 2
+    if mode in ("existing", "error"):
+        assert existing.read_bytes() == b"original"
+    else:
+        assert not list(job.iterdir())
+
+
+def test_missing_scratch_space_preserves_image_and_reports_action(field, tmp_path, monkeypatch):
+    def blocked(*args, **kwargs):
+        raise PermissionError("blocked scratch")
+
+    path = tmp_path / "已有.png"
+    path.write_bytes(b"original")
+    monkeypatch.setattr(worker.tempfile, "TemporaryDirectory", blocked)
+    task = worker.ExportTask(snapshot(field), path)
+    task.run()
+    assert task.saved is None and path.read_bytes() == b"original"
+    assert "临时目录" in task.error and "可写" in task.error

@@ -36,7 +36,7 @@
   },
   {
     "path": "app_entry.py",
-    "purpose": "窗口化发行入口，支持正常运行、冻结冒烟测试和启动失败日志。",
+    "purpose": "冻结程序入口，区分交互窗口、图表渲染和独立验收，记录启动阶段并隔离非交互错误。",
     "optional_local": false
   },
   {
@@ -277,6 +277,11 @@
   {
     "path": "docs/USER_GUIDE-v5.0.6.md",
     "purpose": "说明清晰与轻量预览、观察屏、取消加载及口径对照操作。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/USER_GUIDE-v5.0.7.md",
+    "purpose": "介绍三维恢复、图片导出、单透镜聚焦和截光对照。",
     "optional_local": false
   },
   {
@@ -745,6 +750,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.7.md",
+    "purpose": "说明临时目录故障、显示恢复和冻结程序验证的变更与限制。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -861,7 +871,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.6 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "V5.0.7 的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -921,7 +931,7 @@
   },
   {
     "path": "gaussian_lab/export_worker.py",
-    "purpose": "提取导出图所需数据，在可取消的独立进程内绘制并检查文件冲突。",
+    "purpose": "向独立绘图进程传递实际临时根目录和只读快照，管理取消、校验和文件提交。",
     "optional_local": false
   },
   {
@@ -1006,7 +1016,7 @@
   },
   {
     "path": "gaussian_lab/scene.py",
-    "purpose": "三维等值面、镜片、光阑、实验台、焦点与观察屏采样缓存。",
+    "purpose": "绘制三维光路、镜片和观察面，复用 Windows 嵌入式渲染器的抗锯齿设置。",
     "optional_local": false
   },
   {
@@ -1151,7 +1161,7 @@
   },
   {
     "path": "scripts/verify_release.py",
-    "purpose": "核对当前版本的附件集合、摘要与 CRC，解压后可在隔离环境执行冻结程序自测。",
+    "purpose": "验证发行附件及冻结程序，保留超时前输出并报告退出码和最近的阶段记录。",
     "optional_local": false
   },
   {
@@ -1181,7 +1191,7 @@
   },
   {
     "path": "tests/test_export_worker.py",
-    "purpose": "验证导出快照、子进程、取消、目标冲突与异常清理。",
+    "purpose": "验证独立绘图、临时目录一致性、错误和取消处理以及目标文件保护。",
     "optional_local": false
   },
   {
@@ -1256,7 +1266,7 @@
   },
   {
     "path": "tests/test_responsiveness.py",
-    "purpose": "验证两档预览及缓存、诊断读数、桌面尺寸、三维加载和退出。",
+    "purpose": "验证两档预览、缓存、诊断、窗口尺寸、三维加载、更新异常回退和正常关闭后的显示偏好。",
     "optional_local": false
   },
   {
