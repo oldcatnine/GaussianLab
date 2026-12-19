@@ -99,9 +99,9 @@ def test_published_private_release_has_verified_frozen_evidence():
 
 def test_current_versions_and_export_backends_are_consistent():
     from gaussian_lab import __version__
-    assert __version__ == "5.0.8"
+    assert __version__ == "5.0.9"
     text = (ROOT / "packaging/windows-version-info.txt").read_text(encoding="utf-8")
-    assert "filevers=(5, 0, 8, 0)" in text and "prodvers=(5, 0, 8, 0)" in text
+    assert "filevers=(5, 0, 9, 0)" in text and "prodvers=(5, 0, 9, 0)" in text
     for field in ("FileVersion", "ProductVersion"):
         assert f"StringStruct('{field}', '{__version__}')" in text
     spec = (ROOT / "GaussianLab.spec").read_text(encoding="utf-8")
@@ -109,6 +109,23 @@ def test_current_versions_and_export_backends_are_consistent():
     assert "matplotlib.backends.backend_svg" in spec and "matplotlib.backends.backend_pdf" in spec
     for name in (f"USER_GUIDE-v{__version__}.md", f"release-notes-v{__version__}.md"):
         assert (ROOT / "docs" / name).is_file()
+
+
+def test_portable_readme_links_and_qt_companion():
+    """随包首页的本地链接只指向交付内容，许可说明与同版 Qt 附件对应。"""
+    import re
+    from urllib.parse import unquote
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    paths = re.findall(r"\]\(([^):#\n]+)(?:#[^)]*)?\)", readme)
+    missing = []
+    for target in paths:
+        path = Path(unquote(target))
+        if (path.as_posix() not in {"LICENSE", "README.md", "THIRD-PARTY-NOTICES.md"}
+                and (path.parts[:1] != ("docs",) or ".." in path.parts or not (ROOT / path).is_file())):
+            missing.append(target)
+    assert not missing
+    notice = (ROOT / "docs/THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")
+    assert "GaussianLab-<版本标签>-Qt-Corresponding-Source.zip" in notice
 
 
 def test_qt_sources_have_fixed_names_urls_and_hashes():
@@ -162,6 +179,61 @@ def test_application_source_can_be_repacked_without_git_metadata(tmp_path):
     names = ["gaussian_lab/__init__.py", "GaussianLab.spec", "requirements-build.txt"]
     (docs / "file-inventory.json").write_text(json.dumps([{"path": name} for name in names]), encoding="utf-8")
     assert application_source_names(tmp_path) == sorted(names)
+
+
+def test_windows_long_cache_uses_only_an_alias_of_the_same_directory(tmp_path, monkeypatch):
+    """即使短路径不可用或指向其他目录，也不能改变缓存位置。"""
+    import ctypes
+    import pytest
+    from gaussian_lab import backend
+
+    if sys.platform != "win32":
+        pytest.skip("仅 Windows 提供短文件名接口")
+    cache = tmp_path / ("long-cache-name-" * 2)
+    cache.mkdir()
+    selected = backend._short_cache_root(cache)
+    assert selected.samefile(cache)
+    assert len(str(selected)) <= len(str(cache))
+
+    def wrong_directory(name, buf, length):
+        buf.value = str(tmp_path)
+        return len(buf.value)
+
+    monkeypatch.setattr(ctypes.windll.kernel32, "GetShortPathNameW", wrong_directory)
+    assert backend._short_cache_root(cache) == cache
+    monkeypatch.setattr(ctypes.windll.kernel32, "GetShortPathNameW", lambda *args: 0)
+    assert backend._short_cache_root(cache) == cache
+
+
+def test_frozen_cupy_preserves_short_cache_path(tmp_path, monkeypatch):
+    """复制后导入 CuPy 时不能再次展开缓存目录，否则编译器打不开深层头文件。"""
+    from gaussian_lab import backend
+
+    package = tmp_path / "cuda_runtime"
+    package.mkdir()
+    short = tmp_path / "SHORT"
+    short.mkdir()
+    original = Path.resolve
+    def expand(path, *args, **kwargs):
+        return tmp_path / "long-directory" if path == short else original(path, *args, **kwargs)
+
+    observed = []
+    def inspect_import(name):
+        assert name == "cupy"
+        observed.append((sys.path[-1], backend.site.PREFIXES[-1]))
+        raise ImportError("已记录搜索路径")
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setattr(backend.site, "PREFIXES", backend.site.PREFIXES.copy())
+    monkeypatch.setattr(backend, "configure_cuda_cache", lambda temp: None)
+    monkeypatch.setattr(backend, "bundled_runtime", lambda *args: short)
+    monkeypatch.setattr(backend, "ensure_cuda_headers", lambda path: None)
+    monkeypatch.setattr(Path, "resolve", expand)
+    monkeypatch.setattr(backend.importlib, "import_module", inspect_import)
+    backend.cuda_probe.__wrapped__()
+    assert observed == [(str(short), str(short))]
 
 
 def test_packaged_runtime_cache_validates_files_and_is_reusable(tmp_path):
@@ -272,6 +344,7 @@ def test_cuda_headers_hash_failure_never_extracts(tmp_path, monkeypatch):
             pass
         def iter_content(self, size):
             yield b"bad"
+    monkeypatch.delenv("GAUSSIANLAB_CUDA_HEADERS_WHEEL", raising=False)
     monkeypatch.setattr(requests, "get", lambda *args, **kwargs: Response())
     record = {"url": "https://files.pythonhosted.org/example.whl", "bytes": 3, "sha256": "0"*64}
     (tmp_path / "CUDA-HEADERS.json").write_text(json.dumps(record), encoding="utf-8")
@@ -398,6 +471,7 @@ def test_cuda_headers_retry_tls_then_verify_before_extract(tmp_path, monkeypatch
         if len(calls) < 3:
             raise requests.exceptions.SSLError("temporary TLS EOF")
         return Response()
+    monkeypatch.delenv("GAUSSIANLAB_CUDA_HEADERS_WHEEL", raising=False)
     monkeypatch.setattr(requests, "get", get)
     monkeypatch.setattr(time, "sleep", lambda _: None)
     ensure_cuda_headers(tmp_path)
@@ -438,7 +512,7 @@ def test_patch_version_policy_and_explicit_release_tag():
     policy = (ROOT / "agents.md").read_text(encoding="utf-8")
     assert "0.0.1" in policy and "4.0.0 → 4.0.1 → 4.0.2" in policy
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-    assert "default: v5.0.8" in workflow
+    assert "default: v5.0.9" in workflow
     publisher = (ROOT / "scripts/publish_github.py").read_text(encoding="utf-8")
     assert 'parser.add_argument("--tag", required=True' in publisher
     for name in ("prepare_release.py", "verify_release.py"):

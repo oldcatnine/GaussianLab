@@ -46,6 +46,22 @@ def _restore_missing_runtime_files(source, target, rows):
                     raise
 
 
+def _short_cache_root(root):
+    """仅采用已存在且指向同一目录的 Windows 短路径，卷未提供别名时保留原路径。"""
+    import ctypes
+
+    try:
+        buffer = ctypes.create_unicode_buffer(32768)
+        size = ctypes.windll.kernel32.GetShortPathNameW(str(root.absolute()), buffer, len(buffer))
+        if 0 < size < len(buffer) and size < len(str(root)) and buffer.value.isascii():
+            candidate = Path(buffer.value)
+            if candidate.samefile(root):
+                return candidate
+    except OSError:
+        pass
+    return root
+
+
 def bundled_runtime(source, cache_root=None):
     """中文发行路径下将随包运行库复制到独立缓存；按内容摘要隔离且不修改第三方库。"""
     source = Path(source).resolve()
@@ -54,13 +70,18 @@ def bundled_runtime(source, cache_root=None):
     root = Path(cache_root or os.environ.get("GAUSSIANLAB_CUDA_CACHE", str(Path(tempfile.gettempdir()) / "GaussianLab" / "runtimes")))
     if not str(root.resolve()).isascii():
         raise RuntimeError("CUDA 运行库需要英文路径，请解压至英文目录或设置 GAUSSIANLAB_CUDA_CACHE")
+    rows = json.loads(manifest)["files"]
+    root.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        # 预留两级分隔符、缓存键、暂存目录的点和八位随机后缀。
+        longest = max((len(row["path"]) for row in rows), default=0)
+        if len(str(root.absolute())) + len(key) + 11 + longest >= 260:
+            root = _short_cache_root(root)
     target = root / key
     marker = target / ".ready"
-    rows = json.loads(manifest)["files"]
     if marker.is_file():
         _restore_missing_runtime_files(source, target, rows)
         return target
-    root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=key + ".", dir=root) as directory:
         temporary = Path(directory)
         shutil.copytree(source, temporary, dirs_exist_ok=True)
@@ -183,7 +204,9 @@ def cuda_probe():
             if runtime:
                 ensure_cuda_headers(runtime)
         if runtime:
-            path = str(Path(runtime).resolve())
+            # 冻结程序可能通过短路径访问同一缓存。resolve 会展开别名，
+            # 使 NVRTC 在实际编译时找不到 CuPy 的深层头文件。
+            path = str(Path(runtime).absolute() if getattr(sys, "frozen", False) else Path(runtime).resolve())
             if path not in sys.path:
                 sys.path.append(path)
             # 注册独立安装目录，使 NVIDIA 官方路径查找器能发现随包头文件和动态库。

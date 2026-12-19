@@ -290,6 +290,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.9.md",
+    "purpose": "说明启动模式、恢复三维偏好及异常后的操作。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -765,6 +770,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.9.md",
+    "purpose": "记录首次显示三维场景的修复、适用条件和说明文档的调整。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -916,7 +926,7 @@
   },
   {
     "path": "gaussian_lab/backend.py",
-    "purpose": "惰性检测可选 CUDA，提供数组与 FFT 后端、CPU 回退和预览配置。",
+    "purpose": "惰性检测可选 CUDA，核对运行库缓存路径，提供数组与 FFT 后端、CPU 回退和预览配置。",
     "optional_local": false
   },
   {
@@ -956,7 +966,7 @@
   },
   {
     "path": "gaussian_lab/gui.py",
-    "purpose": "组装主窗口各面板，路由用户操作、接收后台结果并更新可见视图。",
+    "purpose": "组装主窗口，首次显示前应用显示偏好，路由操作、接收后台结果并更新视图。",
     "optional_local": false
   },
   {
@@ -1281,7 +1291,7 @@
   },
   {
     "path": "tests/test_release.py",
-    "purpose": "验证发行入口、上传保护和已发布版本的证据记录。",
+    "purpose": "验证发行入口、便携文档、CUDA 缓存长路径、上传保护和已发布版本的证据记录。",
     "optional_local": false
   },
   {
@@ -1291,7 +1301,7 @@
   },
   {
     "path": "tests/test_responsiveness.py",
-    "purpose": "验证两档预览、缓存、诊断、窗口尺寸、三维加载、更新异常回退和正常关闭后的显示偏好。",
+    "purpose": "验证两档预览、缓存、诊断、窗口尺寸、冷启动三维恢复、窗口句柄稳定性、手动加载和异常回退。",
     "optional_local": false
   },
   {

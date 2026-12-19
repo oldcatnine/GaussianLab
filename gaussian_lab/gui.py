@@ -162,7 +162,9 @@ class MainWindow(QMainWindow):
         self.scan_plot.draw_idle()
         self.display_mode.setCurrentIndex(max(0, self.display_mode.findData(self.initial_display_mode)))
         self.display_mode.currentIndexChanged.connect(self.apply_display_mode)
-        self.apply_display_mode(immediate=display_mode == "3d")
+        # 首次显示前装好三维控件。窗口显示后再加入首个 QOpenGLWidget，
+        # Qt 可能会销毁并重建原生窗口。用户手动切换时仍按需异步加载。
+        self.apply_display_mode(immediate=True)
         self.fill_project(preset("单透镜聚焦"))
         self.memory_timer = QTimer(self)
         self.memory_timer.setInterval(5000)
