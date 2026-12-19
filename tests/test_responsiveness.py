@@ -34,58 +34,27 @@ def window():
     app.processEvents()
 
 
-@pytest.mark.parametrize("failure", [False, True], ids=["ready", "unavailable"])
-def test_restore_3d_before_first_show(tmp_path, monkeypatch, failure):
-    """模拟进程初次导入三维依赖，覆盖保存的偏好与无图形环境时的安全回退。"""
+def test_saved_3d_prepared_without_mapping_native_window(tmp_path, monkeypatch):
+    """默认检查只核对首次显示前的状态，真实 OpenGL 首帧由桌面测试覆盖。"""
     from PySide6.QtCore import QSettings
-    from gaussian_lab import gui, scene_loader
+    from gaussian_lab import gui
 
     app = QApplication.instance() or QApplication([])
-    settings = QSettings(str(tmp_path / "冷启动.ini"), QSettings.IniFormat)
+    settings = QSettings(str(tmp_path / "三维偏好.ini"), QSettings.IniFormat)
     settings.setValue("display_mode", "3d")
     monkeypatch.setattr(gui, "QSettings", lambda *args: settings)
-
-    class ColdLoader(scene_loader.SceneLoader):
-        def __init__(self, parent):
-            super().__init__(parent)
-            self.factory = None
-
-    observed = []
-    def load():
-        observed.append((settings.value("display_mode"), QThread.currentThread() == app.thread()))
-        if failure:
-            raise RuntimeError("模拟三维组件不可用")
-        return scene_loader.import_scene()
-
-    monkeypatch.setattr(gui, "SceneLoader", ColdLoader)
-    monkeypatch.setattr(gui, "import_scene", load)
-    w = MainWindow()
-    expected = "2d" if failure else "3d"
+    w = MainWindow(auto_compute=False)
     try:
-        assert not w.isVisible()
-        assert w.scene_loader.worker is None and not w.scene_loader.requested
-        assert observed == [("2d", True)]
-        assert w.display_mode.currentData() == expected
-        if failure:
-            assert w.scene is None and "模拟三维组件不可用" in w.status.text()
-            assert w.scene_stack.currentWidget() is w.schematic_plot
-        else:
-            assert w.scene_stack.currentWidget() is w.scene.interactor
-        w.show()
-        handle = w.winId()
-        wait(lambda: w.result is not None and w._awaiting_delivery is None)
-        assert w.isVisible() and w.winId() == handle
-        assert w.display_mode.currentData() == expected
+        assert not w.isVisible() and w.scene_loader.worker is None
+        assert w.display_mode.currentData() == "3d"
+        assert w.scene_stack.currentWidget() is w.scene.interactor
         assert settings.value("display_mode") == "2d"
-        if not failure:
-            assert w.scene.result is w.result
     finally:
-        w.confirm_project_replacement = lambda: True
         w.close()
         w.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
         app.processEvents()
-    assert settings.value("display_mode") == expected
+    assert settings.value("display_mode") == "3d"
 
 
 def test_detailed_preview_preserves_limits_and_uses_room_when_available():

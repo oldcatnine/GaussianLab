@@ -1344,3 +1344,9 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 解压后的 CPU、NVIDIA GeForce RTX 4060 Laptop GPU 两种传播后端分别通过 1024² 单透镜、双透镜、光阑衍射及扫描和导出验收。145 字符的独立缓存根路径下，CUDA 三例均实际调用显卡。使用经摘要验证的本地官方轮子，未重测在线下载。三例透过率的最大绝对差为 4.45 × 10⁻¹⁶ 以内。每个后端的 13 张 PNG、PDF 与 SVG 均已检查。单模耦合仍采用 CPU 重建，两个方向各 121 点的等束腰解析式最大绝对误差小于 3.00 × 10⁻¹⁵。参数扫描三点保留了采样与硬边警告，不据此判定数值已收敛。
 - 另运行 validate_numerics.py 和 validate_radial_reference.py。256、512、1024 网格与三组球差条件的 9 个径向对照中，最大光强偏差约占参考峰值的 0.616%，仅适用于脚本指定的同轴薄透镜与取样范围。用 Git 归档核对构建输入和应用源码包，273 项内容一致，按文本换行归一。三个 ZIP 的 SHA-256、CRC 及 87 处本地说明链接均已检查。Windows 包 603458176 字节，SHA-256 为 49969d7b0cbed70fdc4a37210070e2f7fe4d05ace7161fc188db672d785b9032。
 - 证据在本机 outputs/boot509 下的 full3.log、docs-recheck.log、native.log、final-check.json、desktop-cpu、cpu.json、cuda.json、radial.json 和 archive.json。发布范围待确认，下一步获准后核对远端分支、标签和附件。关联提交主题「docs: 补录 V5.0.9 主窗口事件与双后端解压验收」。
+
+### DEV-085｜2026-12-19｜V5.0.9 公开发行与云端图形测试分组
+
+- 用户确认后用 Git 和 publish_github.py 推送 master 与 v5.0.9，正式版四个附件的远端摘要与本地相同，匿名抽查下载文件头通过。GitHub 最新正式版为 v5.0.9。
+- Actions 50498846741 在 test_responsiveness.py 第 74 行显示三维窗口时发生访问冲突。把依赖原生渲染的两个启动用例移入 test_gui.py，默认测试保留三维显示前状态检查。未修改应用或标签。
+- 本机 pytest 启动专项 3 项通过，证据见 outputs/boot509/ci-fix.log。真实首帧需有图形环境。后续复核远端默认检查。关联提交主题「test: 分离三维冷启动首帧和显示前状态检查」。
