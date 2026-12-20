@@ -2,6 +2,7 @@
 from contextlib import suppress
 
 from .jobs import AnalysisQueue, Job
+from .energy_view import EnergyRequest
 from .theme import STYLE
 from .diagnostics import diagnosis, DiagnosticDialog
 from .optical_tools import DesignDialog, ElementDialog, ElementTable, millimeters
@@ -615,6 +616,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.profile_plot, "剖面")
         self.tabs.addTab(self.surface_plot, "强度曲面")
         self.energy_plot = PlotCanvas()
+        self.energy_request = EnergyRequest(self.analysis,self.energy_plot,"energy")
         self.tabs.addTab(self.energy_plot, "包围能量")
         self.phase_plot = PlotCanvas()
         self.tabs.addTab(self.phase_plot, "相位")
@@ -684,6 +686,7 @@ class MainWindow(QMainWindow):
         self.compare_details = WrappingLabel("")
         compare_layout.addWidget(self.compare_details)
         self.compare_plot = PlotCanvas()
+        self.compare_request = EnergyRequest(self.analysis,self.compare_plot,"compare_energy")
         compare_layout.addWidget(self.compare_plot, 1)
         self.compare_tab = self.bottom.addTab(compare_panel, "A/B 对比")
         longitudinal_panel = QWidget()
@@ -793,6 +796,12 @@ class MainWindow(QMainWindow):
         self.export_csv_button.setText("导出扫描表" if index == 2 else "导出传播数据")
         if self.result is not None:
             self.draw_plane()
+            if self._showing_pair_energy():
+                a,_,b,_,_ = self.comparison
+                if EnergyRequest.large(a,b):
+                    self.draw_comparison()
+            else:
+                self.compare_request.clear()
 
     def switch_display(self):
         if self.scene_loader.requested:
@@ -1607,7 +1616,9 @@ class MainWindow(QMainWindow):
         changed = self.result is not result
         self.result = result
         if changed:
-            self.stop_analysis()
+            # 新观察结果只替换随屏幕变化的视图。已确认的 A/B 由独立的比较快照管理。
+            for kind in ("phase","longitudinal","energy"):
+                self.stop_analysis(kind)
             self.phase_data = self.phase_index = self.longitudinal_data = None
             if self.phase_plot.figure.axes:
                 self.phase_plot.clear_data()
@@ -1744,7 +1755,10 @@ class MainWindow(QMainWindow):
                 self.schematic_plot.schematic(r, i)
         if workspace == 1 and self.bottom.currentIndex() == 0:
             self.beam_plot.beam(r, i)
-        if workspace == 2 or (workspace == 1 and self.bottom.currentIndex() == self.compare_tab):
+        hide_upper = workspace == 2 or (workspace == 1 and self.bottom.currentIndex() == self.compare_tab)
+        if hide_upper or self.tabs.currentIndex() != 3:
+            self.energy_request.clear()
+        if hide_upper:
             self.stop_analysis("phase")
             return
         tab = self.tabs.currentIndex()
@@ -1757,7 +1771,11 @@ class MainWindow(QMainWindow):
         elif tab == 2:
             self.surface_plot.intensity_surface(r, i, scale, fast=self.plane_slider.isSliderDown() or self.play_timer.isActive())
         elif tab == 3:
-            self.energy_plot.energy(r, i)
+            if EnergyRequest.large(r):
+                self.energy_request.request(r,i)
+            else:
+                self.energy_request.clear()
+                self.energy_plot.energy(r,i)
         elif self.phase_index != i:
             self.stop_analysis("phase")
             if self.phase_plot.ax is not None:
@@ -1768,7 +1786,34 @@ class MainWindow(QMainWindow):
                 self.phase_plot.draw_idle()
             self.phase_timer.start()
 
+    def _showing_pair_energy(self):
+        return (self.comparison is not None and self.display_mode.currentData() != "none"
+                and self.workspace.currentIndex() == 1 and self.bottom.currentIndex() == self.compare_tab
+                and self.compare_view.currentIndex() == 2)
+
+    def _receive_energy(self, task):
+        if self.closing:
+            return
+        if task.kind == "energy":
+            request = self.energy_request
+            valid = (task.result is self.result and task.index == self.plane_slider.value()
+                     and self.tabs.currentIndex() == 3)
+        else:
+            request = self.compare_request
+            valid = task.result is self.comparison and self._showing_pair_energy()
+        if not valid:
+            if request.source is task.result and request.index == task.index:
+                request.clear()
+            return
+        error = request.finish(task)
+        if error:
+            self.status.setText(error)
+
     def stop_analysis(self, kind=None):
+        if kind in (None,"energy"):
+            self.energy_request.clear()
+        if kind in (None,"compare_energy"):
+            self.compare_request.clear()
         if kind in (None, "phase"):
             self.phase_timer.stop()
         if kind in (None, "longitudinal"):
@@ -1782,6 +1827,9 @@ class MainWindow(QMainWindow):
 
     @Slot(object)
     def analysis_error(self, task):
+        if task.kind in ("energy","compare_energy"):
+            self._receive_energy(task)
+            return
         if self.closing or task.result is not self.result:
             return
         self.status.setText(task.error)
@@ -1794,6 +1842,9 @@ class MainWindow(QMainWindow):
 
     @Slot(object)
     def accept_analysis(self, task):
+        if task.kind in ("energy","compare_energy"):
+            self._receive_energy(task)
+            return
         if self.closing or task.result is not self.result:
             return
         if task.kind == "phase":
@@ -1844,6 +1895,7 @@ class MainWindow(QMainWindow):
         self.baseline_label.setText(f"A · {self.baseline.project.name} · N={self.baseline.project.grid}")
 
     def clear_comparison(self):
+        self.compare_request.clear()
         self.comparison = None
         self.compare_details.setText("")
         self.compare_plot.clear_data()
@@ -1934,7 +1986,14 @@ class MainWindow(QMainWindow):
         if changed:
             self.compare_details.setText(self.compare_details.text() + "\n参数差异：" + "、".join(changed))
         self.compare_plot.axis_limits = limits
-        self.compare_plot.compare(a, i, b, j, mode, view=view)
+        if view == 2 and EnergyRequest.large(a,b):
+            if self._showing_pair_energy():
+                self.compare_request.request(self.comparison,view)
+            else:
+                self.compare_request.clear()
+        else:
+            self.compare_request.clear()
+            self.compare_plot.compare(a, i, b, j, mode, view=view)
 
     def show_longitudinal(self):
         if self.display_mode.currentData() == "none":
@@ -1982,6 +2041,9 @@ class MainWindow(QMainWindow):
             self.play_button.setText("暂停播放")
 
     def advance_plane(self):
+        # 自动播放等待当前能量曲线。手动拖动仍可立即换面并取消旧请求。
+        if self.energy_request.pending:
+            return
         self.plane_slider.setValue((self.plane_slider.value()+1) % (self.plane_slider.maximum()+1))
 
     def show_error(self, text):
@@ -2247,6 +2309,8 @@ class MainWindow(QMainWindow):
                 self.export_task.join()
                 self.export_task = None
         self.phase_timer.stop()
+        self.energy_request.clear()
+        self.compare_request.clear()
         self.analysis.close()
         self.scene_loader.close()
         self.preview_timer.stop()

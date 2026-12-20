@@ -130,6 +130,9 @@ class PlotCanvas(FigureCanvasQTAgg):
 
     def resizeEvent(self, event):
         self._layout_key = self._background = None
+        # 分隔条切换可见性时会短暂分配零尺寸。保留上次有效图幅，避免坐标变换失去逆矩阵。
+        if event.size().isEmpty():
+            return
         super().resizeEvent(event)
         if hasattr(self, "axes_button"):
             self.axes_button.move(max(0, self.width()-86), 2)
@@ -615,10 +618,10 @@ class PlotCanvas(FigureCanvasQTAgg):
             # 在 draw_idle 恢复手动范围后才选取绘制点，避免重复构造完整折线路径。
             self._energy_curves[line] = curve
 
-    def energy(self, r, index):
+    def energy(self, r, index, *, curve=None):
         """显示包围能量分布，用于比较光阑引起的主斑与外侧能量变化。"""
         ax, reused = self._frame(r, "energy")
-        radii, fraction = grid_radial_energy(r.intensity[index], r.x)
+        radii, fraction = curve if curve is not None else grid_radial_energy(r.intensity[index], r.x)
         marker = r.r86[index] * 1e6
         if not reused:
             ax.plot([], [], color=BLUE, lw=1.9, label="包围能量")
@@ -634,7 +637,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.set_title(f"z = {r.z[index]*1e3:.2f} mm  ·  虚线 r86 = {marker:.2f} μm")
         self.draw_idle()
 
-    def compare(self, a, i, b, j, mode, view=0):
+    def compare(self, a, i, b, j, mode, view=0, *, curves=None):
         """采用相同入射功率标尺，并保留各方案独立的包围能量百分比。"""
         self.clear_data()
         pairs = ((a, i, "A", BLUE), (b, j, "B", ORANGE))
@@ -656,12 +659,13 @@ class PlotCanvas(FigureCanvasQTAgg):
         else:
             ax = self.figure.subplots()
             radius_limit = 0.0
-            for r, k, name, color in pairs:
+            for number,(r, k, name, color) in enumerate(pairs):
+                style = {"color":color,"ls":"--" if number else "-","lw":1.7}
                 if view == 1:
-                    ax.plot(r.x * 1e3, comparison_line(r,k), color=color, label=name)
+                    ax.plot(r.x * 1e3, comparison_line(r,k), **style, label=name)
                 else:
-                    radii, fraction = grid_radial_energy(r.intensity[k], r.x)
-                    line, = ax.plot([], [], color=color, label=f"{name} · r86 {r.r86[k]*1e6:.1f} μm")
+                    radii, fraction = curves[number] if curves is not None else grid_radial_energy(r.intensity[k], r.x)
+                    line, = ax.plot([], [], **style, label=f"{name} · r86 {r.r86[k]*1e6:.1f} μm")
                     self._energy_line(line,radii,fraction,1e3)
                     radius_limit = max(radius_limit, _energy_radius_limit(r, k, radii))
             if view == 1:

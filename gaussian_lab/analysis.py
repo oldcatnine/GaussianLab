@@ -1,9 +1,26 @@
-"""从计算快照生成相位和纵向强度数据，不依赖窗口或绘图库。"""
+"""从计算快照生成相位、纵向强度与包围能量数据，不依赖窗口或绘图库。"""
 from dataclasses import replace
 
 import numpy as np
 
-from .optics import Propagation, check_cancel, scaled_entrance
+from .optics import Propagation, check_cancel, grid_radial_energy, scaled_entrance
+
+
+def energy_data(result, index, cancel=None):
+    """读取请求时指定的观察面。网格分组过程中可取消。"""
+    check_cancel(cancel)
+    return grid_radial_energy(result.intensity[index],result.x,cancel=cancel)
+
+
+def comparison_energy(comparison, view, cancel=None):
+    """对比的两个截面共用一次请求，相同快照的同一面只分组一次。"""
+    a,i,b,j,_ = comparison
+    if view != 2:
+        raise ValueError("请在包围能量对比页请求曲线。")
+    first = energy_data(a,i,cancel)
+    check_cancel(cancel)
+    second = first if a is b and i == j else energy_data(b,j,cancel)
+    return first,second
 
 
 def reconstruct_plane(project, z, axis, cancel=None):

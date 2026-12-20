@@ -285,6 +285,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.16.md",
+    "purpose": "解释大网格切页与播放、A/B 线型、导出和返回二维光路的核验。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -795,6 +800,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.16.md",
+    "purpose": "记录后台单图与对比的取消规则、复用范围及零尺寸切换修复。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.2.md",
     "purpose": "记录光学模型、测量方法、界面和 CPU 对比结果。",
     "optional_local": false
@@ -976,7 +986,7 @@
   },
   {
     "path": "gaussian_lab/analysis.py",
-    "purpose": "从快照重建单个观察面的复场、相位及纵向投影，单面传播也用于扩窗复核。",
+    "purpose": "从快照提取单面和 A/B 包围能量、复场、相位及纵向投影，单面传播也用于扩窗复核。",
     "optional_local": false
   },
   {
@@ -1020,6 +1030,11 @@
     "optional_local": false
   },
   {
+    "path": "gaussian_lab/energy_view.py",
+    "purpose": "管理大网格单图或 A/B 包围能量的请求、相同快照复用、状态提示和失效。",
+    "optional_local": false
+  },
+  {
     "path": "gaussian_lab/export_worker.py",
     "purpose": "后台保存传播数据或调用独立绘图进程，管理截线、结果生命周期、取消、进度和文件提交。",
     "optional_local": false
@@ -1031,7 +1046,7 @@
   },
   {
     "path": "gaussian_lab/jobs.py",
-    "purpose": "调度传播、扫描、收敛、相位、纵向图、独立核验、单面扩窗与接收模对准的后台计算。",
+    "purpose": "调度传播、扫描、收敛、相位、能量图、纵向图、独立核验、单面扩窗与接收模对准。",
     "optional_local": false
   },
   {
@@ -1312,6 +1327,11 @@
   {
     "path": "tests/test_energy_display.py",
     "purpose": "检查能量曲线取点、阈值、平台、陡升、单图与双图悬停、缩放、释放及完整导出。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_energy_requests.py",
+    "purpose": "验证能量图线程、取消、重入、播放、窗口关闭、线型和零尺寸过渡。",
     "optional_local": false
   },
   {

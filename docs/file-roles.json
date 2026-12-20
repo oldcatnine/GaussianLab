@@ -206,8 +206,8 @@
   "docs/release-notes-v5.0.0.md": "第五代光场分析、视觉与性能更新说明。",
   "gaussian_lab/workbench.py": "工作台标识、相位绘制及收敛对照表。",
   "tests/test_workbench.py": "验证工作区切换、分析排队、扫描交付和绘图调用次数。",
-  "gaussian_lab/analysis.py": "从快照重建单个观察面的复场、相位及纵向投影，单面传播也用于扩窗复核。",
-  "gaussian_lab/jobs.py": "调度传播、扫描、收敛、相位、纵向图、独立核验、单面扩窗与接收模对准的后台计算。",
+  "gaussian_lab/analysis.py": "从快照提取单面和 A/B 包围能量、复场、相位及纵向投影，单面传播也用于扩窗复核。",
+  "gaussian_lab/jobs.py": "调度传播、扫描、收敛、相位、能量图、纵向图、独立核验、单面扩窗与接收模对准。",
   "gaussian_lab/plot_export.py": "定义导出快照、完整能量曲线、独立画布绘制及安全写入。",
   "docs/USER_GUIDE-v5.0.1.md": "工作台操作、后台分析与图表导出指南。",
   "docs/release-notes-v5.0.1.md": "任务调度、内存占用和图像导出更新说明。",
@@ -280,5 +280,9 @@
   "tests/test_alignment.py": "对照偏心基模、HG11 四峰和复场直接求和，验证二维坐标、越窗遮罩、精度与导出。",
   "docs/USER_GUIDE-v5.0.15.md": "说明单图和 A/B 包围能量的横轴、悬停读数、放大与完整导出。",
   "docs/release-notes-v5.0.15.md": "记录按视野选取绘制点、局部查找和完整导出路径。",
-  "tests/test_energy_display.py": "检查能量曲线取点、阈值、平台、陡升、单图与双图悬停、缩放、释放及完整导出。"
+  "tests/test_energy_display.py": "检查能量曲线取点、阈值、平台、陡升、单图与双图悬停、缩放、释放及完整导出。",
+  "docs/USER_GUIDE-v5.0.16.md": "解释大网格切页与播放、A/B 线型、导出和返回二维光路的核验。",
+  "docs/release-notes-v5.0.16.md": "记录后台单图与对比的取消规则、复用范围及零尺寸切换修复。",
+  "gaussian_lab/energy_view.py": "管理大网格单图或 A/B 包围能量的请求、相同快照复用、状态提示和失效。",
+  "tests/test_energy_requests.py": "验证能量图线程、取消、重入、播放、窗口关闭、线型和零尺寸过渡。"
 }

@@ -1399,3 +1399,11 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 工具与处理。采用 systematic-debugging、test-driven-development、verification-before-completion、NumPy、Matplotlib、Qt、pytest、tracemalloc、PowerShell 和 Git 隔离索引。outputs/rev510/red515.log 在调整前 5 项失败。初版测试有 32 个横坐标碰撞，1024² 样本中 538 个相邻双精度半径换算为 μm 后数值相同。逐项查证均能匹配原始坐标对，改用成对断言。green515c.log 显示 9 项相关回归通过，覆盖缩放、平台、窄环、极大范围、A/B 和导出。
 - 报告素材。hoverBase515.py 与 hoverOpt515.py 使用同一 4096² 合成光斑、同一 10 个位置，关闭浮窗显示后测量查找。单图共 1,419,267 点，默认屏幕绘制 8,020 点。悬停中位值 45.815 ms 降至 0.298 ms，临时峰值 77.156 MiB 降至约 0.635 MiB，首次分组至绘制约 361 ms 与 285 ms。保留分配约 74.8 MiB 与 23.4 MiB。这是本机测试数据，tracemalloc 无法覆盖所有原生显存及窗口开销。
 - 验证与限制。full515.log 全量 692 项通过，smoke515 的干净源码 CPU 窗口验收成功。gpuProbe515.py 对照 [CuPy 源码](https://github.com/cupy/cupy/blob/v14.2.0/cupy/_environment.py#L172-L180)，确认 14.2.0 对 CUDA 12 分散包无法给出统一根目录。保留路径探测警告并补充判断方法。RTX 4060 Laptop 上用 512² 随机复场作 FFT 往返，最大绝对误差约 3.66×10⁻¹⁵。未构建 EXE。下一步处理切页时分组仍占用主线程的问题。对应提交主题「perf: 按视野绘制包围能量曲线并从完整数据快速定位悬停点」。
+
+### DEV-092｜2026-12-21｜V5.0.16 包围能量后台调度与切换工作区修复
+
+- 目标与实现。沿用上一轮 GitHub 上的 Matplotlib 研究和项目的 AnalysisQueue。由 analysis.py 读取指定单面或固定 A/B 快照，grid_radial_energy 分组期间检查取消。energy_view.py 跟踪当前来源和请求，主窗口在 1024² 起转入后台，自动播放等待当前帧，手动换面保留最新请求。清除、退出和关闭会取消未完成任务。相同快照同面只做一次分组。A/B 曲线改用蓝色实线与橙色虚线。同步版本、资源、指南、发布说明、内核、加速、用途清单和离线手册。
+- 问题与方法。使用 systematic-debugging、test-driven-development、verification-before-completion、只读并行审查、Python、PySide6、NumPy、Matplotlib、pytest、PowerShell 和隔离 Git 索引。outputs/rev510/red516.log 最初因新接口尚不存在出现 1 项失败、5 项准备错误，改为同时跟踪旧画布和新计算入口后 red516b.log 有 6 项失败，明确记录主线程执行和重复分组。初次修改后仍有播放场景失败。
+- 补充复现。resizeBase516.py 在正常 128² 求解后，连续 3 次从结果分析返回光路。每次分隔条短暂分配 0 × 410，Matplotlib 变换矩阵不可逆，随后游标缺失，累计 6 个异常。red516layout.log 4 项失败。charts.py 在空尺寸期间保留有效图幅，resizeOpt516.py 对应 3 次返回无异常。red516c.log 另复现刷新无关结果清空固定对比、重合曲线相互覆盖等 3 项失败。限定取消目标并差异化线型后，green516d.log 21 项相关测试通过。
+- 报告素材。stageBase516.py、stageFinal516.py 在实际工作台挂载 4096² 广播合成面。触发单图时主线程调用 145.64 ms 降至 11.19 ms，重复刷新 138.57 ms 降至 2.24 ms，A/B 两个位置 257.43 ms 降至 0.98 ms。20 ms 界面计时器在单图、对比中的最长间隔分别由 235.28、315.98 ms 降至 67.58、87.79 ms。最终完成时刻约 230、332 ms，仍需等待分组和界面绘图。仅代表本机一次合成面与界面测量，不包含完整传播。检查 stageFinal516.png，重合曲线仍可辨认。
+- 验证与后续。full516.log 全量 705 项通过，仅 CuPy 分散安装路径警告，原因见 DEV-091。smoke516 的干净源码窗口验收成功。保留既有工作区和暂存改动。此轮未构建 EXE。接下来对照 LightPipes 的圆孔边界和 POPPY 的包围能量半径，研究输入直径或目标比例的同轴收光试算。对应提交主题「perf: 后台生成大网格能量图并修复工作区切换时的零尺寸画布」。

@@ -5,7 +5,7 @@ import threading
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
-from .analysis import longitudinal_data, phase_data
+from .analysis import comparison_energy, energy_data, longitudinal_data, phase_data
 from .scanning import ScanPlan
 from .reference import compare_reference, expand_reference
 from .coupling import CouplingStudy
@@ -101,6 +101,7 @@ class AnalysisTask(QThread):
                 self.data = expand_reference(self.result, self.cancel)
                 return
             compute = {"phase": phase_data, "longitudinal": longitudinal_data,
+                       "energy": energy_data, "compare_energy": comparison_energy,
                        "reference": compare_reference, "coupling": CouplingStudy.evaluate,
                        "coupling_map": CouplingStudy.evaluate_map}[self.kind]
             self.data = compute(self.result, self.index, self.cancel)
@@ -127,7 +128,8 @@ class AnalysisQueue(QObject):
     def submit(self, result, kind, index):
         if self._closed:
             return
-        if kind not in ("phase", "longitudinal", "reference", "expand", "coupling", "coupling_map"):
+        if kind not in ("phase", "longitudinal", "reference", "expand", "coupling", "coupling_map",
+                         "energy", "compare_energy"):
             raise ValueError("未知分析类型")
         task = self._running
         if task is not None and task.kind == kind and not task.cancel.is_set():
