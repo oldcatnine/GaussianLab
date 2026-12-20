@@ -343,3 +343,169 @@ def test_coupling_detail_zoom_keeps_consistent_snapshot_and_invalidates(window):
     assert not view.detail_button.isEnabled() and not view.detail_button.isChecked()
     assert view.chart.ax.get_xlim()[1] == pytest.approx(1350)
     dialog.close()
+
+
+def test_alignment_map_finds_hg11_peak_and_applies_center(window, tmp_path):
+    """一维中心剖面全暗时，二维图能定位离轴亮区，使用采样点仅改变接收中心。"""
+    result = simulate(Project(grid=256,samples=17,elements=[],modes=[Mode("HG",1,1)]))
+    dialog, _ = open_view(window,result)
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    view = dialog.coupling_view
+    view.mfd.setValue(900)
+    wait_for(lambda: view.report is not None)
+    assert view.report.alignment is None and view.report.total<1e-20
+    view.map_button.click()
+    wait_for(lambda: view.report is not None and view.report.alignment is not None)
+    assert view.apply_peak_button.isEnabled()
+    assert view.span_box.isVisible()
+    assert "采样" in view.peak_reading.text()
+    chart = view.chart
+    snap = view.capture_plot()
+    assert snap.key == "coupling_map"
+    assert len(chart.ax.images)==1 and snap.args[1].shape==(61,61)
+    np.testing.assert_allclose(chart.ax.images[0].get_array(),snap.args[1],equal_nan=True)
+    window.choose_path = lambda *a,**k: str(tmp_path/"二维对准.csv")
+    view.csv_button.click()
+    assert load_project(tmp_path/"二维对准.project.json")==result.project
+    info = json.loads((tmp_path/"二维对准.csv.meta.json").read_text(encoding="utf8"))
+    assert info["shape"]==[61,61] and info["best_total"]==pytest.approx(np.exp(-2))
+    window.choose_path = lambda *a,**k: str(tmp_path/"二维对准.png")
+    view.image_button.click()
+    assert window.export_task is not None
+    view.apply_peak_button.click()
+    assert view.report is None
+    assert view.x_shift.value()==view.y_shift.value()==-450
+    wait_for(lambda: view.report is not None and window.export_task is None)
+    assert (tmp_path/"二维对准.png").stat().st_size>5000
+    assert view.report.total==pytest.approx(np.exp(-2))
+    assert not view.apply_peak_button.isEnabled()
+    assert snap.args[1][30,30]<1e-14
+    view.span_box.setCurrentIndex(2)
+    wait_for(lambda: view.report is not None)
+    assert view.report.alignment.shift_m[-1]==pytest.approx(45e-6)
+    view.undo_button.click()
+    wait_for(lambda: view.report is not None)
+    assert view.x_shift.value()==view.y_shift.value()==0
+    view.map_button.click()
+    wait_for(lambda: view.report is not None)
+    assert view.capture_plot().key=="coupling" and len(chart.ax.lines)>1
+    assert not view.apply_peak_button.isVisible()
+    assert result.project.modes==[Mode("HG",1,1)]
+    dialog.close()
+
+
+def test_alignment_rapid_reselection_discards_previous_map(window):
+    """修改参数后不能把旧图的建议套用到新设置。"""
+    dialog,_=open_view(window)
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    view = dialog.coupling_view
+    view.map_button.click()
+    view.mfd.setValue(900)
+    view.x_shift.setValue(270)
+    wait_for(lambda: view.report is not None)
+    assert view.apply_peak_button.isEnabled()
+    view.x_shift.setValue(80)
+    assert view.report is None and not view.apply_peak_button.isEnabled()
+    view.span_box.setCurrentIndex(1)
+    view.x_shift.setValue(480)
+    view.y_shift.setValue(-100)
+    wait_for(lambda: view.report is not None)
+    assert view.report.offsets_m==pytest.approx((480e-6,-100e-6))
+    assert view.report.alignment.boundary
+    assert view.report.alignment.shift_m[-1]==pytest.approx(225e-6)
+    view.map_button.click()
+    view.mfd.setValue(.001)
+    wait_for(lambda:"像素" in view.notice.text())
+    assert view.report is None and not view.csv_button.isEnabled()
+    dialog.close()
+
+def test_map_pixel_selection_rejects_missing_pixels_and_preserves_snapshot(window, monkeypatch):
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QToolTip
+    result = simulate(Project(grid=256,samples=17,elements=[]))
+    dialog, _ = open_view(window,result)
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    view = dialog.coupling_view
+    view.mfd.setValue(1600)
+    view.map_button.click()
+    wait_for(lambda: view.report is not None)
+    plot = view.chart
+    plot.draw()
+    assert not view.apply_peak_button.isEnabled()
+    tip = []
+    monkeypatch.setattr(QToolTip,"showText",lambda pos, msg, parent: tip.append(msg))
+
+    def event(dx,dy):
+        x,y = plot.ax.transData.transform((dx,dy))
+        return SimpleNamespace(inaxes=plot.ax,x=x,y=y,xdata=dx,ydata=dy,button=1)
+
+    plot.show_nearest_data(event(-2400,-2400))
+    assert "越窗" in tip[-1]
+    view.pick_sample(event(-2400,-2400))
+    assert not view.apply_peak_button.isEnabled()
+    plot.show_nearest_data(event(160,-80))
+    assert "总效率" in tip[-1] and "%" in tip[-1]
+    before = view.capture_plot()
+    view.pick_sample(event(151,-86))
+    assert "选点" in view.apply_peak_button.text() and view.apply_peak_button.isEnabled()
+    assert tuple(view.capture_plot().args[3])==(29,32)
+    assert tuple(before.args[3])==(-1,-1)
+    view.apply_peak_button.click()
+    wait_for(lambda: view.report is not None)
+    assert view.x_shift.value()==160 and view.y_shift.value()==-80
+    view.mfd.setValue(1200)
+    assert not view.undo_button.isEnabled()
+    dialog.close()
+
+
+def test_alignment_dialog_allocates_real_plot_area(window):
+    """窗口较矮时控制项应在侧栏，保持每个热图像素可定位。"""
+    dialog,_ = open_view(window)
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    v = dialog.coupling_view
+    v.map_button.click()
+    dialog.resize(864,600)
+    wait_for(lambda:v.report is not None)
+    for _ in range(3):
+        QApplication.processEvents()
+    v.chart.draw()
+    box = v.chart.ax.get_window_extent()
+    assert box.width/v.chart.devicePixelRatioF() >= 180
+    assert box.width/v.chart.figure.bbox.width > .32
+    assert box.width==pytest.approx(box.height)
+    assert v.span_box.mapTo(dialog,v.span_box.rect().topRight()).x() < v.chart.mapTo(dialog,v.chart.rect().topLeft()).x()
+    v.map_button.click()
+    wait_for(lambda:v.report is not None)
+    assert v.mfd.isVisible() and v.x_shift.isVisible()
+    assert v.mfd.mapTo(dialog,v.mfd.rect().center()).y()==v.x_shift.mapTo(dialog,v.x_shift.rect().center()).y()
+    dialog.close()
+
+
+def test_alignment_images_label_preview_and_record_selected_center(window,tmp_path):
+    from types import SimpleNamespace
+    result = simulate(Project(grid=256,samples=17,elements=[]))
+    result.provenance["quality"] = "preview"
+    dialog,_ = open_view(window,result)
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    v = dialog.coupling_view
+    v.mfd.setValue(900)
+    wait_for(lambda:v.report is not None)
+    assert "快速预览" in v.capture_plot().title
+    v.map_button.click()
+    wait_for(lambda:v.report is not None)
+    v.chart.set_axis_ranges(0,{"x":(-630,630),"y":(-630,630)})
+    pick = SimpleNamespace(inaxes=v.chart.ax,xdata=-90,ydata=225,button=1)
+    v.pick_sample(pick)
+    assert v.chart.ax.get_xlim()==pytest.approx((-630,630))
+    s = v.capture_plot()
+    assert s.preview and "快速预览" in s.title and "选点" in s.title and "225" in s.title
+    window.choose_path = lambda *a,**k: str(tmp_path/"局部.csv")
+    v.csv_button.click()
+    desc = json.loads((tmp_path/"局部.csv.meta.json").read_text(encoding="utf8"))
+    assert desc["selected_rc"]==[35,28]
+    assert desc["selected_offsets_m"]==pytest.approx([-90e-6,225e-6])
+    assert desc["selected_total"]==pytest.approx(v.report.alignment.total[35,28])
+    pick.inaxes = v.chart.ax
+    v.pick_sample(pick)
+    assert v.selected_rc is None and "选点" not in v.capture_plot().title
+    dialog.close()

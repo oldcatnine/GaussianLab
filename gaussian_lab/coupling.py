@@ -14,6 +14,69 @@ from .storage import paired_export_paths, write_export_bundle
 LOSS_1DB = 10**(-.1)
 
 
+@dataclass(frozen=True, eq=False)
+class AlignmentMap:
+    """二维平移的总效率。第一个下标是 y，第二个是 x，越窗点为 NaN。"""
+
+    shift_m: np.ndarray
+    total: np.ndarray
+    best_rc: tuple | None
+    boundary: bool
+
+    @property
+    def step_m(self):
+        return float(self.shift_m[len(self.shift_m)//2+1])
+
+    def plot_data(self, selected=None):
+        best = self.best_rc if self.best_rc is not None else (-1,-1)
+        choice = selected if selected is not None else (-1,-1)
+        return self.shift_m*1e6, self.total*100, np.array(best,dtype=int), np.array(choice,dtype=int)
+
+    def sample_at(self, x_um, y_um):
+        """按热图像素中心选点。窗口之外和覆盖不足的格点均不可用。"""
+        if x_um is None or y_um is None or not math.isfinite(x_um) or not math.isfinite(y_um):
+            return None
+        mid = len(self.shift_m)//2
+        row,col = (math.floor(v*1e-6/self.step_m+mid+.5) for v in (y_um,x_um))
+        if not (0 <= row < len(self.shift_m) and 0 <= col < len(self.shift_m)):
+            return None
+        return (row,col) if np.isfinite(self.total[row,col]) else None
+
+
+def _map_grid(field, axis, power, full, offsets, radius, transmission, current, span, cancel):
+    """将复场分块投影到二维接收模，避免按每个位置生成整幅光场。"""
+    check_cancel(cancel)
+    shifts = np.arange(-30,31)*(span*radius/30)
+    gx, nx = _modes(axis, offsets[0]+shifts, radius)
+    gy, ny = _modes(axis, offsets[1]+shifts, radius)
+    norm = ny[:,None]*nx[None,:]
+    valid = norm >= .999*full
+    # 接收模为实高斯。保留入射场的复相位，两个方向均投影后才取模平方。
+    mx = gx.T.astype(np.complex128)
+    my = gy.astype(np.complex128)
+    amp = np.zeros(norm.shape,dtype=np.complex128)
+    for i in range(0,len(axis),128):
+        check_cancel(cancel)
+        rows = slice(i,i+128)
+        amp += my[:,rows] @ (field[rows] @ mx)
+    check_cancel(cancel)
+    total = np.full(norm.shape,np.nan)
+    np.divide(np.abs(amp)**2, power*norm, out=total, where=valid)
+    np.clip(total,0,1,out=total)
+    total *= transmission
+    mid = len(shifts)//2
+    total[mid,mid] = current
+    peak = float(np.nanmax(total))
+    best, boundary = None, False
+    if peak >= 1e-12:
+        # 数值并列时优先小位移，仍并列则按 y、x 升序，保证对称光场的选择可重复。
+        ties = np.argwhere(np.isclose(total,peak,atol=0,rtol=1e-12))
+        best = tuple(map(int,ties[np.argmin(np.sum((ties-mid)**2,axis=1))]))
+        i,j = best
+        boundary = (0 in best or len(shifts)-1 in best or not valid[i-1:i+2,j-1:j+2].all())
+    return AlignmentMap(shifts,total,best,boundary)
+
+
 @dataclass(frozen=True)
 class CouplingReport:
     project: Project
@@ -30,6 +93,20 @@ class CouplingReport:
     warnings: tuple
     edge_fraction: float
     detail: tuple | None
+    alignment: AlignmentMap | None = None
+
+    @property
+    def best_offsets_m(self):
+        grid = self.alignment
+        if grid is None or grid.best_rc is None:
+            return None
+        return self.sample_offsets_m(grid.best_rc)
+
+    def sample_offsets_m(self, rc):
+        row,col = rc
+        x0,y0 = self.offsets_m
+        d = self.alignment.shift_m
+        return float(x0+d[col]),float(y0+d[row])
 
     @property
     def total(self):
@@ -113,13 +190,13 @@ class _RefinementLimit(Exception):
     """极平坦的曲线可能在阈值附近产生太多候选区间。"""
 
 
-def _scan(projections, modes, norms, shifts, transmission, cancel):
+def _scan(projections, modes, norms, shifts, transmission, cancel, *, refine=True):
     mid = len(shifts)//2
     pairs = [p.samples(g,n) for p,g,n in zip(projections, modes, norms)]
     overlap = float(pairs[0][0][mid])
     a, b = (eta*transmission for eta,_ in pairs)
     b[mid] = a[mid]
-    if a[mid] < 1e-12:
+    if not refine or a[mid] < 1e-12:
         return overlap, a, b, (None,)*4, None, ()
     target = math.sqrt(overlap*LOSS_1DB)
     margins, warnings = [], ()
@@ -167,7 +244,22 @@ class CouplingStudy:
             self._cached = (index, field, power, tuple(warnings), edge)
         return field, power, tuple(warnings), edge
 
-    def evaluate(self, selection, cancel=None):
+    def receiver_covered(self, mfd, x0, y0):
+        """以与实际重算相同的离散积分检查按钮取整后的接收中心。"""
+        r = self.result
+        radius = mfd/2
+        step = r.project.window/len(r.x)
+        _,norm = _modes(r.x, np.array([x0,y0]), radius)
+        return norm[0]*norm[1] >= .999*(math.pi/2*(radius/step)**2)
+
+    def evaluate_map(self, selection, cancel=None):
+        """最后一个参数为扫描半宽相对接收模半径的倍数。"""
+        *receiver, span = selection
+        if span not in (3.,.5,.1):
+            raise ValueError("请选择可用的二维扫描范围。")
+        return self.evaluate(receiver,cancel,map_span=span)
+
+    def evaluate(self, selection, cancel=None, *, map_span=None):
         """返回 x、y 分别沿当前中心平移的总耦合效率，所有长度输入按米。"""
         check_cancel(cancel)
         index, mfd, x0, y0 = selection
@@ -206,16 +298,53 @@ class CouplingStudy:
         projections = (_AxisProjection(r.x, x0, radius, along_x, ny[mid], power, full),
                        _AxisProjection(r.x, y0, radius, along_y, nx[mid], power, full))
         t = float(np.clip(r.transmission[index], 0, 1))
-        overlap, a, b, margins, detail, issues = _scan(projections, (x,y), (nx,ny), shifts, t, cancel)
+        overlap, a, b, margins, detail, issues = _scan(projections, (x,y), (nx,ny), shifts, t, cancel,
+                                                       refine=map_span is None)
         warnings = issues + warnings
         if 2*r.r86[index] < 8*step:
             warnings = ("本面入射光斑的 2r86 不足 8 像素，建议加密。",) + warnings
         if mfd < 8*step:
             warnings += ("接收模直径不足 8 像素，建议加密。",)
-        if not np.isfinite(a).all() or not np.isfinite(b).all():
+        grid = None
+        if map_span is not None:
+            grid = _map_grid(field,r.x,power,full,(x0,y0),radius,t,float(a[mid]),map_span,cancel)
+            if not np.isfinite(grid.total).all():
+                warnings += ("二维图越窗点已留空。",)
+        elif not np.isfinite(a).all() or not np.isfinite(b).all():
             warnings += ("越窗区段已留空。",)
         return CouplingReport(r.project, r.provenance, float(r.z[index]), mfd, (x0, y0),
-                              t, overlap, shifts, a, b, margins, warnings, edge, detail)
+                              t, overlap, shifts, a, b, margins, warnings, edge, detail, grid)
+
+
+def export_coupling_map(report, path, *, expected=None, selected=None):
+    """逐行导出当前二维采样网格，保留越窗行和最佳采样点的实际位置。"""
+    grid = report.alignment
+    if grid is None:
+        raise ValueError("请先生成二维对准图。")
+    meta = {key: getattr(report,key) for key in ("z_m","mfd_m","offsets_m","transmission","overlap",
+                                                 "total","warnings","edge_fraction","provenance")}
+    meta.update(method="gaussian-mode-alignment-map-v1",reconstruction_backend="cpu",
+                definitions="以当前中心为原点，先按 y 再按 x 升序采样。总效率相对入射功率，越窗留空。最高采样值仅在该网格内比较。",
+                span_m=float(grid.shift_m[-1]),step_m=grid.step_m,shape=list(grid.total.shape),
+                valid_points=int(np.isfinite(grid.total).sum()),boundary=grid.boundary,
+                best_offsets_m=report.best_offsets_m,best_rc=grid.best_rc,
+                selected_rc=selected,selected_offsets_m=None if selected is None else report.sample_offsets_m(selected),
+                selected_total=None if selected is None else float(grid.total[selected]),
+                best_total=None if grid.best_rc is None else float(grid.total[grid.best_rc]))
+
+    def write(table,project,description):
+        x0,y0 = report.offsets_m
+        with table.open("w",newline="",encoding="utf-8-sig") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["dx_m","dy_m","x_m","y_m","total","valid"])
+            for row,dy in zip(grid.total,grid.shift_m):
+                for value,dx in zip(row,grid.shift_m):
+                    valid = np.isfinite(value)
+                    writer.writerow((dx,dy,x0+dx,y0+dy,value if valid else "",int(valid)))
+        project.write_text(project_json(report.project),encoding="utf8")
+        description.write_text(json.dumps(meta,ensure_ascii=False,allow_nan=False,indent=2),encoding="utf8")
+
+    write_export_bundle(paired_export_paths(path),write,expected=expected)
 
 
 def export_coupling(report, path, *, expected=None):

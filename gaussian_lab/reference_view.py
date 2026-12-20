@@ -55,6 +55,9 @@ class DiagnosticPlotPage(QWidget):
         self.feedback.setText(text)
         self.feedback.show()
 
+    def image_label(self):
+        return "导出曲线"
+
     def export_plot(self):
         if self._export:
             if self.desk.export_task is self._export:
@@ -68,13 +71,13 @@ class DiagnosticPlotPage(QWidget):
             self._export = self.desk.export_task
             if self._export:
                 self.image_button.setText("取消导出")
-                self._message("曲线正在后台导出，可以更换观察面或关闭诊断窗口。")
+                self._message("图像正在后台导出，可以更换观察面或关闭诊断窗口。")
 
     def _poll_export(self):
         if self._export and self.desk.export_task is not self._export:
             self._message(self.desk.status.text())
             self._export = None
-            self.image_button.setText("导出曲线")
+            self.image_button.setText(self.image_label())
             self.image_button.setEnabled(self.report is not None)
 
     def shutdown(self):

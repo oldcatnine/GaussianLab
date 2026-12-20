@@ -19,7 +19,7 @@ PLOT_LABELS = MappingProxyType({
 
 
 # 独立核验只在诊断窗口中有明确的截面与范围，不加入工作台的全局导出列表。
-SNAPSHOT_LABELS = MappingProxyType({**PLOT_LABELS, "radial": "独立核验", "coupling": "单模耦合"})
+SNAPSHOT_LABELS = MappingProxyType({**PLOT_LABELS, "radial": "独立核验", "coupling": "单模耦合", "coupling_map": "二维对准图"})
 
 
 @dataclass(frozen=True, slots=True, eq=False)

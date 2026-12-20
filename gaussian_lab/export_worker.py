@@ -50,7 +50,7 @@ def _pack(snapshot, directory, cancel=None):
                           beam_axes={a: {"diameter_m": v["diameter_m"]} for a, v in r.beam_axes.items()},
                           reference={"manual_m2_axes": r.reference.get("manual_m2_axes", {})}))
 
-    if key in ("radial", "coupling"):
+    if key in ("radial", "coupling", "coupling_map"):
         arrays.update({f"line{i}": line for i, line in enumerate(args)})
         extra = ()
     elif key == "scan":
@@ -102,8 +102,8 @@ def _unpack(directory):
             args.append(_View(**fields))
             if index is not None:
                 args.append(index)
-        if key in ("radial", "coupling"):
-            counts = (4, 6) if key == "radial" else (3,)
+        if key in ("radial", "coupling", "coupling_map"):
+            counts = {"radial":(4,6),"coupling":(3,),"coupling_map":(4,)}[key]
             if len(arrays.files) not in counts:
                 raise ValueError("分析图像快照缺少曲线")
             args.extend(arrays[f"line{i}"] for i in range(len(arrays.files)))

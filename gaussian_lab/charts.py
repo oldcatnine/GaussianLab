@@ -148,6 +148,7 @@ class PlotCanvas(FigureCanvasQTAgg):
             custom = any(self.axis_limits.values())
             hint = ("单击曲线选点" if self._scan_marker is not None else "拖动旋转曲面" if self.surface else
                     "单击定位观察面" if self._section is not None else
+                    "单击热图选点" if axes[0].images and axes[0].images[0].get_gid()=="coupling_map" else
                     "悬停读取像素" if axes[0].images else "悬停读取采样点")
             self._guide.setText(("手动范围" if custom else "自动范围") + "   ·   " + hint)
         else:
@@ -269,6 +270,9 @@ class PlotCanvas(FigureCanvasQTAgg):
                     label = "包裹相位" if phase else "像素强度"
                     unit = " rad" if phase else " dB" if image.get_clim()[0] < 0 else ""
                     reading = "低强度遮罩区" if value is None else f"{label}={value:.7g}{unit}"
+                    if image.get_gid() == "coupling_map":
+                        label = "总效率"
+                        reading = "越窗，接收模覆盖不足" if value is None else f"总效率={value:.7g}%"
                     self.hover_data = {"label": label, "x": x, "y": y, "value": value, "row": row, "col": col}
                     QToolTip.showText(QCursor.pos(), f"采样点 x={x:.7g}，y={y:.7g}\n{reading}\n"
                                      f"{event.inaxes.get_xlabel()} / {event.inaxes.get_ylabel()}", self)
@@ -442,6 +446,41 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._surface_title = f"z = {r.z[index]*1e3:.2f} mm · 强度曲面"
         ax.set_title(self._surface_title)
         self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-limit, limit), "z": (0., 1.)}
+
+    def coupling_map(self, shifts, percent, best_rc, selected_rc):
+        """接收中心在二维平面平移时的总效率，图像坐标按采样中心对齐。"""
+        from matplotlib import colormaps
+        self.clear_data()
+        ax = self.ax = self.figure.add_subplot(111)
+        half = (shifts[1]-shifts[0])/2
+        bounds = (shifts[0]-half,shifts[-1]+half)
+        cmap = colormaps["viridis"].with_extremes(bad="#d3dfea")
+        peak = max(1e-10,float(np.nanmax(percent)))
+        image = ax.imshow(percent,origin="lower",extent=bounds*2,cmap=cmap,vmin=0,vmax=peak,
+                          interpolation="nearest",aspect="equal")
+        image.set_gid("coupling_map")
+        ax.set(xlabel="相对 x 位移 / μm",ylabel="相对 y 位移 / μm")
+        ax.tick_params(labelsize=8,colors=TEXT)
+        for spine in ax.spines.values():
+            spine.set_color(BORDER)
+        cb = self.figure.colorbar(image, ax=ax, pad=.035, aspect=20,panchor=(.5,.5))
+        cb.set_label("总效率 / %",fontsize=9,color=TEXT)
+        cb.ax.tick_params(labelsize=8,colors=TEXT)
+        cb.outline.set_visible(False)
+        ax.scatter([0],[0],s=60,marker="o",facecolors="none",edgecolors="white",
+                   linewidths=1.65,label="当前中心",zorder=4,clip_on=False)
+        for rc, label, marker, color in ((best_rc,"最高采样点","*","#ffb739"),
+                                          (selected_rc,"选点","D","#ff7564")):
+            row,col = rc
+            if row >= 0:
+                ax.scatter(shifts[col],shifts[row],s=105 if marker=="*" else 48,marker=marker,
+                           color=color,edgecolors="#213951",linewidths=.85,label=label,zorder=3,clip_on=False)
+        # 白色中心标记的图例放在深色底上，避免白底导出时不可辨认。
+        legend = ax.legend(loc="lower center",bbox_to_anchor=(.5,1.02),ncol=3,borderaxespad=0,
+                           fontsize=8,frameon=True,facecolor="#17354b",labelcolor="white",edgecolor="none",
+                           borderpad=.45,columnspacing=.9,handletextpad=.25,framealpha=1.)
+        legend.set_in_layout(True)
+        self.draw_idle()
 
     def coupling(self, shifts, x_total, y_total):
         """两个独立方向的接收位移对照，以入射功率为共同分母。"""

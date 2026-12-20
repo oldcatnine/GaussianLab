@@ -275,6 +275,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.14.md",
+    "purpose": "说明怎样从单轴切到二维对准、粗细查找、选择与撤销、保存绝对坐标。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -775,6 +780,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.14.md",
+    "purpose": "记录二维复场投影、有效覆盖、并列峰与预览图标注。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.2.md",
     "purpose": "记录光学模型、测量方法、界面和 CPU 对比结果。",
     "optional_local": false
@@ -971,7 +981,7 @@
   },
   {
     "path": "gaussian_lab/charts.py",
-    "purpose": "二维图表、纵向图显示、光斑标记与游标局部刷新。",
+    "purpose": "绘制二维图表、纵向图和对准热图，处理坐标、悬停及游标刷新。",
     "optional_local": false
   },
   {
@@ -981,12 +991,12 @@
   },
   {
     "path": "gaussian_lab/coupling.py",
-    "purpose": "按复场计算单模耦合、自适应细分四向余量，检查边界并导出全程与局部读数。",
+    "purpose": "投影复场，求单模耦合、四向余量和二维对准图，检查边界并导出读数。",
     "optional_local": false
   },
   {
     "path": "gaussian_lab/coupling_view.py",
-    "purpose": "按需创建单模耦合页，管理接收参数、后台请求、局部放大和曲线快照。",
+    "purpose": "按需创建单模耦合页，管理接收参数、单轴放大、二维选点、移动与撤销。",
     "optional_local": false
   },
   {
@@ -1011,7 +1021,7 @@
   },
   {
     "path": "gaussian_lab/jobs.py",
-    "purpose": "调度传播、扫描、收敛、相位、纵向图、独立核验及单面扩窗的后台计算。",
+    "purpose": "调度传播、扫描、收敛、相位、纵向图、独立核验、单面扩窗与接收模对准的后台计算。",
     "optional_local": false
   },
   {
@@ -1255,6 +1265,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_alignment.py",
+    "purpose": "对照偏心基模、HG11 四峰和复场直接求和，验证二维坐标、越窗遮罩、精度与导出。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_analysis.py",
     "purpose": "无界面分析、弱场、同面元件、磁盘强度与取消回归。",
     "optional_local": false
@@ -1346,7 +1361,7 @@
   },
   {
     "path": "tests/test_reference_view.py",
-    "purpose": "验证独立核验与单模耦合页切换、异步结果和数据图像导出。",
+    "purpose": "验证独立核验、耦合选点、快速重选、窄窗布局和异步数据图像导出。",
     "optional_local": false
   },
   {

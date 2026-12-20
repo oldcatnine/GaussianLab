@@ -131,7 +131,25 @@ def check_reference(window, app, output, backend):
         assert window.export_task is not None
         wait_for(lambda: window.export_task is None)
         assert (output/"coupling.png").stat().st_size > 5000
-        return {"coupling": efficiency, "z_m": data.z_m, "method": data.ref.method, "order": data.ref.order,
+        view.map_button.click()
+        wait_for(lambda: view.report is not None and view.report.alignment is not None)
+        assert view.report.alignment.best_rc == (30,26)
+        window.choose_path = lambda *args, **kwargs: str(output/"alignment.csv")
+        view.csv_button.click()
+        alignment = json.loads((output/"alignment.csv.meta.json").read_text(encoding="utf8"))
+        assert alignment["shape"] == [61,61] and abs(alignment["best_total"] - 1) < 1e-9
+        window.choose_path = lambda *args, **kwargs: str(output/"alignment.png")
+        view.image_button.click()
+        assert window.export_task is not None
+        view.apply_peak_button.click()
+        wait_for(lambda: view.report is not None and window.export_task is None)
+        assert view.x_shift.value() == 0 and abs(view.report.total - 1) < 1e-9
+        assert (output/"alignment.png").stat().st_size > 5000
+        view.undo_button.click()
+        wait_for(lambda: view.report is not None)
+        assert view.x_shift.value() == 180 and abs(view.report.total - efficiency) < 1e-12
+        return {"coupling": efficiency, "alignment_peak": alignment["best_total"],
+                "z_m": data.z_m, "method": data.ref.method, "order": data.ref.order,
                 "base_backend": backend, "wide_backend": "cpu", "count": len(data.radius_m),
                 "base": data.max_difference, "wide": data.expanded.max_difference}
     finally:
