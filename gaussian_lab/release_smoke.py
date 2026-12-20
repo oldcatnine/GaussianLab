@@ -294,8 +294,24 @@ def run(output: Path, stage=lambda message: None):
         assert target.is_file() and target.stat().st_size > 5000
         with Image.open(target) as image:
             image.verify()
-        stage("异步导出成功，检查改参与模式切换")
         report["async_export"] = target.name
+        stage("检查后台传播数据和配套文件")
+        from .storage import csv_export_paths
+        target = output / "async-propagation.csv"
+        window.choose_path = lambda *args, selected=target, **kwargs: str(selected)
+        window.workspace.setCurrentIndex(1)
+        original = window.result.project
+        window.export_csv_button.click()
+        assert window.export_task is not None and not window.export_csv_button.isEnabled(), errors
+        deadline = time.monotonic() + 60
+        while window.export_task is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.01)
+        assert window.export_task is None and not errors and window.export_csv_button.isEnabled(), errors
+        assert all(path.is_file() and path.stat().st_size > 20 for path in csv_export_paths(target))
+        assert load_project(target.with_suffix(".project.json")) == original
+        report["async_data_export"] = target.name
+        stage("异步导出成功，检查改参与模式切换")
         window.tabs.setCurrentIndex(3)
         app.processEvents()
         window.grab().save(str(output / "desktop-v3.png"))

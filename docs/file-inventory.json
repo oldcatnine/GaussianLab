@@ -270,6 +270,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.13.md",
+    "purpose": "说明传播数据后台写入、四件文件、取消时点及进度含义。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -765,6 +770,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.13.md",
+    "purpose": "记录包围能量三角分组、低占用导出和关闭保护。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.2.md",
     "purpose": "记录光学模型、测量方法、界面和 CPU 对比结果。",
     "optional_local": false
@@ -991,7 +1001,7 @@
   },
   {
     "path": "gaussian_lab/export_worker.py",
-    "purpose": "向独立绘图进程传递临时根目录、只读快照或所需截线，管理取消、校验和文件提交。",
+    "purpose": "后台保存传播数据或调用独立绘图进程，管理截线、结果生命周期、取消、进度和文件提交。",
     "optional_local": false
   },
   {
@@ -1260,6 +1270,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_data_export.py",
+    "purpose": "检查包围能量分组、极弱信号、CSV 一致性、取消、替换时点和磁盘结果释放。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_design.py",
     "purpose": "验证反求分支、下限、无光焦度和不适用的项目。",
     "optional_local": false
@@ -1286,7 +1301,7 @@
   },
   {
     "path": "tests/test_lab_tools.py",
-    "purpose": "通过实际工作台验证指定面、反求、元件编辑、光场诊断及后台导出。",
+    "purpose": "验证指定面、反求、元件编辑、光场诊断、后台导出、换项目与关闭中断。",
     "optional_local": false
   },
   {

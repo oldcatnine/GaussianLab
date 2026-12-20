@@ -214,3 +214,83 @@ def test_invalid_probe_drafts_hide_memory_estimate(desk, text):
     assert "有效的参数" in desk.memory_info.text()
     with pytest.raises(ValueError):
         desk.read_project()
+
+
+@pytest.mark.parametrize("abort",["none","cancel","close"])
+def test_propagation_button_writes_in_background_and_keeps_selected_result(desk, tmp_path, monkeypatch, abort):
+    """导出期间可换面，换项目不混写，取消和关窗不会留下半组文件。"""
+    import threading
+    from gaussian_lab import optics
+    from gaussian_lab.storage import csv_export_paths
+
+    desk.auto_preview.setChecked(False)
+    p = desk.read_project()
+    original = simulate(p)
+    desk.job = Job("simulate",p)
+    desk.job_done(original)
+    path = tmp_path/"取样.csv"
+    monkeypatch.setattr(desk,"choose_path",lambda *_: str(path))
+    monkeypatch.setattr(desk,"show_error",pytest.fail)
+    gate, active = threading.Event(), threading.Event()
+    real = optics.grid_radial_energy
+    caller = threading.current_thread()
+
+    def hold(image,axis,*args,**kwargs):
+        if threading.current_thread() is not caller:
+            active.set()
+            while not gate.wait(.02):
+                optics.check_cancel(kwargs.get("cancel"))
+        return real(image,axis,*args,**kwargs)
+
+    monkeypatch.setattr(optics,"grid_radial_energy",hold)
+    try:
+        desk.export_csv_button.click()
+        task = desk.export_task
+        assert task is not None and active.wait(5)
+        assert not desk.export_csv_button.isEnabled() and not desk.export_image_button.isEnabled()
+        assert desk.stop_export_button.isVisible()
+        desk.plane_slider.setValue(2)
+        QApplication.processEvents()
+        assert desk.plane_slider.value() == 2
+        desk.start_image_export("spot")
+        assert desk.export_task is task
+        if abort=="cancel":
+            desk.stop_export_button.click()
+        elif abort=="close":
+            desk.confirm_project_replacement = lambda: True
+            desk.close()
+            assert not task.is_alive()
+        else:
+            replacement = p.clone()
+            replacement.waist *= .87
+            desk.job = Job("simulate",replacement)
+            desk.job_done(simulate(replacement))
+            assert desk.result.project != p
+        gate.set()
+        if abort!="close":
+            wait_for(lambda: desk.export_task is None)
+            assert desk.export_csv_button.isEnabled() and desk.export_image_button.isEnabled()
+            assert not desk.stop_export_button.isVisible()
+        if abort=="none":
+            assert all(f.is_file() for f in csv_export_paths(path))
+            assert load_project(path.with_suffix(".project.json"))==p
+        else:
+            assert not list(tmp_path.glob("取样*")) and not list(tmp_path.glob(".gaussianlab-export-*"))
+    finally:
+        gate.set()
+
+
+def test_propagation_export_aborts_when_closed_inside_dialog(desk,tmp_path,monkeypatch):
+    p = desk.read_project()
+    desk.job = Job("simulate",p)
+    desk.job_done(simulate(p))
+    target = tmp_path/"关闭.csv"
+
+    def choose(*args):
+        desk.confirm_project_replacement = lambda: True
+        desk.close()
+        return str(target)
+
+    monkeypatch.setattr(desk,"choose_path",choose)
+    desk.export_csv_button.click()
+    assert not target.exists() and desk.export_task is None

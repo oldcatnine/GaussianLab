@@ -61,7 +61,7 @@ class DiagnosticPlotPage(QWidget):
                 self.desk.cancel_export()
             return
         if self.desk.export_task:
-            self._message("工作台正在导出其他图片，请稍候。")
+            self._message("工作台正在导出其他文件，请稍候。")
             return
         if self.report is not None:
             self.desk.export_plot(snapshot=self.capture_plot(), background=True)

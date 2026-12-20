@@ -678,17 +678,61 @@ def export_csv(rows, path):
         writer.writerows(rows)
 
 
-def grid_radial_energy(intensity, x):
-    """等距中心网格先合并镜像位置的能量，再按实际半径分组。光斑可不对称。"""
+def _energy_scale(image):
+    """极强、极弱输入先按峰值缩放，避免折叠或累计时溢出。"""
+    low, high = float(np.min(image)), float(np.max(image))
+    if not (0 <= low <= high and 0 < high < math.inf):
+        raise ValueError("光场能量为零或无效")
+    return high if high < 1e-150 or high > 1e150 else 1.
+
+
+def _cumulative_fraction(energy):
+    """用相同顺序的累计总量作分母，让最后一个半径严格对应全部功率。"""
+    np.cumsum(energy, out=energy)
+    energy /= energy[-1]
+    return energy
+
+
+def grid_radial_energy(intensity, x, *, cancel=None):
+    """合并四象限及转置位置的等半径像素，强度无需对称。"""
+    check_cancel(cancel)
     n = len(x)
     m = n // 2
     if n % 2 or x[m] != 0 or not np.array_equal(x[1:m], -x[:m:-1]):
         return radial_energy(intensity, np.sqrt(np.add.outer(x**2, x**2)))
-    folded = fold_energy(np.asarray(intensity))
+    image = np.asarray(intensity)
+    folded = fold_energy(image, _energy_scale(image))
+    check_cancel(cancel)
+    # 交换 x、y 不改变半径。只保存下三角，每个对角元素只计一次。
     squared = x[m::-1]**2
-    radii = np.add.outer(squared, squared)
+    count = (m+1)*(m+2)//2
+    weights = np.empty(count)
+    radii = np.empty(count)
+    k = 0
+    for i in range(m+1):
+        if not i % 64:
+            check_cancel(cancel)
+        np.add(folded[i,:i], folded[:i,i], out=weights[k:k+i])
+        weights[k+i] = folded[i,i]
+        np.add(squared[:i+1], squared[i], out=radii[k:k+i+1])
+        k += i+1
+    del folded
     np.sqrt(radii, out=radii)
-    return radial_energy(folded, radii)
+    check_cancel(cancel)
+    order = np.argsort(radii)
+    check_cancel(cancel)
+    radii = radii[order]
+    weights = weights[order]
+    del order
+    starts = np.empty(len(radii), dtype=bool)
+    starts[0] = True
+    np.not_equal(radii[1:], radii[:-1], out=starts[1:])
+    indices = np.flatnonzero(starts)
+    radii = radii[indices]
+    del starts
+    check_cancel(cancel)
+    energy = np.add.reduceat(weights,indices)
+    return radii, _cumulative_fraction(energy)
 
 
 def probe_summary(result):
@@ -899,9 +943,26 @@ def result_metadata(result, convergence_report=None, *, focus_energy=None):
             "precision_status": "需复核采样与模型边界"}
 
 
-def export_result(result, path, convergence_report=None, *, expected=None):
+def _export_energy(curve, path, cancel, progress):
+    """按固定列成批写包围能量，每批之间响应取消请求。"""
+    radii, fractions = curve
+    total = len(radii)
+    with open(path, "w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("radius_m","encircled_fraction"))
+        for start in range(0,total,2048):
+            check_cancel(cancel)
+            end = min(start+2048,total)
+            writer.writerows(zip(map(float,radii[start:end]),map(float,fractions[start:end])))
+            if progress is not None:
+                progress(end,total)
+    check_cancel(cancel)
+
+
+def export_result(result, path, convergence_report=None, *, expected=None, cancel=None, progress=None):
     """将传播曲线、参数快照、完整指标及焦面包围能量曲线一并保存。"""
     from .model import project_json
+    check_cancel(cancel)
     rows = [{"z_m": float(z), "gaussian_w_m": float(w), "r86_m": float(r), "transmission": float(t)}
             for z, w, r, t in zip(result.z, result.gaussian_w, result.r86, result.transmission)]
     for axis, values in result.beam_axes.items():
@@ -915,20 +976,23 @@ def export_result(result, path, convergence_report=None, *, expected=None):
     def write_files(csv_path, project_path, meta_path, energy_path):
         export_csv(rows, csv_path)
         project_path.write_text(project_json(result.project), encoding="utf-8")
-        curve = grid_radial_energy(result.intensity[result.focus_index], result.x)
+        check_cancel(cancel)
+        curve = grid_radial_energy(result.intensity[result.focus_index], result.x, cancel=cancel)
+        check_cancel(cancel)
         metadata = result_metadata(result, convergence_report, focus_energy=curve)
         meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
-        export_csv(({"radius_m": float(r), "encircled_fraction": float(e)} for r, e in zip(*curve)), energy_path)
+        _export_energy(curve, energy_path, cancel, progress)
 
-    write_export_bundle(csv_export_paths(path), write_files, expected=expected)
+    write_export_bundle(csv_export_paths(path), write_files, expected=expected,
+                        before_commit=lambda: check_cancel(cancel))
 
 
 def radial_energy(intensity, radii):
     """将同半径像素合并，得到以光轴为中心的包围能量曲线。"""
     flat = np.asarray(intensity, dtype=float).ravel()
-    total = flat.sum()
-    if not np.isfinite(flat).all() or total <= 0:
-        raise ValueError("光场能量为零或无效")
+    scale = _energy_scale(flat)
+    if scale != 1:
+        flat = flat/scale
     radius, inverse = np.unique(np.asarray(radii).ravel(), return_inverse=True)
     energy = np.bincount(inverse, weights=flat)
-    return radius, np.cumsum(energy) / total
+    return radius, _cumulative_fraction(energy)

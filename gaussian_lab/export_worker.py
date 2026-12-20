@@ -16,7 +16,8 @@ import numpy as np
 from .analysis import longitudinal_data
 from .model import from_dict
 from .rendering import comparison_line, profile_lines
-from .storage import export_destination_state, write_export_bundle
+from .optics import Cancelled, export_result
+from .storage import csv_export_paths, export_destination_state, write_export_bundle
 
 
 _FORMATS = {".png", ".svg", ".pdf"}
@@ -148,18 +149,14 @@ def _command():
     return [*cmd, "--render-plot"]
 
 
-class ExportTask(threading.Thread):
-    """构造时固定目标状态。仅在子进程成功且仍获准写入时提交图片。"""
+class _FileTask(threading.Thread):
+    """界面通过定时器轮询完成状态，工作线程不操作控件。"""
 
-    def __init__(self, snapshot, path, *, timeout=180):
+    def __init__(self, snapshot):
         super().__init__(daemon=False)
-        path = Path(path).absolute()
-        self.path = path if path.suffix else path.with_suffix(".png")
-        if self.path.suffix.lower() not in _FORMATS:
-            raise ValueError("导出文件须使用 PNG、SVG 或 PDF 格式")
-        self.expected = export_destination_state([self.path])
-        self.snapshot, self.timeout = snapshot, timeout
+        self.snapshot = snapshot
         self.saved = self.error = None
+        self.progress = None
         self._stop_event = threading.Event()
 
     @property
@@ -168,6 +165,49 @@ class ExportTask(threading.Thread):
 
     def cancel(self):
         self._stop_event.set()
+
+
+class DataExportTask(_FileTask):
+    """借用完成的传播结果，数据写入和半径分组均在本线程执行。"""
+
+    kind = "传播数据"
+
+    def __init__(self, result, path, report=None, *, expected=None):
+        super().__init__(result)
+        self.path = Path(path).absolute()
+        self.report = report
+        self.expected = export_destination_state(csv_export_paths(self.path)) if expected is None else expected
+
+    def _advance(self, count, total):
+        self.progress = (count,total)
+
+    def run(self):
+        try:
+            export_result(self.snapshot, self.path, self.report, expected=self.expected,
+                          cancel=self._stop_event, progress=self._advance)
+            self.saved = self.path
+        except Cancelled:
+            self.cancel()
+        except Exception as exc:
+            # 回滚错误要明确显示，即使用户恰在此时点击取消也不能吞掉异常。
+            self.error = str(exc) or type(exc).__name__
+        finally:
+            self.snapshot = self.report = None
+
+
+class ExportTask(_FileTask):
+    """构造时固定目标状态。仅在子进程成功且仍获准写入时提交图片。"""
+
+    kind = "图片"
+
+    def __init__(self, snapshot, path, *, timeout=180):
+        super().__init__(snapshot)
+        path = Path(path).absolute()
+        self.path = path if path.suffix else path.with_suffix(".png")
+        if self.path.suffix.lower() not in _FORMATS:
+            raise ValueError("导出文件须使用 PNG、SVG 或 PDF 格式")
+        self.expected = export_destination_state([self.path])
+        self.timeout = timeout
 
     def _render(self, folder):
         # 子进程会切换工作目录。沿用本次任务实际创建成功的临时根目录，避免另行回落。

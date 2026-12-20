@@ -91,16 +91,16 @@ def export_destination_state(targets):
     return tuple(state)
 
 
-def write_export_bundle(targets, write_files, *, expected=None):
+def write_export_bundle(targets, write_files, *, expected=None, before_commit=None):
     """先在同目录写齐，再替换目标；提交失败时恢复已有文件。"""
     targets = tuple(map(Path, targets))
     if any(path.parent.resolve() != targets[0].parent.resolve() for path in targets):
         raise ValueError("同一组导出文件必须位于同一目录")
     with _lock_export_directory(targets[0].parent):
-        _write_locked_bundle(targets, write_files, expected)
+        _write_locked_bundle(targets, write_files, expected, before_commit)
 
 
-def _write_locked_bundle(targets, write_files, expected):
+def _write_locked_bundle(targets, write_files, expected, before_commit):
     def verify_destinations():
         if expected is not None and export_destination_state(targets) != expected:
             raise FileExistsError("导出目标在确认后发生变化，未覆盖任何文件。请重新导出并确认。")
@@ -116,6 +116,9 @@ def _write_locked_bundle(targets, write_files, expected):
         backup.mkdir()
         write_files(*(fresh / path.name for path in targets))
         verify_destinations()
+        # 只在替换前响应取消。一旦开始移动旧文件，整组完成或整组回滚。
+        if before_commit is not None:
+            before_commit()
         for path in targets:
             if path.is_dir():
                 raise IsADirectoryError(f"导出路径与目录重名：{path.name}")

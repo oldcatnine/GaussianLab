@@ -5,7 +5,7 @@ from .jobs import AnalysisQueue, Job
 from .theme import STYLE
 from .diagnostics import diagnosis, DiagnosticDialog
 from .optical_tools import DesignDialog, ElementDialog, ElementTable, millimeters
-from .export_worker import ExportTask
+from .export_worker import DataExportTask, ExportTask
 from .scan_view import ScanInput, ScanReview, ScanTable
 from .scanning import ScanPlan, PARAMETERS
 from .plot_export import PLANE_KEYS, PLOT_LABELS, capture_plot
@@ -716,7 +716,7 @@ class MainWindow(QMainWindow):
         self.result_state = QLabel(self.field_state)
         self.result_state.setStyleSheet("color:#475569;")
         exports.addWidget(self.result_state, 1)
-        self.export_csv_button = button("导出传播数据", self.export_data)
+        self.export_csv_button = button("导出传播数据", lambda: self.export_data(background=True))
         exports.addWidget(self.export_csv_button)
         self.export_target = RefinedComboBox()
         self.export_target.setAccessibleName("导出图像类型")
@@ -2071,7 +2071,25 @@ class MainWindow(QMainWindow):
             return None
         return path, targets, expected
 
-    def export_data(self, *, scan=None):
+    def _export_available(self):
+        if self.closing:
+            return False
+        if self.export_task is not None:
+            self.status.setText(f"已有{self.export_task.kind}正在导出，请稍候或取消导出。")
+            return False
+        return True
+
+    def _start_export(self, task, label):
+        task.start()
+        self.export_task = task
+        self.set_export_busy(True)
+        self.status.setText(f"正在后台导出{label}，可继续查看其他观察面。")
+        self.export_timer.start()
+
+    def export_data(self, *, scan=None, background=False):
+        """传播按钮后台写入，保留脚本同步接口与短扫描表的同步保存。"""
+        if not self._export_available():
+            return
         try:
             is_scan = self.workspace.currentIndex() == 2 if scan is None else scan
             if is_scan and not self.scan_rows:
@@ -2087,7 +2105,7 @@ class MainWindow(QMainWindow):
             project = self.scan_project if is_scan else snapshot.project
             kind = "扫描表" if is_scan else ("传播预览数据" if preview else "传播数据")
             chosen = self.select_data_target(f"导出{kind} · {project.name}", filename, energy=not is_scan)
-            if chosen:
+            if chosen and self._export_available():
                 path, targets, expected = chosen
                 if is_scan:
                     def write_files(csv_path, project_path, meta_path):
@@ -2105,6 +2123,9 @@ class MainWindow(QMainWindow):
                 else:
                     if report is not None and report["project"] != asdict(snapshot.project):
                         report = None
+                    if background:
+                        self._start_export(DataExportTask(snapshot, path, report, expected=expected), kind)
+                        return
                     export_result(snapshot, path, report, expected=expected)
                 self.status.setText("已导出数据和对应参数快照：" + path)
         except Exception as exc:
@@ -2135,56 +2156,58 @@ class MainWindow(QMainWindow):
 
     def export_plot(self, *, key=None, background=False, snapshot=None):
         """按钮异步导出，脚本与自动验收可同步等待指定文件。"""
-        if self.export_task:
-            self.status.setText("已有图片正在导出，请稍候或取消导出。")
+        if not self._export_available():
             return
         try:
             if snapshot is None:
                 snapshot = capture_plot(self, key or self.export_target.currentData())
             path = self.choose_path("导出" + snapshot.label, snapshot.filename,
                                     "PNG (*.png);;SVG (*.svg);;PDF (*.pdf)")
-            if not path or self.closing:
+            if not path or not self._export_available():
                 return
             if not background:
                 saved = snapshot.save(path)
                 self.status.setText(f"已导出白底{snapshot.label}：{saved}")
                 return
-            task = ExportTask(snapshot, path)
-            task.start()
-            self.export_task = task
-            self.set_export_busy(True)
-            self.status.setText(f"正在后台导出{snapshot.label}，可继续查看其他观察面。")
-            self.export_timer.start()
+            self._start_export(ExportTask(snapshot, path), snapshot.label)
         except Exception as exc:
             self.show_error(str(exc))
 
     def set_export_busy(self, busy):
-        for widget in (self.export_image_button, self.tabs.cornerWidget(), self.bottom.cornerWidget()):
+        for widget in (self.export_image_button, self.export_csv_button, self.tabs.cornerWidget(), self.bottom.cornerWidget()):
             widget.setEnabled(not busy)
         self.export_image_button.setVisible(not busy)
         self.stop_export_button.setVisible(busy)
         self.stop_export_button.setEnabled(busy)
+        self.stop_export_button.setText("取消导出")
+        self.stop_export_button.setToolTip("")
 
     def cancel_export(self):
         if self.export_task is not None:
             self.export_task.cancel()
             self.stop_export_button.setEnabled(False)
-            self.status.setText("正在取消图片导出…")
+            self.status.setText(f"正在取消{self.export_task.kind}导出…")
 
     def poll_export(self):
         task = self.export_task
-        if task is None or task.is_alive():
+        if task is None:
+            return
+        if task.is_alive():
+            if task.progress and not task.cancelled:
+                rows, total = task.progress
+                self.stop_export_button.setText(f"取消导出 {min(99,rows*100//total)}%")
+                self.stop_export_button.setToolTip(f"焦面包围能量已写入暂存文件 {rows:,} / {total:,} 行")
             return
         self.export_task = None
         self.export_timer.stop()
         self.set_export_busy(False)
         if task.error:
-            self.status.setText("图片导出失败")
+            self.status.setText(f"{task.kind}导出失败")
             self.show_error(task.error)
         elif task.saved:
-            self.status.setText(f"已导出图片：{task.saved}")
+            self.status.setText(f"已导出{task.kind}：{task.saved}")
         else:
-            self.status.setText("图片导出已取消。")
+            self.status.setText(f"{task.kind}导出已取消。")
 
     def screenshot(self):
         if self.result is None:
@@ -2220,6 +2243,9 @@ class MainWindow(QMainWindow):
         self.export_timer.stop()
         if self.export_task is not None:
             self.export_task.cancel()
+            if isinstance(self.export_task, DataExportTask):
+                self.export_task.join()
+                self.export_task = None
         self.phase_timer.stop()
         self.analysis.close()
         self.scene_loader.close()

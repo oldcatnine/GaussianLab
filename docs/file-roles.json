@@ -218,12 +218,12 @@
   "docs/release-notes-v5.0.2.md": "记录光学模型、测量方法、界面和 CPU 对比结果。",
   "gaussian_lab/design.py": "根据指定面和目标半径求单透镜光焦度，给出可达下限和两支解。",
   "gaussian_lab/diagnostics.py": "展示同一结果的焦面、采样情况、元件功率与加密对照。",
-  "gaussian_lab/export_worker.py": "向独立绘图进程传递临时根目录、只读快照或所需截线，管理取消、校验和文件提交。",
+  "gaussian_lab/export_worker.py": "后台保存传播数据或调用独立绘图进程，管理截线、结果生命周期、取消、进度和文件提交。",
   "gaussian_lab/metrology.py": "折叠相同半径的能量，按圆盘与像素相交面积估计焦面半径。",
   "gaussian_lab/optical_tools.py": "元件表格、通光口径与球差编辑、单透镜反求对话框及示意图。",
   "tests/test_design.py": "验证反求分支、下限、无光焦度和不适用的项目。",
   "tests/test_export_worker.py": "验证独立绘图、剖面轻量传输、临时目录一致性、错误和取消处理以及目标文件保护。",
-  "tests/test_lab_tools.py": "通过实际工作台验证指定面、反求、元件编辑、光场诊断及后台导出。",
+  "tests/test_lab_tools.py": "验证指定面、反求、元件编辑、光场诊断、后台导出、换项目与关闭中断。",
   "tests/test_lens_physics.py": "检验球差相位、同面元件的能量收支及配置兼容性。",
   "tests/test_metrology.py": "用几何特例与高斯分布检查面积估计和像素范围。",
   "tests/test_solver_hotpath.py": "比较等半径折叠前后的指标，检查网格坐标与临时数组复用。",
@@ -271,5 +271,8 @@
   "docs/release-notes-v5.0.12.md": "记录手册入口、离线跳转、文档审计与清单重建的变更。",
   "scripts/handbook-template.html": "提供离线手册的响应式目录、本地章节搜索、快捷键和打印样式。",
   "scripts/check_docs.py": "检查本地文档、源码锚点和用途清单，为便携版生成只读源码页。",
-  "tests/test_documentation.py": "覆盖无 Git 清单重建、当前版本、离线链接、源码定位与便携版检查。"
+  "tests/test_documentation.py": "覆盖无 Git 清单重建、当前版本、离线链接、源码定位与便携版检查。",
+  "docs/USER_GUIDE-v5.0.13.md": "说明传播数据后台写入、四件文件、取消时点及进度含义。",
+  "docs/release-notes-v5.0.13.md": "记录包围能量三角分组、低占用导出和关闭保护。",
+  "tests/test_data_export.py": "检查包围能量分组、极弱信号、CSV 一致性、取消、替换时点和磁盘结果释放。"
 }
