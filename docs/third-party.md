@@ -2,7 +2,7 @@
 
 本版未复制 RayTracing、LightPipes、GaussianBeam 的实现代码；解析与 Fresnel 内核由本项目编写，并通过解析基准验证。外部参考来源及学习范围见 research.md。
 
-基础运行依赖为 NumPy、SciPy、Matplotlib、PySide6、PyVista、PyVistaQt，三维底层依赖 VTK；测试使用 pytest。V3 可选 CUDA 另用 CuPy 与 NVIDIA 运行组件。基础版本见 requirements-lock.txt，可选源码环境版本见 requirements-cuda.txt；相关许可证以实际组件的 LICENSE/NOTICE 为准。
+基础运行依赖为 NumPy、SciPy、Matplotlib、PySide6、PyVista、PyVistaQt，三维底层依赖 VTK；测试使用 pytest。V3 起可选 CUDA 另用 CuPy 与 NVIDIA 运行组件。离线手册由 markdown-it-py 生成，浏览器阅读时不需要 Python。基础版本见 requirements-lock.txt，可选源码环境版本见 requirements-cuda.txt；相关许可证以实际组件的 LICENSE/NOTICE 为准。
 
 | 项目 | 上游许可方向 | 使用方式 |
 | --- | --- | --- |

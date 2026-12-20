@@ -265,6 +265,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.12.md",
+    "purpose": "说明 F1、手册检索、本地文档和只读源码页的使用方法。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -755,6 +760,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.12.md",
+    "purpose": "记录手册入口、离线跳转、文档审计与清单重建的变更。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.2.md",
     "purpose": "记录光学模型、测量方法、界面和 CPU 对比结果。",
     "optional_local": false
@@ -1155,6 +1165,16 @@
     "optional_local": false
   },
   {
+    "path": "scripts/check_docs.py",
+    "purpose": "检查本地文档、源码锚点和用途清单，为便携版生成只读源码页。",
+    "optional_local": false
+  },
+  {
+    "path": "scripts/handbook-template.html",
+    "purpose": "提供离线手册的响应式目录、本地章节搜索、快捷键和打印样式。",
+    "optional_local": false
+  },
+  {
     "path": "scripts/install_cuda_runtime.ps1",
     "purpose": "将可选显卡库安装到独立英文目录并实际运行 CUDA 自检，不修改驱动。",
     "optional_local": false
@@ -1242,6 +1262,11 @@
   {
     "path": "tests/test_design.py",
     "purpose": "验证反求分支、下限、无光焦度和不适用的项目。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_documentation.py",
+    "purpose": "覆盖无 Git 清单重建、当前版本、离线链接、源码定位与便携版检查。",
     "optional_local": false
   },
   {

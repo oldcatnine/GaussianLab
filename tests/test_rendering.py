@@ -297,3 +297,30 @@ def test_comparison_hides_roundoff_without_masking_weak_signal():
     r = SimpleNamespace(z=np.zeros(4),r86=np.ones(4),transmission=[1.,1.-2e-16,1e-16,2e-16])
     assert "透过率 +0 个百分点" in comparison_title(r,0,r,1,"同一观察面")
     assert "透过率 +1e-14 个百分点" in comparison_title(r,2,r,3,"同一观察面")
+
+
+def test_f1_handbook_opens_local_bundle_without_using_current_directory(desk, monkeypatch, tmp_path):
+    from pathlib import Path
+    from gaussian_lab import gui
+    requests, notices = [], []
+    monkeypatch.setattr(gui.QDesktopServices, "openUrl", lambda url: requests.append(url) or True)
+    monkeypatch.setattr(desk, "show_error", notices.append)
+    monkeypatch.chdir(tmp_path)
+    assert desk.handbook_button.shortcut().toString() == "F1"
+    desk.handbook_button.click()
+    assert len(requests) == 1 and requests[0].isLocalFile()
+    assert Path(requests[0].toLocalFile()) == Path(gui.__file__).resolve().parents[1]/"docs/项目学习手册.html"
+    root = tmp_path / "GaussianLab 便携版 #4"
+    (root/"docs").mkdir(parents=True)
+    monkeypatch.setattr(gui.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(gui.sys, "executable", str(root/"GaussianLab.exe"))
+    desk.handbook_button.click()
+    assert len(requests) == 1 and "完整解压" in notices[-1]
+    local = root/"docs/项目学习手册.html"
+    local.write_text("<title>测试</title>",encoding="utf8")
+    desk.handbook_button.click()
+    assert len(requests) == 2 and Path(requests[-1].toLocalFile()) == local
+    assert not requests[-1].hasFragment()
+    monkeypatch.setattr(gui.QDesktopServices, "openUrl", lambda url: False)
+    desk.handbook_button.click()
+    assert str(local) in notices[-1]

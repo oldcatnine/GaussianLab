@@ -44,7 +44,7 @@ git diff --cached --check
 
 ## 插件自测
 
-使用 [computer-use Skill](C:/Users/11795/.codex/plugins/cache/openai-bundled/computer-use/26.1106.51428/skills/computer-use/SKILL.md)，通过 node_repl 导入 @oai/sky，以返回的真实窗口对象操作，读取可访问性树及截图。
+使用 computer-use Skill，通过 node_repl 导入 @oai/sky，以返回的真实窗口对象操作，读取可访问性树及截图。
 
 已实际操作并观察：
 

@@ -16,7 +16,8 @@ QWidget {color:#20364b;font-family:'Microsoft YaHei UI';font-size:12px;}
 QMainWindow, QWidget#desk, QScrollArea, QScrollArea > QWidget > QWidget {background:#edf2f7;}
 QWidget#workspaceHeader {background:#102d45;border-radius:12px;}
 QLabel#productTitle {font-size:21px;font-weight:700;color:#f6fbff;}
-QLabel#productCaption {font-size:11px;color:#9ec8de;}
+QPushButton#productCaption {font-size:11px;color:#abe9ef;background:transparent;border:0;padding:1px 0;text-align:left;}
+QPushButton#productCaption:hover, QPushButton#productCaption:focus {color:white;text-decoration:underline;}
 QLabel#reading {background:white;border:1px solid #dce6ef;border-radius:9px;padding:5px;}
 QWidget#scenePanel, QWidget#observer, QWidget#scanReview {background:white;border:1px solid #dce6ef;border-radius:9px;}
 QGroupBox {background:white;border:1px solid #dde6ef;border-radius:10px;margin-top:0;padding:32px 10px 9px;}

@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import shutil
 import sys
-import subprocess
 import tarfile
 import zipfile
 import requests
@@ -15,6 +14,7 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from gaussian_lab import __version__
+from scripts.check_docs import application_source_names, audit, stage_source_pages
 TAG = "v" + __version__
 RELEASE = ROOT / "releases" / TAG
 SOURCE_URLS = [
@@ -105,20 +105,6 @@ def notices(bundle, source_folder):
 
 
 
-def application_source_names(root):
-    """仓库按 Git 清单收集源码；源码 ZIP 解压后可按随附用途清单重建。"""
-    root = Path(root)
-    try:
-        names = subprocess.check_output(["git", "ls-files", "-z"], cwd=root,
-                                        stderr=subprocess.DEVNULL).decode("utf-8").split("\0")
-        if "gaussian_lab/__init__.py" not in names:
-            raise ValueError("当前目录没有可用的 Git 源码清单")
-    except (OSError, subprocess.SubprocessError, ValueError):
-        rows = json.loads((root / "docs/file-inventory.json").read_text(encoding="utf-8"))
-        names = [row["path"] for row in rows]
-    return sorted(set(filter(None, names)))
-
-
 def archive_application_source():
     """保存可重建源码，不收集本机环境、IDE、缓存和生成物。"""
     source_zip = RELEASE / f"GaussianLab-{TAG}-Application-Source.zip"
@@ -189,6 +175,8 @@ def stage(cache=None):
     shutil.copy2(ROOT / "LICENSE", bundle / "LICENSE")
     shutil.copy2(ROOT / "docs/THIRD-PARTY-NOTICES.md", bundle / "THIRD-PARTY-NOTICES.md")
     shutil.copytree(ROOT / "docs", bundle / "docs", dirs_exist_ok=True)
+    pages = stage_source_pages(ROOT, bundle)
+    print(f"生成 {pages} 个只读源码页，已检查便携版文档 {audit(bundle)}")
     examples = bundle / "examples"
     examples.mkdir(exist_ok=True)
     for name in ("focus", "expander", "diffraction"):

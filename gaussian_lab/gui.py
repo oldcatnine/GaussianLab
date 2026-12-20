@@ -22,7 +22,8 @@ from io import BytesIO
 from pathlib import Path
 import sys
 import numpy as np
-from PySide6.QtCore import Qt, Slot, QTimer, QSettings, QSignalBlocker
+from PySide6.QtCore import Qt, Slot, QTimer, QSettings, QSignalBlocker, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QInputDialog, QGridLayout, QLineEdit, QComboBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QTabWidget, QSlider, QFileDialog, QMessageBox, QProgressBar, QSplitter,
@@ -179,6 +180,17 @@ class MainWindow(QMainWindow):
             self.preview_timer.stop()
             self.request_preview()
 
+    def open_handbook(self):
+        """只打开本次启动的应用附带的手册，不查找当前工作目录中的同名文件。"""
+        frozen = getattr(sys, "frozen", False)
+        base = Path(sys.executable).resolve().parent if frozen else Path(__file__).resolve().parents[1]
+        page = base/"docs/项目学习手册.html"
+        if not page.is_file():
+            action = "请完整解压便携包，保留 docs 目录。" if frozen else "请在项目根目录运行 python scripts/build_handbook.py。"
+            self.show_error(f"没有找到离线手册。{action}\n{page}")
+        elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(page))):
+            self.show_error(f"系统未能打开网页。请在浏览器中打开以下文件。\n{page}")
+
     def _build_header(self, root):
         header = QWidget()
         header.setObjectName("workspaceHeader")
@@ -189,10 +201,15 @@ class MainWindow(QMainWindow):
         brand.setSpacing(1)
         title = QLabel("GaussianLab")
         title.setObjectName("productTitle")
-        subtitle = QLabel(f"光场仿真工作台   /   V{__version__}")
-        subtitle.setObjectName("productCaption")
+        self.handbook_button = QPushButton(f"V{__version__}  ·  使用手册  F1")
+        self.handbook_button.setObjectName("productCaption")
+        self.handbook_button.setAccessibleName("打开本版离线使用手册")
+        self.handbook_button.setToolTip("用默认浏览器打开本版的操作步骤、计算公式与示例")
+        self.handbook_button.setCursor(Qt.PointingHandCursor)
+        self.handbook_button.setShortcut("F1")
+        self.handbook_button.clicked.connect(self.open_handbook)
         brand.addWidget(title)
-        brand.addWidget(subtitle)
+        brand.addWidget(self.handbook_button)
         toolbar.addLayout(brand)
         toolbar.addSpacing(15)
         self.workspace = QTabBar()

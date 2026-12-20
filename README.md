@@ -12,7 +12,18 @@
 
 课题：高斯光束经简单光学系统的传输仿真与光斑质量分析软件设计。
 
-当前版本为 **V5.0.11（第五代）**。A/B 图中新增半径、透过率和位置差值，大网格剖面减少临时数组与导出传输量。[比较透镜口径](docs/USER_GUIDE-v5.0.11.md) · [版本说明](docs/release-notes-v5.0.11.md)
+当前源码为 **V5.0.12（第五代）**。点击左上角“使用手册”或按 **F1**，从本地查看操作、计算公式和案例。[本版指南](docs/USER_GUIDE-v5.0.12.md) · [版本说明](docs/release-notes-v5.0.12.md)
+
+## 第一次使用
+
+1. 从 [GitHub 发行页](https://github.com/oldcatnine/GaussianLab/releases) 下载与所选标签一致的 Windows x64 ZIP，完整解压后双击 `GaussianLab.exe`。保留同级的 `_internal` 和 `docs`。若使用源码，请先按下文建立项目环境。
+2. 选择“单透镜聚焦”，点“加载案例”，再点“完整计算”。待计算完成后点“定位最小光斑”，移动观察屏查看强度变化。
+3. 右上切换光斑、剖面、强度曲面、包围能量或相位。保存图片用“导出图片”，保存计算读数用“导出传播数据”。[完整使用说明](docs/USER_GUIDE.md)列出各类文件的含义。
+
+<details>
+<summary>历次更新与对应操作示例</summary>
+
+A/B 图中新增半径、透过率和位置差值，大网格剖面减少临时数组与导出传输量。[比较透镜口径](docs/USER_GUIDE-v5.0.11.md) · [版本说明](docs/release-notes-v5.0.11.md)
 
 “单模耦合”支持放大最近的 1 dB 余量、复核微弱信号与入射场边界能量。[操作示例](docs/USER_GUIDE-v5.0.10.md) · [版本说明](docs/release-notes-v5.0.10.md)
 
@@ -40,6 +51,10 @@
 
 [V3.0.0 发行页](https://github.com/oldcatnine/GaussianLab/releases/tag/v3.0.0) 已发布；最终分发目录与远端回下载版一致。本机最初构建单独保存在 outputs/local-build-v3.0.0，其历史摘要不与云端附件混用。
 
+</details>
+
+## 运行方式与计算范围
+
 启动后直接预览，改参后停顿 400 ms 自动更新。点击“完整计算”运行原始网格与焦区细化。左侧可关闭自动预览，或选择 CPU、自动、CUDA 优先。没有 CUDA 依赖或兼容设备时仍能使用 CPU。源码用户可双击 `安装显卡加速.cmd`，或运行 `scripts/install_cuda_runtime.ps1`；便携版已随附 CuPy，无需手动安装，不会修改系统驱动。安装与交付证据见 [V3.1.1 验证](docs/release-validation-v3.1.1.md)。
 
 V3.1.1 便携包已包含相干 HG/LG 输入与最高 2048 网格、641 轴向点。当前源码进一步扩展至最高 4096 网格、2049 轴向点，新增 LG01—LG05、TEM 两方向各 0—3 阶全部 16 种组合和 TEM01+TEM10，支持振幅与相位配置；源码运行可用根目录 `启动软件.cmd`。清晰预览最高 512²，轻量预览最高 256²，均最多 33 个基础面。定量分析请点击“完整计算”。见 [本轮检查与操作](docs/project-review-2026-11-23.md)。
@@ -48,7 +63,7 @@ V3.1.1 便携包已包含相干 HG/LG 输入与最高 2048 网格、641 轴向�
 
 ## 启动
 
-**便携版运行**　请在 GitHub 查看[已发布版本](https://github.com/oldcatnine/GaussianLab/releases)。完整解压 Windows x64 ZIP 后双击 `GaussianLab.exe`，保留 `_internal`。无需 Python。见 [V5.0.11 使用指南](docs/USER_GUIDE-v5.0.11.md)。
+**便携版运行**　请在 GitHub 查看[已发布版本](https://github.com/oldcatnine/GaussianLab/releases)。完整解压 Windows x64 ZIP 后双击 `GaussianLab.exe`，保留 `_internal` 和 `docs`。无需 Python。请以所下载版本附带的指南为准。
 
 **源码运行**　在项目目录创建独立 `.venv` 并安装下方依赖后，双击 `启动软件.cmd`，也可执行以下命令。
 
@@ -89,12 +104,12 @@ requirements-lock.txt 是本次 Windows/Python 3.10 的运行环境版本快照�
 - [V3.2 迭代计划（讨论稿）](docs/iteration-plan-v3.2.md)：市售与开源工具调研、单平面实测光斑对照的样本要求、排期与验收条件。
 
 - [项目学习手册（离线网页）](docs/项目学习手册.html)：从基础概念、操作与架构到逐文件用途、计算原理和技术自测问答；可直接打开、复制或打印。维护源文件为 [Markdown 手册](docs/项目学习手册.md)。
-- [V3.0.0 发布说明](docs/release-notes-v3.0.0.md)与[便携版验证](docs/release-validation-v3.0.0.md)：当前附件、版本属性、远端构建、回下载与 CPU/CUDA 检查；[V2.0.0 发布说明](docs/release-notes-v2.0.0.md)保留为历史资料。
+- [V3.0.0 发布说明](docs/release-notes-v3.0.0.md)与[便携版验证](docs/release-validation-v3.0.0.md)：该版附件、版本属性、远端构建、回下载与 CPU/CUDA 检查；[V2.0.0 发布说明](docs/release-notes-v2.0.0.md)保留为历史资料。
 - [当前源码版使用说明](docs/USER_GUIDE.md)：说明自动预览、完整计算、后端切换、图像导出、A/B 对比、纵向强度图、扫描和数据文件。
 - [需求记录](docs/requirements.md)：用户已提出的需求、建议补充参数与验收规划。
 - [开源与 Skill 调研](docs/research.md)：来源、源码学习、许可和适用边界。
 - [产品设计草案](docs/product-design.md)：拟议界面、计算路线和待讨论事项。
-- [产品设计方案 V1.0](docs/product-plan.md)：汇总需求、功能、3D 视觉、架构、开发阶段及验收标准，作为当前完整设计入口。
+- [产品设计方案 V1.0](docs/product-plan.md)：汇总需求、功能、3D 视觉、架构、开发阶段及验收标准，保留初始方案供对照，当前行为以操作指南和源码为准。
 - [开发过程与能力方法记录](docs/development-log.md)：随每次工作同步更新，积累毕业设计报告所需的过程、工具方法、验证和问题处理证据。
 - [V0.1 验证与交付记录](docs/validation-v0.1.md)：自动化测试、插件自测、数值结果、实际截图和首版局限。
 - [V0.1.0 EXE 与 GitHub 发布验证](docs/release-validation-v0.1.0.md)：便携包、GitHub 构建及最终下载版 EXE 的复测证据。
@@ -103,6 +118,8 @@ requirements-lock.txt 是本次 Windows/Python 3.10 的运行环境版本快照�
 - [项目检查与改进建议](docs/project-review-2026-11-14.md)：阶段评价、焦区采样复核、问题优先级与后续验证建议。
 
 ## 验证
+
+修改说明或移动源码后，在已安装构建依赖的项目根目录运行 `python scripts/build_handbook.py` 更新章节和源码行号，再运行 `python scripts/check_docs.py` 检查本地文档。便携包中的引用源码为带行号的只读网页，外部文献链接需联网。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -q
@@ -132,7 +149,7 @@ $env:PYTHONUTF8 = '1'
 & .\scripts\build_release.ps1
 ```
 
-输出位于当前版本的 `releases/v4.0.0/`，不进入源码 Git。构建脚本优先复核已缓存的 Qt 对应源码，缺失时按固定官方 URL 和 SHA-256 下载；同时生成含随包 CUDA 的运行包、Qt 对应源码包、应用源码包和 SHA-256 清单。构建和发布过程见 [开发记录](docs/development-log.md)。
+输出位于 `releases/<版本标签>/`，标签与 `gaussian_lab/__init__.py` 中的版本一致并带小写 v 前缀，不进入源码 Git。构建脚本优先复核已缓存的 Qt 对应源码，缺失时按固定官方 URL 和 SHA-256 下载；同时生成含随包 CUDA 的运行包、Qt 对应源码包、应用源码包和 SHA-256 清单。构建和发布过程见 [开发记录](docs/development-log.md)。
 
 ## 许可证
 
@@ -150,7 +167,7 @@ TEM 预设已补齐 0—3 阶全部 16 种组合（含 TEM01、TEM02、TEM12）�
 
 ## 第四代与后续版本
 
-当前已实现功能汇总为 [V4.0.0](docs/release-notes-v4.0.0.md)，运行方式见 [第四代指南](docs/USER_GUIDE-v4.0.0.md)，发行状态见 [验证记录](docs/release-validation-v4.0.0.md)。新增完整 TEM/LG 模式预设、三维相干模式对应、存储与显示设置及 CUDA 线程回收修复。设计规划继续按提案阅读。
+第四代首版功能汇总见 [V4.0.0](docs/release-notes-v4.0.0.md)，运行方式见 [第四代指南](docs/USER_GUIDE-v4.0.0.md)，发行状态见 [验证记录](docs/release-validation-v4.0.0.md)。新增完整 TEM/LG 模式预设、三维相干模式对应、存储与显示设置及 CUDA 线程回收修复。设计规划继续按提案阅读。
 
 此后每次应用小更新递增 0.0.1：V4.0.0 → V4.0.1 → V4.0.2。旧版发行包、标签与验证记录保留原版本。
 

@@ -1366,3 +1366,12 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 基准与报告素材。outputs/rev510/benchAB.py 中 2049 对 2049 个 z 的模拟匹配与两张 4096² float32 合成强度面分别运行 8 次，舍去首轮取后 7 次中位数，另以 tracemalloc 测临时分配峰值。匹配由 33.8491 ms 降至 0.1083 ms，峰值由 67,191,168 降至 82,880 字节。剖面准备由 92.896 ms 降至 0.0202 ms，峰值由 201,327,204 降至 49,860 字节。A/B 剖面数组归档由 134,287,374 降至 102,418 字节，单方案由 67,143,698 降至 68,106 字节。索引和截线逐值一致。这是本机分段测量，不能推算整个界面提速比例。详见 benchAB.log 与 benchAB-after.log。
 - 复现与处理。red511.log 的 8 个失败用例覆盖共同面、数据传递与差值。green511.log 的相关 10 项通过，child511.log 真实进程导出 2 项通过。窄窗复现标题与工具行重叠，调整为单独占行并按字体测宽换行。green-heading.log 4 项通过，Windows 原生画布 415、535、720、990 像素截图与位置复核详见 visABnative.py 和 nativeAB415.png。首次全测 full511.log 有 644 项通过、3 项因仍断言旧标题失败。修改检查以同时核对比较模式、半径及位置差。另复现透过率舍入噪声显示为极小差值，新增相对精度判据和弱信号对照测试。
 - 结果与边界。full511b.log 重跑全量 648 项通过，只有 CuPy 的 CUDA 目录探测警告，实际 GPU 计算通过。受限桌面仍偶有 Windows 0x8001010d 诊断，进程正常退出。clean511.log 干净源码的文档与发行专项 56 项通过。暂不打包，下一步核对离线手册、源码行号与所有随包文档。关联提交主题「perf: 减少方案剖面与导出复制并标注对比差值」。
+
+### DEV-088｜2026-12-21｜V5.0.12 可搜索的离线手册和便携版源码定位
+
+- 目标与发现。检查现行、规划、历史和发行文档，避免在部署后出现指向开发环境的链接。V5.0.9 便携目录有 107 处源码引用缺失，另有早期验证记录中的本机绝对路径。部分内核说明行号跳到无关实现。保留早期验证内容与版本号，移除开发机链接。按并行只读审查结果调整启动、采样、扫描、方案比较、相位重建和文件导出的步骤。
+- 方法。参考 [MkDocs 的页面链接核对](https://github.com/mkdocs/mkdocs/blob/master/mkdocs/structure/pages.py) 及 [Qt 本地文档打开机制](https://github.com/qt/qtbase/blob/dev/src/gui/util/qdesktopservices.cpp)。使用 systematic-debugging、test-driven-development、verification-before-completion，配合 Git、PowerShell、pytest、PySide6、Python AST、markdown-it-py、HTMLParser 和 Playwright 驱动本机 Chrome 检查。
+- 实现。gui.py 和 theme.py 增加工作台 F1 与按钮入口。build_handbook.py、handbook-template.html 整合操作指南、学习手册、计算说明、原图、目录搜索与打印样式。check_docs.py 核验本地链接和 JSON，按源码定义更新引用。prepare_release.py 仅在发行副本中改写链接，按文件登记表生成只读网页。没有 Git 的应用源码使用同一份清单，删除重复维护的额外文件列表。同步版本、资源、工作流、指南、用途说明和 README。
+- 问题与处理。outputs/rev510/red-docs.log 首次检查 4 项失败，分别涉及旧链接、便携版、导航和无 Git 重建。新版历史入口漏标 V3.0.0，clean512.log 复现后已补回。F1 模拟按键 40 ms 后按钮仍处于按下态，等待按钮完成点击后，f1_retry.log 核实 QDesktopServices 收到正确本地文件，测试拦截系统调用以免弹出浏览器。浏览器另直接加载手册实测。
+- 核对范围与报告素材。stage_doc.log 在未包含 EXE 的独立目录重建文档。干净源码检查 135 份 Markdown、1 份 HTML、28 份 JSON、821 处本地链接。发行副本生成 22 个只读源码网页，137 份 Markdown、23 份 HTML、28 份 JSON、848 处本地链接通过检查。sourcecheck.js 在 390、856、1380 像素下核对搜索“透镜口径”、回车、Esc、源码定义行高亮、内核返回及页面无网络依赖，关闭脚本后目录仍可用。外部链接仅分类，不作为论文可访问性验证。
+- 测试与后续。full512.log 全量 656 项通过，只有 CuPy 的 CUDA 路径探测警告。clean512b.log 干净源码 63 项文档与发布专项通过。工作目录与干净源码均通过 Test-Agents.ps1。用户已有概念图和规划改动保留在工作区，独立提交不包含这些改动。本轮不构建 EXE。下一步减少包围能量临时分配，支持传播数据后台写入。关联提交主题「feat: 集成可搜索的离线手册并核对便携版源码链接」。

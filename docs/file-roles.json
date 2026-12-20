@@ -266,5 +266,10 @@
   "docs/USER_GUIDE-v5.0.10.md": "按奇模暗点示例讲解局部曲线、边界能量和四向余量。",
   "docs/release-notes-v5.0.10.md": "说明自适应交点、局部导出与有限窗口的限制。",
   "docs/USER_GUIDE-v5.0.11.md": "说明 A/B 图题、半径差、透过率百分点和轴向位置的对照方法。",
-  "docs/release-notes-v5.0.11.md": "记录共同采样面查找、中心剖面和独立绘图进程的改进。"
+  "docs/release-notes-v5.0.11.md": "记录共同采样面查找、中心剖面和独立绘图进程的改进。",
+  "docs/USER_GUIDE-v5.0.12.md": "说明 F1、手册检索、本地文档和只读源码页的使用方法。",
+  "docs/release-notes-v5.0.12.md": "记录手册入口、离线跳转、文档审计与清单重建的变更。",
+  "scripts/handbook-template.html": "提供离线手册的响应式目录、本地章节搜索、快捷键和打印样式。",
+  "scripts/check_docs.py": "检查本地文档、源码锚点和用途清单，为便携版生成只读源码页。",
+  "tests/test_documentation.py": "覆盖无 Git 清单重建、当前版本、离线链接、源码定位与便携版检查。"
 }
