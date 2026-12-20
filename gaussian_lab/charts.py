@@ -4,7 +4,7 @@ import weakref
 from .analysis import longitudinal_data
 from .optics import grid_radial_energy
 from .model import input_mode_label
-from .rendering import (comparison_line, comparison_title, layout_key, plane_scale,
+from .rendering import (EnergyCurve, comparison_line, comparison_title, layout_key, plane_scale,
                         profile_lines, surface_grid)
 from .scanning import PARAMETERS
 from .theme import BACKGROUND, TEXT, BORDER, BLUE, ORANGE, INTENSITY_CMAP
@@ -35,6 +35,9 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.ax = None
         self.hover_data = None
         self.axis_limits = {}
+        self.full_energy_curves = False
+        self._energy_curves = {}
+        self._energy_bounds = {}
         self._axis_defaults = weakref.WeakKeyDictionary()
         self._frame_ref = None
         self._layout_key = None
@@ -164,6 +167,11 @@ class PlotCanvas(FigureCanvasQTAgg):
                 limits = self.axis_limits.get(index, {}).get(name, self._axis_defaults[ax][name])
                 if getattr(ax, f"get_{name}lim")() != limits:
                     getattr(ax, f"set_{name}lim")(*limits)
+        for line, curve in self._energy_curves.items():
+            bounds = line.axes.get_xlim(),line.axes.get_ylim()
+            if self._energy_bounds.get(line) != bounds:
+                line.set_data(*curve.visible(*bounds))
+                self._energy_bounds[line] = bounds
         super().draw_idle()
 
     def set_axis_ranges(self, index, ranges):
@@ -219,6 +227,16 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.hover_data = None
         QToolTip.hideText()
 
+    def _near_line(self, line, transform, event, tolerance):
+        """能量图从完整数组筛选，其余曲线沿用图元中的数值。"""
+        if line in self._energy_curves:
+            yield from self._energy_curves[line].candidates(transform,event.x,event.y,tolerance)
+        else:
+            values = np.asarray(line.get_xydata(), dtype=float)
+            valid = np.isfinite(values).all(axis=1)
+            if valid.any():
+                yield values if valid.all() else values[valid]
+
     def show_nearest_data(self, event):
         """按屏幕像素距离查找真实曲线采样点，兼容双纵轴和多子图。"""
         if event.inaxes is None or event.x is None or event.y is None:
@@ -231,19 +249,15 @@ class PlotCanvas(FigureCanvasQTAgg):
             for line in ax.lines:
                 if not line.get_visible() or line.get_transform() is not ax.transData:
                     continue
-                values = np.asarray(line.get_xydata(), dtype=float)
-                valid = np.isfinite(values).all(axis=1)
-                if not valid.any():
-                    continue
-                points = values[valid]
-                screen = ax.transData.transform(points)
-                distances = np.hypot(screen[:, 0] - event.x, screen[:, 1] - event.y)
-                k = int(np.argmin(distances))
-                if distances[k] <= 12 and (best is None or distances[k] < best[0]):
-                    label = line.get_label()
-                    if label.startswith("_"):
-                        label = "曲线"
-                    best = float(distances[k]), ax, label, points[k]
+                for points in self._near_line(line,ax.transData,event,12):
+                    screen = ax.transData.transform(points)
+                    distances = np.hypot(screen[:, 0] - event.x, screen[:, 1] - event.y)
+                    k = int(np.argmin(distances))
+                    if distances[k] <= 12 and (best is None or distances[k] < best[0]):
+                        label = line.get_label()
+                        if label.startswith("_"):
+                            label = "曲线"
+                        best = float(distances[k]), ax, label, points[k]
         if best is None:
             if self._section is not None and event.inaxes is self.ax and event.xdata is not None and event.ydata is not None:
                 z, transverse, db, axis = self._section
@@ -301,6 +315,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         if self._comparison_text and self.isVisible() and self.figure.get_layout_engine() is not None:
             self.figure.get_layout_engine().set(rect=(0,0,1,1-28/max(100,self.height())))
         self._comparison_text = None
+        self._energy_curves.clear()
+        self._energy_bounds.clear()
         self.figure.clear()
         self.ax = None
         self.draw_idle()
@@ -589,20 +605,30 @@ class PlotCanvas(FigureCanvasQTAgg):
                 self._scan_marker.set_xdata([values[index]]*2)
             self.draw_idle()
 
+    def _energy_line(self, line, radii, fraction, scale):
+        curve = EnergyCurve(radii,fraction,scale)
+        self._energy_bounds.pop(line,None)
+        if self.full_energy_curves or len(radii) <= 4*EnergyCurve.BINS:
+            self._energy_curves.pop(line,None)
+            line.set_data(curve.x,curve.y)
+        else:
+            # 在 draw_idle 恢复手动范围后才选取绘制点，避免重复构造完整折线路径。
+            self._energy_curves[line] = curve
+
     def energy(self, r, index):
         """显示包围能量分布，用于比较光阑引起的主斑与外侧能量变化。"""
         ax, reused = self._frame(r, "energy")
         radii, fraction = grid_radial_energy(r.intensity[index], r.x)
         marker = r.r86[index] * 1e6
         if not reused:
-            ax.plot(radii * 1e6, fraction * 100, color=BLUE, lw=1.9, label="包围能量")
+            ax.plot([], [], color=BLUE, lw=1.9, label="包围能量")
             ax.axhline(86, color=ORANGE, ls="--", lw=.9)
             ax.axvline(marker, color=ORANGE, ls="--", lw=.9)
             ax.set(xlabel="距光轴半径 / μm", ylabel="包围能量 / %")
             ax.grid(alpha=.45, color=BORDER)
         else:
-            ax.lines[0].set_data(radii * 1e6, fraction * 100)
             ax.lines[2].set_xdata([marker, marker])
+        self._energy_line(ax.lines[0],radii,fraction,1e6)
         radius_limit = _energy_radius_limit(r, index, radii)
         self._axis_defaults[ax] = {"x": (0, radius_limit * 1e6), "y": (0, 101)}
         ax.set_title(f"z = {r.z[index]*1e3:.2f} mm  ·  虚线 r86 = {marker:.2f} μm")
@@ -635,7 +661,8 @@ class PlotCanvas(FigureCanvasQTAgg):
                     ax.plot(r.x * 1e3, comparison_line(r,k), color=color, label=name)
                 else:
                     radii, fraction = grid_radial_energy(r.intensity[k], r.x)
-                    ax.plot(radii * 1e3, fraction * 100, color=color, label=f"{name} · r86 {r.r86[k]*1e6:.1f} μm")
+                    line, = ax.plot([], [], color=color, label=f"{name} · r86 {r.r86[k]*1e6:.1f} μm")
+                    self._energy_line(line,radii,fraction,1e3)
                     radius_limit = max(radius_limit, _energy_radius_limit(r, k, radii))
             if view == 1:
                 ax.set(xlim=(-limit, limit), xlabel="x / mm", ylabel=r"中心剖面 / $\mathrm{mm}^{-2}$")

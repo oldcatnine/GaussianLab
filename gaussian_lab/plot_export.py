@@ -41,6 +41,7 @@ class PlotSnapshot:
         return self.key + ("-preview.png" if self.preview else ".png")
 
     def _draw(self, plot):
+        plot.full_energy_curves = True
         for index, axis, limits in self.limits:
             plot.axis_limits.setdefault(index, {})[axis] = limits
         if self.key == "compare":

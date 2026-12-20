@@ -280,6 +280,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.15.md",
+    "purpose": "说明单图和 A/B 包围能量的横轴、悬停读数、放大与完整导出。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -785,6 +790,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.15.md",
+    "purpose": "记录按视野选取绘制点、局部查找和完整导出路径。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.2.md",
     "purpose": "记录光学模型、测量方法、界面和 CPU 对比结果。",
     "optional_local": false
@@ -1051,7 +1061,7 @@
   },
   {
     "path": "gaussian_lab/plot_export.py",
-    "purpose": "图表类型、导出快照、独立画布绘制及安全写入。",
+    "purpose": "定义导出快照、完整能量曲线、独立画布绘制及安全写入。",
     "optional_local": false
   },
   {
@@ -1076,7 +1086,7 @@
   },
   {
     "path": "gaussian_lab/rendering.py",
-    "purpose": "定义标尺、亮区抽样、排版复用、共同面查找、剖面取样和方案差值读数。",
+    "purpose": "定义标尺、曲面与能量取点、排版复用、共同面查找、剖面取样和方案差值。",
     "optional_local": false
   },
   {
@@ -1297,6 +1307,11 @@
   {
     "path": "tests/test_documentation.py",
     "purpose": "覆盖无 Git 清单重建、当前版本、离线链接、源码定位与便携版检查。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_energy_display.py",
+    "purpose": "检查能量曲线取点、阈值、平台、陡升、单图与双图悬停、缩放、释放及完整导出。",
     "optional_local": false
   },
   {

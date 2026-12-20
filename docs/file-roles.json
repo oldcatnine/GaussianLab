@@ -208,7 +208,7 @@
   "tests/test_workbench.py": "验证工作区切换、分析排队、扫描交付和绘图调用次数。",
   "gaussian_lab/analysis.py": "从快照重建单个观察面的复场、相位及纵向投影，单面传播也用于扩窗复核。",
   "gaussian_lab/jobs.py": "调度传播、扫描、收敛、相位、纵向图、独立核验、单面扩窗与接收模对准的后台计算。",
-  "gaussian_lab/plot_export.py": "图表类型、导出快照、独立画布绘制及安全写入。",
+  "gaussian_lab/plot_export.py": "定义导出快照、完整能量曲线、独立画布绘制及安全写入。",
   "docs/USER_GUIDE-v5.0.1.md": "工作台操作、后台分析与图表导出指南。",
   "docs/release-notes-v5.0.1.md": "任务调度、内存占用和图像导出更新说明。",
   "tests/test_analysis.py": "无界面分析、弱场、同面元件、磁盘强度与取消回归。",
@@ -239,7 +239,7 @@
   "tests/test_survey.py": "验证较小结果预算下的比较、进度取消及完整与汇总指标一致性。",
   "docs/USER_GUIDE-v5.0.4.md": "用单透镜说明逐面视野和全程同标尺、曲面旋转与导出。",
   "docs/release-notes-v5.0.4.md": "记录观察屏与曲面改进、实机重绘测量及适用条件。",
-  "gaussian_lab/rendering.py": "定义标尺、亮区抽样、排版复用、共同面查找、剖面取样和方案差值读数。",
+  "gaussian_lab/rendering.py": "定义标尺、曲面与能量取点、排版复用、共同面查找、剖面取样和方案差值。",
   "tests/test_rendering.py": "核对全程峰值、曲面视角、范围复用、A/B 共同面、剖面标尺及小窗读数。",
   "docs/USER_GUIDE-v5.0.5.md": "按单透镜案例说明独立核验、同间距扩窗、应用参数和数据导出。",
   "docs/release-notes-v5.0.5.md": "列出独立参考的范围及九组窗口与网格的对照数据。",
@@ -277,5 +277,8 @@
   "tests/test_data_export.py": "检查包围能量分组、极弱信号、CSV 一致性、取消、替换时点和磁盘结果释放。",
   "docs/USER_GUIDE-v5.0.14.md": "说明怎样从单轴切到二维对准、粗细查找、选择与撤销、保存绝对坐标。",
   "docs/release-notes-v5.0.14.md": "记录二维复场投影、有效覆盖、并列峰与预览图标注。",
-  "tests/test_alignment.py": "对照偏心基模、HG11 四峰和复场直接求和，验证二维坐标、越窗遮罩、精度与导出。"
+  "tests/test_alignment.py": "对照偏心基模、HG11 四峰和复场直接求和，验证二维坐标、越窗遮罩、精度与导出。",
+  "docs/USER_GUIDE-v5.0.15.md": "说明单图和 A/B 包围能量的横轴、悬停读数、放大与完整导出。",
+  "docs/release-notes-v5.0.15.md": "记录按视野选取绘制点、局部查找和完整导出路径。",
+  "tests/test_energy_display.py": "检查能量曲线取点、阈值、平台、陡升、单图与双图悬停、缩放、释放及完整导出。"
 }

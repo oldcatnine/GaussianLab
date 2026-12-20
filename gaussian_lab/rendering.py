@@ -125,3 +125,50 @@ def comparison_title(a, i, b, j, mode):
     dz = (b.z[j]-a.z[i])*1e3
     return (f"{mode}    B − A    r86 {dr:+.4g} μm    透过率 {dt:+.4g} 个百分点"
             f"    z {dz:+.4g} mm")
+
+
+class EnergyCurve:
+    """包围能量的完整单调序列。x 为图上半径，y 为累计百分比。"""
+
+    BINS = 2048
+
+    def __init__(self, radii, fraction, scale):
+        self.x = radii * scale
+        self.y = fraction * 100
+
+    def _interval(self, xlim, ylim):
+        """同时满足横、纵范围的连续区间，保留相同百分比的所有原始点。"""
+        lo = max(self.x.searchsorted(min(xlim)),self.y.searchsorted(min(ylim)))
+        hi = min(self.x.searchsorted(max(xlim),"right"),self.y.searchsorted(max(ylim),"right"))
+        return int(lo),int(hi)
+
+    def visible(self, xlim, ylim):
+        """保留两轴分格边界的相邻原始点，兼顾平台与窄环陡升段。"""
+        n = len(self.x)
+        if n <= 4*self.BINS:
+            return self.x,self.y
+        lo,hi = self._interval(xlim,ylim)
+        anchors = [0,n-1,*self.y.searchsorted((50.,86.,95.,100.))]
+        if hi-lo <= self.BINS:
+            # 无点落入视野时也要留下跨过视野的线段，避免长直线连接产生假交点。
+            borders = np.r_[self.x.searchsorted(xlim),self.y.searchsorted(ylim)]
+            keep = np.r_[anchors,borders-1,borders,np.arange(lo-1,hi+1,dtype=np.intp)]
+        else:
+            xcuts = self.x.searchsorted(np.linspace(*xlim,self.BINS+1))
+            ycuts = self.y.searchsorted(np.linspace(*ylim,self.BINS+1))
+            keep = np.r_[anchors,xcuts-1,xcuts,ycuts-1,ycuts]
+        idx = np.unique(np.clip(keep,0,n-1))
+        return self.x[idx],self.y[idx]
+
+    def candidates(self, transform, x, y, tolerance):
+        """用屏幕方框反求坐标范围。最终仍在屏幕坐标中比较欧氏距离。"""
+        if transform.is_affine and transform.is_separable:
+            pad = tolerance+1.
+            bounds = transform.inverted().transform(((x-pad,y-pad),(x+pad,y+pad)))
+            lo,hi = self._interval(bounds[:,0],bounds[:,1])
+        else:
+            lo,hi = 0,len(self.x)
+        # 极大手动范围可能让整条曲线挤进同一像素，分组限制临时占用。
+        for start in range(lo,hi,8192):
+            portion = slice(start,min(hi,start+8192))
+            yield np.column_stack((self.x[portion],self.y[portion]))
