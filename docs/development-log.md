@@ -1358,3 +1358,11 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 变更。coupling.py 依据复振幅连线和高斯向量插值误差界排除安全区间，在可疑区间由近到远细分。保留全程 CSV，补充 81 点局部数据与边缘能量。coupling_view.py、charts.py、release_smoke.py 同步显示、图像快照与冻结验收。更新版本、Windows 资源、工作流、指南、计算说明、手册、用途清单和离线版。
 - 验证证据。outputs/rev510/ 下 red-coupling.log、detail-red.log、red-small.log 分别复现 5、3、1 项失败，修复后 green-coupling.log 21 项、green-detail.log 37 项、green-small.log 1 项通过。verify_margin.py 在 256²、6 mm 窗口对 HG00 和 HG10 各 75 个偏移独立用解析式和 brentq 检查，所测最大相对误差分别约 8.04×10⁻¹⁵、2.61×10⁻¹⁰。clean510.log 的干净源码文档、文本和发行检查 56 项通过。full510.log 全量 636 项通过，存在一条 CuPy 未自动识别 CUDA 路径的警告，实际 GPU 测试通过。部分受限桌面测试在创建窗口时记录 Windows 0x8001010d，测试进程退出码为 0。
 - 报告素材与局限。可用暗点两侧同为高效率的反例、局部曲线和独立解析核对说明粗采样漏报机制。位移搜索误差和有限窗光场误差应分开评估。暂不构建本版 EXE。下一步减少 A/B 对比的整面复制、修复便携包文档跳转。关联提交主题「fix: 细分单模耦合首次一分贝交点并支持局部读数」。
+
+### DEV-087｜2026-12-20｜V5.0.11 大网格方案比较与剖面传递
+
+- 目标与方法。复核方案比较、中心剖面、导出和小窗口。结合 GitHub 上的 [NumPy 有序查找](https://github.com/numpy/numpy/blob/main/numpy/_core/fromnumeric.py) 与项目中有序 z 的约定，按 systematic-debugging、test-driven-development、verification-before-completion 技能，使用 PowerShell、Python、NumPy、tracemalloc、PySide6、Matplotlib、pytest 与隔离 Git 索引。
+- 改动。gui.py 和 rendering.py 将全矩阵距离搜索替换为相邻候选比较，保留等距取左、共同面容差和用户确认。charts.py 分开准备光斑、截线和包围能量。export_worker.py 只为剖面传必要的截线及标尺。对比图按 B 减 A 标注 r86、透过率百分点与位置差。版本、Windows 资源、发布工作流、使用指南、内核说明、用途清单与离线手册同步。
+- 基准与报告素材。outputs/rev510/benchAB.py 中 2049 对 2049 个 z 的模拟匹配与两张 4096² float32 合成强度面分别运行 8 次，舍去首轮取后 7 次中位数，另以 tracemalloc 测临时分配峰值。匹配由 33.8491 ms 降至 0.1083 ms，峰值由 67,191,168 降至 82,880 字节。剖面准备由 92.896 ms 降至 0.0202 ms，峰值由 201,327,204 降至 49,860 字节。A/B 剖面数组归档由 134,287,374 降至 102,418 字节，单方案由 67,143,698 降至 68,106 字节。索引和截线逐值一致。这是本机分段测量，不能推算整个界面提速比例。详见 benchAB.log 与 benchAB-after.log。
+- 复现与处理。red511.log 的 8 个失败用例覆盖共同面、数据传递与差值。green511.log 的相关 10 项通过，child511.log 真实进程导出 2 项通过。窄窗复现标题与工具行重叠，调整为单独占行并按字体测宽换行。green-heading.log 4 项通过，Windows 原生画布 415、535、720、990 像素截图与位置复核详见 visABnative.py 和 nativeAB415.png。首次全测 full511.log 有 644 项通过、3 项因仍断言旧标题失败。修改检查以同时核对比较模式、半径及位置差。另复现透过率舍入噪声显示为极小差值，新增相对精度判据和弱信号对照测试。
+- 结果与边界。full511b.log 重跑全量 648 项通过，只有 CuPy 的 CUDA 目录探测警告，实际 GPU 计算通过。受限桌面仍偶有 Windows 0x8001010d 诊断，进程正常退出。clean511.log 干净源码的文档与发行专项 56 项通过。暂不打包，下一步核对离线手册、源码行号与所有随包文档。关联提交主题「perf: 减少方案剖面与导出复制并标注对比差值」。

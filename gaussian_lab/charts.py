@@ -4,7 +4,8 @@ import weakref
 from .analysis import longitudinal_data
 from .optics import grid_radial_energy
 from .model import input_mode_label
-from .rendering import layout_key, plane_scale, surface_grid
+from .rendering import (comparison_line, comparison_title, layout_key, plane_scale,
+                        profile_lines, surface_grid)
 from .scanning import PARAMETERS
 from .theme import BACKGROUND, TEXT, BORDER, BLUE, ORANGE, INTENSITY_CMAP
 from matplotlib import rcParams
@@ -39,7 +40,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._layout_key = None
         self._surface_artist = None
         self._cursor = self._background = None
-        self._section = self._scan_marker = None
+        self._section = self._scan_marker = self._comparison_text = None
         self._guide = QLabel(self)
         self._guide.setStyleSheet("color:#49617a; font-size:11px; background:transparent;")
         self.axes_button = QPushButton("坐标轴…", self)
@@ -53,6 +54,8 @@ class PlotCanvas(FigureCanvasQTAgg):
     def draw(self):
         """只省去重复布局，数据、标注和坐标轴仍逐帧重绘。导出使用完整布局。"""
         surface = self.surface and self._frame_ref is not None and self.isVisible() and not self.is_saving()
+        if self._comparison_text and self.isVisible() and not self.is_saving():
+            self._position_comparison()
         key = layout_key(self)
         if surface:
             self._position_surface()
@@ -66,6 +69,27 @@ class PlotCanvas(FigureCanvasQTAgg):
             super().draw()
         finally:
             self.figure.set_layout_engine(engine)
+
+    def _position_comparison(self):
+        """总标题独立于子图布局，需要显式让开顶部的悬停提示和坐标轴按钮。"""
+        renderer = self.get_renderer()
+        figure = self.figure
+        title = figure.texts[0]
+        available = figure.bbox.width - 16*self.devicePixelRatioF()
+        lines = []
+        for part in self._comparison_text.split("    "):
+            candidate = f"{lines[-1]}    {part}" if lines else part
+            width, _, _ = renderer.get_text_width_height_descent(candidate, title.get_fontproperties(), False)
+            if lines and width <= available:
+                lines[-1] = candidate
+            else:
+                lines.append(part)
+        top = 1-30/max(100,self.height())
+        figure.suptitle("\n".join(lines),y=top,fontsize=9.5)
+        bound = title.get_window_extent(renderer)
+        layout = figure.get_layout_engine()
+        if layout is not None:
+            layout.set(rect=(0,0,1,max(.4,(bound.y0-3*self.devicePixelRatioF())/figure.bbox.height)))
 
     def _position_surface(self):
         """旋转时为刻度和顶栏预留固定空间，避免自动布局在小窗中反复收缩。"""
@@ -270,6 +294,9 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._end_inspection()
         self._cursor = self._background = self._section = self._frame_ref = self._scan_marker = None
         self._layout_key = self._surface_artist = None
+        if self._comparison_text and self.isVisible() and self.figure.get_layout_engine() is not None:
+            self.figure.get_layout_engine().set(rect=(0,0,1,1-28/max(100,self.height())))
+        self._comparison_text = None
         self.figure.clear()
         self.ax = None
         self.draw_idle()
@@ -375,10 +402,7 @@ class PlotCanvas(FigureCanvasQTAgg):
 
     def profile(self, r, index, scale=None):
         ax, reused = self._frame(r, ("profile", scale is not None))
-        center = r.project.grid // 2
-        image = r.intensity[index]
-        limit, peak = plane_scale(r, index, scale)
-        horizontal, vertical = image[center] / peak, image[:, center] / peak
+        limit, horizontal, vertical = profile_lines(r, index, scale)
         if not reused:
             ax.plot(r.x * 1e3, horizontal, color=BLUE, lw=1.9, label="x 剖面")
             ax.plot(r.x * 1e3, vertical, color=ORANGE, lw=1.6, ls="--", label="y 剖面")
@@ -549,12 +573,12 @@ class PlotCanvas(FigureCanvasQTAgg):
         """采用相同入射功率标尺，并保留各方案独立的包围能量百分比。"""
         self.clear_data()
         pairs = ((a, i, "A", BLUE), (b, j, "B", ORANGE))
-        images = [r.intensity[k] / r.provenance["input_power_integral"] / 1e6
-                  for r, k, _, _ in pairs]
-        peak = max(float(image.max()) for image in images)
         limit = max(min(max(r.r86[k] * 3, .15e-3), r.project.window / 2)
                     for r, k, _, _ in pairs) * 1e3
         if view == 0:
+            images = [r.intensity[k] / r.provenance["input_power_integral"] / 1e6
+                      for r, k, _, _ in pairs]
+            peak = max(float(image.max()) for image in images)
             axes = self.figure.subplots(1, 2, sharex=True, sharey=True)
             for (r, k, name, _), image, ax in zip(pairs, images, axes):
                 dx = r.project.window / r.project.grid
@@ -567,11 +591,11 @@ class PlotCanvas(FigureCanvasQTAgg):
         else:
             ax = self.figure.subplots()
             radius_limit = 0.0
-            for (r, k, name, color), image in zip(pairs, images):
+            for r, k, name, color in pairs:
                 if view == 1:
-                    ax.plot(r.x * 1e3, image[r.project.grid // 2], color=color, label=name)
+                    ax.plot(r.x * 1e3, comparison_line(r,k), color=color, label=name)
                 else:
-                    radii, fraction = grid_radial_energy(image, r.x)
+                    radii, fraction = grid_radial_energy(r.intensity[k], r.x)
                     ax.plot(radii * 1e3, fraction * 100, color=color, label=f"{name} · r86 {r.r86[k]*1e6:.1f} μm")
                     radius_limit = max(radius_limit, _energy_radius_limit(r, k, radii))
             if view == 1:
@@ -580,7 +604,8 @@ class PlotCanvas(FigureCanvasQTAgg):
                 ax.set(xlim=(0, radius_limit * 1e3), ylim=(0, 101), xlabel="距光轴半径 / mm", ylabel="各自观察面的包围能量 / %")
             ax.grid(alpha=.35)
             ax.legend()
-        self.figure.suptitle(mode)
+        self._comparison_text = comparison_title(a,i,b,j,mode)
+        self.figure.suptitle(self._comparison_text,fontsize=9.5)
         self.draw_idle()
 
     def longitudinal(self, r, axis="x", data=None):

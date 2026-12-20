@@ -141,3 +141,42 @@ def test_missing_scratch_space_preserves_image_and_reports_action(field, tmp_pat
     task.run()
     assert task.saved is None and path.read_bytes() == b"original"
     assert "临时目录" in task.error and "可写" in task.error
+
+
+@pytest.mark.parametrize("key,common", [("compare",None), ("profile",None), ("profile",(1.2,2.3))])
+def test_center_lines_skip_full_planes_and_preserve_scale(field, tmp_path, key, common):
+    """子进程只取已选截线，保留全图峰值、全程标尺或相同入射功率约定。"""
+    from gaussian_lab.rendering import comparison_line, profile_lines, plane_scale
+    args = (field, 1, field, 7, "同一观察面", 1) if key == "compare" else (field, 1, common)
+    worker._pack(PlotSnapshot(key, args, (), False, ""), tmp_path)
+    with np.load(tmp_path/"arrays.npz", allow_pickle=False) as arrays:
+        assert all(arrays[k].ndim <= 1 for k in arrays.files)
+        assert sum(arrays[k].nbytes for k in arrays.files) < field.intensity[0].nbytes//4
+    packed = worker._unpack(tmp_path).args
+    center = field.project.grid // 2
+    if key == "compare":
+        for data, index in (packed[:2],packed[2:4]):
+            expected = field.intensity[index][center]/field.provenance["input_power_integral"]/1e6
+            np.testing.assert_array_equal(comparison_line(data,index),expected)
+    else:
+        half, peak = plane_scale(field,1,common)
+        limit, x, y = profile_lines(*packed)
+        assert limit == half
+        np.testing.assert_array_equal(x,field.intensity[1][center]/peak)
+        np.testing.assert_array_equal(y,field.intensity[1][:,center]/peak)
+
+
+@pytest.mark.parametrize("key", ["profile","compare"])
+def test_real_center_line_export_includes_comparison_delta(field, tmp_path, key):
+    """用实际独立进程写 SVG，以检查截线还原与差值标题。"""
+    args = (field,0,field,1,"共用观察面",1) if key == "compare" else (field,1,None)
+    target = tmp_path / "剖面.svg"
+    task = worker.ExportTask(PlotSnapshot(key,args,(),False,""),target)
+    task.start()
+    task.join(60)
+    assert not task.is_alive() and not task.error and not task.cancelled, task.error
+    assert task.saved == target
+    svg = target.read_text(encoding="utf8")
+    assert "剖面" in svg
+    if key == "compare":
+        assert "B − A" in svg and "个百分点" in svg

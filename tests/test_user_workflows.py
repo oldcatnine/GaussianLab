@@ -348,6 +348,16 @@ def test_cache_clear_removes_longitudinal_canvas_and_editor(user_window, user_ap
     assert not window.longitudinal_plot.figure.axes
 
 
+def _check_comparison_heading(window, comparison):
+    """切换模式和取消选择后核对当前两个面，排除沿用上一次图题。"""
+    a, i, b, j, mode = comparison
+    title = " ".join(window.compare_plot.figure._suptitle.get_text().split())
+    assert title.startswith(f"{mode} B − A ")
+    assert f"r86 {(b.r86[j]-a.r86[i])*1e6:+.4g} μm" in title
+    assert f"z {(b.z[j]-a.z[i])*1e3:+.4g} mm" in title
+    assert "个百分点" in title
+
+
 def test_comparison_mode_selection_updates_existing_comparison(user_window):
     window = user_window
     window.pin_baseline()
@@ -362,7 +372,7 @@ def test_comparison_mode_selection_updates_existing_comparison(user_window):
     a, i, b, j, mode = window.comparison
     assert mode == '各自最小光斑面'
     assert (i, j) == (a.focus_index, b.focus_index)
-    assert window.compare_plot.figure._suptitle.get_text() == mode
+    _check_comparison_heading(window, window.comparison)
 
 
 def test_restoring_original_inputs_allows_reusing_longitudinal_result(user_window):
@@ -519,7 +529,7 @@ def test_comparison_mode_changed_in_compute_only_is_applied_when_graphics_return
     a, i, b, j, mode = window.comparison
     assert mode == window.compare_mode.currentText() == '各自最小光斑面'
     assert (i, j) == (a.focus_index, b.focus_index)
-    assert window.compare_plot.figure._suptitle.get_text() == mode
+    _check_comparison_heading(window, window.comparison)
 
 
 def test_cancel_comparison_plane_choice_restores_previous_mode(user_window,monkeypatch):
@@ -540,7 +550,7 @@ def test_cancel_comparison_plane_choice_restores_previous_mode(user_window,monke
     window.compare_mode.setCurrentIndex(0)
     assert window.comparison is previous
     assert window.compare_mode.currentText()==previous[-1]
-    assert window.compare_plot.figure._suptitle.get_text()==previous[-1]
+    _check_comparison_heading(window, previous)
 
 
 def test_comparison_rebuild_does_not_leave_outdated_axis_values(user_window,user_app):

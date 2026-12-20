@@ -86,3 +86,42 @@ def layout_key(plot):
                        axis.get_major_formatter().get_offset()))
     return (plot._frame_kind, plot.width(), plot.height(), plot.figure.dpi,
             ax.get_title().count("\n"), tuple(labels))
+
+
+def nearest_planes(source, targets):
+    """从有序轴向采样中找各目标面的最近索引，等距或重复时按首次出现选取。"""
+    right = np.searchsorted(source, targets)
+    left = np.maximum(right-1, 0)
+    right = np.minimum(right, len(source)-1)
+    selected = np.where(abs(source[right]-targets) < abs(source[left]-targets), right, left)
+    return np.searchsorted(source, source[selected])
+
+
+def comparison_line(result, index):
+    """A/B 剖面统一按入射功率归一化，先取中心行，避免分配整面临时数组。"""
+    cached = getattr(result, "comparison_line", None)
+    if cached is not None:
+        return cached
+    line = result.intensity[index][result.project.grid//2]
+    return line / result.provenance["input_power_integral"] / 1e6
+
+
+def profile_lines(result, index, common=None):
+    """单方案采用全图峰值或全程共用标尺，不能按截线峰值重标暗纹。"""
+    cached = getattr(result, "profile_lines", None)
+    if cached is not None:
+        return cached
+    center = result.project.grid // 2
+    image = result.intensity[index]
+    limit, peak = plane_scale(result, index, common)
+    return limit, image[center] / peak, image[:, center] / peak
+
+
+def comparison_title(a, i, b, j, mode):
+    """同一方向的绝对差值。透过率差以百分点表示，避免基线为零时计算相对百分比。"""
+    dr = (b.r86[j]-a.r86[i])*1e6
+    ta, tb = float(a.transmission[i]), float(b.transmission[j])
+    dt = 0. if abs(tb-ta) <= 32*np.finfo(float).eps*max(abs(ta),abs(tb)) else (tb-ta)*100
+    dz = (b.z[j]-a.z[i])*1e3
+    return (f"{mode}    B − A    r86 {dr:+.4g} μm    透过率 {dt:+.4g} 个百分点"
+            f"    z {dz:+.4g} mm")

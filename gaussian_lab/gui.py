@@ -32,7 +32,7 @@ from . import __version__
 from .model import Project, Element, Mode, preset, load_project, project_json, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
 from .optics import export_csv, export_result, ALGORITHM_VERSION
 from .charts import PlotCanvas
-from .rendering import common_scale
+from .rendering import common_scale, nearest_planes
 from .backend import preview_project
 from .session import ResultCache
 from .scene_loader import SceneLoader, import_scene
@@ -1864,7 +1864,7 @@ class MainWindow(QMainWindow):
             if self.compare_mode.currentIndex() == 1:
                 i, j = a.focus_index, b.focus_index
             else:
-                ia = np.abs(a.z[:, None] - b.z[None, :]).argmin(axis=0)
+                ia = nearest_planes(a.z, b.z)
                 common = np.flatnonzero(np.abs(a.z[ia] - b.z) <= 1e-12)
                 target = float(b.z[self.plane_slider.value()])
                 if not len(common):

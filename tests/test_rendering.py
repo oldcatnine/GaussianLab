@@ -222,3 +222,78 @@ def test_screen_samples_contain_off_axis_peak_and_center():
         assert np.all(np.abs(x[indices]) <= half)
         assert len(indices) <= 257 and np.all(np.diff(indices) > 0)
         assert {499,512,532}.issubset(indices)
+
+
+def test_nearest_planes_matches_dense_nonuniform_and_ties():
+    """保留距离相等时优先取较小索引的约定，也允许两个方案的平面数不同。"""
+    from gaussian_lab.rendering import nearest_planes
+    rng = np.random.default_rng(121)
+    for a,b in [(np.array([.5]),np.array([.1,.9])),
+                (np.array([0.,1.,1.,2.]),np.array([-.5,.5,1.,1.5,2.,3.])),
+                (np.sort(rng.random(739)), np.sort(rng.random(631)))]:
+        expected = np.abs(a[:,None]-b[None,:]).argmin(axis=0)
+        np.testing.assert_array_equal(nearest_planes(a,b),expected)
+
+
+def test_comparison_slices_before_normalizing():
+    """直接索取中心行。整张图不提供算术接口，防止再次生成整面临时副本。"""
+    from types import SimpleNamespace
+    from gaussian_lab.rendering import comparison_line
+
+    class LazyPlane:
+        def __getitem__(self, key):
+            assert key == 2048
+            return np.arange(4096, dtype=np.float32)
+    r = SimpleNamespace(project=Project(grid=4096), intensity=[LazyPlane()],
+                        provenance={"input_power_integral": 2.3e-7})
+    np.testing.assert_equal(comparison_line(r,0), np.arange(4096, dtype=np.float32)/2.3e-7/1e6)
+
+
+@pytest.mark.parametrize("view", [0,1,2])
+def test_comparison_displays_signed_changes_in_all_views(desk,view):
+    """读数采用 B 减 A，透过率差用百分点，两方案允许不同网格和不同平面。"""
+    a = desk.result
+    b = simulate(Project(grid=128,samples=17,elements=[]))
+    i, j = a.focus_index, 0
+    plot = desk.compare_plot
+    plot.compare(a,i,b,j,"各自最小光斑面",view)
+    title = plot.figure.texts[0].get_text()
+    assert "B − A" in title
+    assert f"{(b.r86[j]-a.r86[i])*1e6:+.4g} μm" in title
+    assert f"{(b.transmission[j]-a.transmission[i])*100:+.4g} 个百分点" in title
+    assert f"{(b.z[j]-a.z[i])*1e3:+.4g} mm" in title
+    if view == 1:
+        for line, r, k in zip(plot.data_axes()[0].lines,(a,b),(i,j)):
+            expected = r.intensity[k][r.project.grid//2]/r.provenance["input_power_integral"]/1e6
+            np.testing.assert_array_equal(line.get_ydata(),expected)
+
+
+def test_comparison_heading_fits_below_toolbar_when_resized(desk):
+    from gaussian_lab.charts import PlotCanvas
+    chart = PlotCanvas()
+    try:
+        r = desk.result
+        chart.compare(r,0,r,r.focus_index,"各自最小光斑面",1)
+        chart.show()
+        for width in (415,720,425,990):
+            chart.resize(width,330)
+            QApplication.processEvents()
+            chart.draw()
+            renderer = chart.get_renderer()
+            box = chart.figure.texts[0].get_window_extent(renderer)
+            toolbar = chart.figure.bbox.height - 28*chart.devicePixelRatioF()
+            assert box.y1 <= toolbar and box.x0 >= 0 and box.x1 <= chart.figure.bbox.width
+            assert chart.data_axes()[0].get_tightbbox(renderer).y1 < box.y0
+            assert ("\n" in chart.figure.texts[0].get_text()) == (width <= 520)
+    finally:
+        chart.close()
+        chart.deleteLater()
+
+
+def test_comparison_hides_roundoff_without_masking_weak_signal():
+    """透过率接近一时忽略末位舍入误差，弱信号有真实相对变化时仍给出读数。"""
+    from types import SimpleNamespace
+    from gaussian_lab.rendering import comparison_title
+    r = SimpleNamespace(z=np.zeros(4),r86=np.ones(4),transmission=[1.,1.-2e-16,1e-16,2e-16])
+    assert "透过率 +0 个百分点" in comparison_title(r,0,r,1,"同一观察面")
+    assert "透过率 +1e-14 个百分点" in comparison_title(r,2,r,3,"同一观察面")

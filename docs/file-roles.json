@@ -218,11 +218,11 @@
   "docs/release-notes-v5.0.2.md": "记录光学模型、测量方法、界面和 CPU 对比结果。",
   "gaussian_lab/design.py": "根据指定面和目标半径求单透镜光焦度，给出可达下限和两支解。",
   "gaussian_lab/diagnostics.py": "展示同一结果的焦面、采样情况、元件功率与加密对照。",
-  "gaussian_lab/export_worker.py": "向独立绘图进程传递实际临时根目录和只读快照，管理取消、校验和文件提交。",
+  "gaussian_lab/export_worker.py": "向独立绘图进程传递临时根目录、只读快照或所需截线，管理取消、校验和文件提交。",
   "gaussian_lab/metrology.py": "折叠相同半径的能量，按圆盘与像素相交面积估计焦面半径。",
   "gaussian_lab/optical_tools.py": "元件表格、通光口径与球差编辑、单透镜反求对话框及示意图。",
   "tests/test_design.py": "验证反求分支、下限、无光焦度和不适用的项目。",
-  "tests/test_export_worker.py": "验证独立绘图、临时目录一致性、错误和取消处理以及目标文件保护。",
+  "tests/test_export_worker.py": "验证独立绘图、剖面轻量传输、临时目录一致性、错误和取消处理以及目标文件保护。",
   "tests/test_lab_tools.py": "通过实际工作台验证指定面、反求、元件编辑、光场诊断及后台导出。",
   "tests/test_lens_physics.py": "检验球差相位、同面元件的能量收支及配置兼容性。",
   "tests/test_metrology.py": "用几何特例与高斯分布检查面积估计和像素范围。",
@@ -239,8 +239,8 @@
   "tests/test_survey.py": "验证较小结果预算下的比较、进度取消及完整与汇总指标一致性。",
   "docs/USER_GUIDE-v5.0.4.md": "用单透镜说明逐面视野和全程同标尺、曲面旋转与导出。",
   "docs/release-notes-v5.0.4.md": "记录观察屏与曲面改进、实机重绘测量及适用条件。",
-  "gaussian_lab/rendering.py": "定义同标尺与局部视野、亮区加密抽样和复用排版的判定。",
-  "tests/test_rendering.py": "核对全程峰值、曲面视角、自动范围、排版复用和导出快照。",
+  "gaussian_lab/rendering.py": "定义标尺、亮区抽样、排版复用、共同面查找、剖面取样和方案差值读数。",
+  "tests/test_rendering.py": "核对全程峰值、曲面视角、范围复用、A/B 共同面、剖面标尺及小窗读数。",
   "docs/USER_GUIDE-v5.0.5.md": "按单透镜案例说明独立核验、同间距扩窗、应用参数和数据导出。",
   "docs/release-notes-v5.0.5.md": "列出独立参考的范围及九组窗口与网格的对照数据。",
   "gaussian_lab/radial.py": "计算独立的高斯解析曲线、圆瞳共轭像或分级求积的径向强度。",
@@ -264,5 +264,7 @@
   "gaussian_lab/coupling_view.py": "按需创建单模耦合页，管理接收参数、后台请求、局部放大和曲线快照。",
   "tests/test_coupling.py": "用解析投影、奇模暗点、截光、直接求和、有限窗和局部导出验证单模耦合。",
   "docs/USER_GUIDE-v5.0.10.md": "按奇模暗点示例讲解局部曲线、边界能量和四向余量。",
-  "docs/release-notes-v5.0.10.md": "说明自适应交点、局部导出与有限窗口的限制。"
+  "docs/release-notes-v5.0.10.md": "说明自适应交点、局部导出与有限窗口的限制。",
+  "docs/USER_GUIDE-v5.0.11.md": "说明 A/B 图题、半径差、透过率百分点和轴向位置的对照方法。",
+  "docs/release-notes-v5.0.11.md": "记录共同采样面查找、中心剖面和独立绘图进程的改进。"
 }

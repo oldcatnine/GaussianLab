@@ -15,6 +15,7 @@ import numpy as np
 
 from .analysis import longitudinal_data
 from .model import from_dict
+from .rendering import comparison_line, profile_lines
 from .storage import export_destination_state, write_export_bundle
 
 
@@ -36,7 +37,12 @@ def _pack(snapshot, directory, cancel=None):
         fields = ("x", "z", "r86", "transmission", "gaussian_w")
         for name in fields:
             arrays[name + str(n)] = getattr(r, name)
-        if key in ("spot", "profile", "surface", "energy", "compare"):
+        if key == "profile":
+            limit, horizontal, vertical = profile_lines(r, index, *args[2:])
+            arrays.update(half=limit, horizontal=horizontal, vertical=vertical)
+        elif key == "compare" and len(args) > 5 and args[5] == 1:
+            arrays[f"center{n}"] = comparison_line(r,index)
+        elif key in ("spot", "surface", "energy", "compare"):
             arrays[f"plane{n}"] = r.intensity[index]
         views.append(dict(project=asdict(r.project), index=index, focus_index=r.focus_index,
                           provenance={"input_power_integral": r.provenance.get("input_power_integral")},
@@ -84,7 +90,11 @@ def _unpack(directory):
             fields["project"] = from_dict(fields["project"])
             for name in ("x", "z", "r86", "transmission", "gaussian_w"):
                 fields[name] = arrays[name + str(n)]
-            if f"plane{n}" in arrays:
+            if key == "profile":
+                fields["profile_lines"] = (float(arrays["half"]), arrays["horizontal"], arrays["vertical"])
+            elif f"center{n}" in arrays:
+                fields["comparison_line"] = arrays[f"center{n}"]
+            elif f"plane{n}" in arrays:
                 fields["intensity"] = {index: arrays[f"plane{n}"]}
             for dim in fields["beam_axes"].values():
                 dim["diameter_m"] = np.asarray(dim["diameter_m"])
