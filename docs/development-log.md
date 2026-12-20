@@ -1350,3 +1350,11 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 用户确认后用 Git 和 publish_github.py 推送 master 与 v5.0.9，正式版四个附件的远端摘要与本地相同，匿名抽查下载文件头通过。GitHub 最新正式版为 v5.0.9。
 - Actions 50498846741 在 test_responsiveness.py 第 74 行显示三维窗口时发生访问冲突。把依赖原生渲染的两个启动用例移入 test_gui.py，默认测试保留三维显示前状态检查。未修改应用或标签。
 - 本机 pytest 启动专项 3 项通过，证据见 outputs/boot509/ci-fix.log。真实首帧需有图形环境。后续复核远端默认检查。关联提交主题「test: 分离三维冷启动首帧和显示前状态检查」。
+
+### DEV-086｜2026-12-20｜V5.0.10 复振幅细分、局部曲线与有限窗口
+
+- 目标与复现。检查单模对准、交互速度与文档完整性。以 HG10、束腰 450 μm、接收直径 900 μm 和 10 μm 横移复现旧版漏报，粗采样间隔 22.5 μm。20 μm 横移时旧版给出 4.70121 μm，解析值约 2.17861 μm。另复现接收模完全落窗而入射场边缘能量偏高却无提示的问题。
+- 方法与工具。并行只读检查物理、操作和说明材料。用 GitHub 查阅 [HCIPy 光纤投影](https://github.com/ehpor/hcipy/blob/master/hcipy/optics/fiber.py) 和 [SciPy 区间求根](https://github.com/scipy/scipy/blob/main/scipy/optimize/_zeros_py.py)，参考加权复投影和有界求根思路。按 systematic-debugging、test-driven-development、verification-before-completion 技能用 PowerShell、NumPy、SciPy、pytest、PySide6、Git 和独立发行索引复现、修复与复核。
+- 变更。coupling.py 依据复振幅连线和高斯向量插值误差界排除安全区间，在可疑区间由近到远细分。保留全程 CSV，补充 81 点局部数据与边缘能量。coupling_view.py、charts.py、release_smoke.py 同步显示、图像快照与冻结验收。更新版本、Windows 资源、工作流、指南、计算说明、手册、用途清单和离线版。
+- 验证证据。outputs/rev510/ 下 red-coupling.log、detail-red.log、red-small.log 分别复现 5、3、1 项失败，修复后 green-coupling.log 21 项、green-detail.log 37 项、green-small.log 1 项通过。verify_margin.py 在 256²、6 mm 窗口对 HG00 和 HG10 各 75 个偏移独立用解析式和 brentq 检查，所测最大相对误差分别约 8.04×10⁻¹⁵、2.61×10⁻¹⁰。clean510.log 的干净源码文档、文本和发行检查 56 项通过。full510.log 全量 636 项通过，存在一条 CuPy 未自动识别 CUDA 路径的警告，实际 GPU 测试通过。部分受限桌面测试在创建窗口时记录 Windows 0x8001010d，测试进程退出码为 0。
+- 报告素材与局限。可用暗点两侧同为高效率的反例、局部曲线和独立解析核对说明粗采样漏报机制。位移搜索误差和有限窗光场误差应分开评估。暂不构建本版 EXE。下一步减少 A/B 对比的整面复制、修复便携包文档跳转。关联提交主题「fix: 细分单模耦合首次一分贝交点并支持局部读数」。

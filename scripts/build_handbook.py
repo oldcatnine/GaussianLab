@@ -128,6 +128,7 @@ EXTRA_FILES += ['docs/USER_GUIDE-v5.0.8.md', 'docs/release-notes-v5.0.8.md', 'ga
 
 
 EXTRA_FILES += ['docs/USER_GUIDE-v5.0.9.md', 'docs/release-notes-v5.0.9.md']
+EXTRA_FILES += ['docs/USER_GUIDE-v5.0.10.md', 'docs/release-notes-v5.0.10.md']
 
 
 def inventory():

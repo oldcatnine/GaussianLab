@@ -122,6 +122,10 @@ def check_reference(window, app, output, backend):
         view.csv_button.click()
         exported = json.loads((output/"coupling.csv.meta.json").read_text(encoding="utf8"))
         assert exported["total"] == efficiency
+        assert len(exported["detail"]["shift_m"]) == 81
+        assert 0 <= exported["edge_fraction"] < .005
+        view.detail_button.click()
+        assert "局部" in view.capture_plot().title
         window.choose_path = lambda *args, **kwargs: str(output/"coupling.png")
         view.image_button.click()
         assert window.export_task is not None

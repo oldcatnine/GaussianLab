@@ -10,6 +10,11 @@ from .plot_export import PlotSnapshot
 from .reference_view import DiagnosticPlotPage, _position_list, _text
 
 
+def _percent(value):
+    """保留弱信号的数量级，避免显示与实际非零效率矛盾。"""
+    return f"{100*value:.3e}%" if 0 < value < 1e-5 else f"{value:.3%}"
+
+
 def _length(label, value, step, positive=False):
     box = NumericDoubleSpinBox()
     box.setAccessibleName(label)
@@ -80,8 +85,15 @@ class CouplingView(DiagnosticPlotPage):
         self.chart = PlotCanvas()
         body.addWidget(self.chart,1)
         self.margins = _text()
-        self.margins.setToolTip("分别沿四个方向找首次降至当前总效率 79.43% 的距离，按采样点线性插值。无交点或当前值接近零时显示横线。")
-        body.addWidget(self.margins)
+        self.margins.setToolTip("从当前位置向外细分，找首次降至总效率 79.43% 的距离。无可靠交点或基准接近零时显示横线。")
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.margins,1)
+        self.detail_button = QPushButton("放大余量")
+        self.detail_button.setCheckable(True)
+        self.detail_button.setToolTip("显示最近 1 dB 交点两倍距离内的细分曲线。再次点击回到全范围。")
+        self.detail_button.toggled.connect(self._plot)
+        bottom.addWidget(self.detail_button)
+        body.addLayout(bottom)
         self.note = _text()
         self.note.setStyleSheet("color:#53687d; font-size:12px;")
         body.addWidget(self.note)
@@ -110,6 +122,8 @@ class CouplingView(DiagnosticPlotPage):
             return
         self.queue.cancel()
         self.report = None
+        self.detail_button.setChecked(False)
+        self.detail_button.setEnabled(False)
         self.csv_button.setEnabled(False)
         self.image_button.setEnabled(self._export is not None)
         self.stack.setCurrentIndex(0)
@@ -130,25 +144,36 @@ class CouplingView(DiagnosticPlotPage):
         if task.result is not self.study or task.index != self.selection():
             return
         r = self.report = task.data
-        self.reading.setText(f"到达观察面  {r.transmission:.3%}    ×    模式匹配  {r.overlap:.3%}    =    总效率  {r.total:.3%}")
+        self.reading.setText(f"到达观察面  {_percent(r.transmission)}    ×    模式匹配  {_percent(r.overlap)}    =    总效率  {_percent(r.total)}")
         labels = [f"{key}  {v*1e6:.3g}" if v is not None else key+"  —"
                   for key,v in zip(("−x","+x","−y","+y"), r.margins_m)]
         self.margins.setText("下降 1 dB 的距离 / μm      " + "       ".join(labels))
         self.note.setText("平面高斯接收模 · 相对入射功率 · 不含端面反射和偏振损耗。"+" ".join(r.warnings[:2]))
         self.stack.setCurrentIndex(1)
-        self.chart.coupling(*r.plot_data())
+        self.note.setToolTip(f"本面最外 8 像素的能量占比 {r.edge_fraction:.4%}。" + "\n".join(r.warnings))
+        self.detail_button.setEnabled(r.detail is not None)
+        self._plot(False)
         self.csv_button.setEnabled(True)
         self.image_button.setEnabled(True)
+
+    def _plot(self, detail):
+        if self.report is None:
+            return
+        self.chart.axis_limits.clear()
+        self.chart.coupling(*self.report.plot_data(detail))
 
     def capture_plot(self):
         r = self.report
         preview = r.provenance.get("quality") == "preview"
         x,y = r.offsets_m
         title = (f"单模耦合 · z = {r.z_m*1e3:.6g} mm · MFD {r.mfd_m*1e6:.6g} μm"
-                 f" · 偏移 ({x*1e6:.5g}, {y*1e6:.5g}) μm · 总效率 {r.total:.3%}")
+                 f" · 偏移 ({x*1e6:.5g}, {y*1e6:.5g}) μm · 总效率 {_percent(r.total)}")
         limits = tuple((i, name, tuple(pair)) for i, axes in self.chart.axis_limits.items()
                        for name, pair in axes.items())
-        return PlotSnapshot("coupling", r.plot_data(), limits, preview, title)
+        detail = self.detail_button.isChecked()
+        if detail:
+            title += " · 局部放大"
+        return PlotSnapshot("coupling", r.plot_data(detail), limits, preview, title)
 
     def export_data(self):
         r = self.report

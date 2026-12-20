@@ -427,7 +427,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         peak = max(float(np.nanmax(x_total)), float(np.nanmax(y_total)))
         center = x_total[len(shifts)//2]
         ax.set(xlabel="相对当前接收中心的位移 / μm", ylabel="总效率 / %",
-               ylim=(0, min(100.,max(1.,peak*1.07))), xlim=(shifts[0],shifts[-1]))
+               ylim=(0, min(100.,max(1e-9,peak*1.07))), xlim=(shifts[0],shifts[-1]))
         ax.axvline(0, lw=.9, color="#8397ab")
         ax.plot(shifts,x_total,color=BLUE,lw=2,label="沿 x 移动")
         ax.plot(shifts,y_total,color=ORANGE,lw=1.6,ls="--",label="沿 y 移动")

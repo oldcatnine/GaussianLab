@@ -106,3 +106,62 @@ def test_edge_curve_and_preview_caution():
     result = coupling.CouplingStudy(f).evaluate((f.focus_index,.0015,0,0))
     assert np.isnan(result.x_total[0]) and np.isfinite(result.x_total[60])
     assert any("入射光斑" in w for w in result.warnings)
+
+
+@pytest.mark.parametrize("nx,ny,offset,expected", [
+    (1, 0, 10., 1.08794339), (1, 0, -20., 2.1786074),
+    (0, 1, 10., 1.08794339), (0, 1, -20., 2.1786074),
+])
+def test_first_db_crossing_before_odd_mode_dark_node(nx, ny, offset, expected):
+    """奇模到等宽基模的效率为 u² exp(−u²)，u 是相对腰半径的位移。"""
+    r = solve(elements=[], modes=[Mode("HG", nx, ny)])
+    study = coupling.CouplingStudy(r)
+    data = study.evaluate((0, 900e-6, offset*nx*1e-6, offset*ny*1e-6))
+    toward_node = 2*ny + int(offset < 0)
+    margin = data.margins_m[toward_node]
+    assert margin is not None and 0 < margin < abs(offset)*1e-6
+    assert margin*1e6 == pytest.approx(expected, abs=1e-5)
+    u = (abs(offset)*1e-6-margin)/450e-6
+    assert u*u*np.exp(-u*u) == pytest.approx(data.total*10**(-.1), rel=2e-7)
+    assert len(data.x_total) == len(data.y_total) == 121
+
+
+def test_coupling_distinguishes_field_truncation_from_receiver_coverage(tmp_path):
+    """接收模完全落入窗口时，仍要标明入射场严重截断。"""
+    r = solve(window=.0006, elements=[])
+    report = coupling.CouplingStudy(r).evaluate((0, 200e-6, 0., 0.))
+    assert any("边界" in w for w in report.warnings)
+    image = r.intensity[0]
+    expected = 1 - image[8:-8, 8:-8].sum(dtype=float)/image.sum(dtype=float)
+    assert report.edge_fraction == pytest.approx(expected, rel=1e-6)
+    path = tmp_path / "有限窗口.csv"
+    coupling.export_coupling(report, path)
+    info = json.loads(paired_export_paths(path)[2].read_text(encoding="utf8"))
+    assert info["edge_fraction"] == pytest.approx(expected, rel=1e-6)
+    assert info["warnings"] == list(report.warnings)
+    assert "有限窗口" in info["definitions"]
+
+
+def test_dark_mode_detail_shows_first_crossing_and_exports_it(tmp_path):
+    """把中心附近暗点放大到可读范围，CSV 的原始步长保持不变。"""
+    r = solve(elements=[], modes=[Mode("HG", 1, 0)])
+    report = coupling.CouplingStudy(r).evaluate((0, 900e-6, 10e-6, 0.))
+    shifts, x, y = report.plot_data(detail=True)
+    assert len(shifts) >= 41 and 1.08 < shifts[-1] < 3
+    assert shifts[0] == -shifts[-1] and shifts[len(x)//2] == 0
+    u = (10 + shifts) / 450
+    np.testing.assert_allclose(x, 100*u**2*np.exp(-u**2), atol=1e-11)
+    assert y[len(y)//2] == pytest.approx(report.total*100)
+    assert np.min(abs(x-report.total*100*10**(-.1))) < 1e-9
+    path = tmp_path / "暗点.csv"
+    coupling.export_coupling(report, path)
+    detail = json.loads(paired_export_paths(path)[2].read_text(encoding="utf8"))["detail"]
+    np.testing.assert_allclose(detail["shift_m"],shifts*1e-6)
+    np.testing.assert_allclose(detail["x_total"],x/100)
+    assert len(report.plot_data()[0]) == 121
+
+
+def test_odd_dark_center_has_no_detail():
+    r = solve(elements=[], modes=[Mode("HG", 1, 0)])
+    report = coupling.CouplingStudy(r).evaluate((0, 900e-6, 0., 0.))
+    assert report.detail is None

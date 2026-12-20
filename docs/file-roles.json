@@ -260,7 +260,9 @@
   "docs/release-notes-v5.0.9.md": "记录首次显示三维场景的修复、适用条件和说明文档的调整。",
   "docs/USER_GUIDE-v5.0.8.md": "从入口基模和焦面试算单模耦合，说明读数、容差及保存。",
   "docs/release-notes-v5.0.8.md": "列出单模耦合、诊断页面及投影计算限制。",
-  "gaussian_lab/coupling.py": "按实际复场计算单模耦合、横向位移曲线和相对 1 dB 余量，导出光路和读数。",
-  "gaussian_lab/coupling_view.py": "按需创建单模耦合页，管理接收参数、后台请求和曲线快照。",
-  "tests/test_coupling.py": "用解析投影、奇模、截光、直接求和与越窗验证单模耦合。"
+  "gaussian_lab/coupling.py": "按复场计算单模耦合、自适应细分四向余量，检查边界并导出全程与局部读数。",
+  "gaussian_lab/coupling_view.py": "按需创建单模耦合页，管理接收参数、后台请求、局部放大和曲线快照。",
+  "tests/test_coupling.py": "用解析投影、奇模暗点、截光、直接求和、有限窗和局部导出验证单模耦合。",
+  "docs/USER_GUIDE-v5.0.10.md": "按奇模暗点示例讲解局部曲线、边界能量和四向余量。",
+  "docs/release-notes-v5.0.10.md": "说明自适应交点、局部导出与有限窗口的限制。"
 }

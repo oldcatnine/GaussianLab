@@ -315,3 +315,31 @@ def test_coupling_switch_to_reference_and_no_stale_result(window):
     view.mfd.setValue(750)
     dialog.close()
     assert not view.timer.isActive() and view.study is None
+
+
+def test_coupling_detail_zoom_keeps_consistent_snapshot_and_invalidates(window):
+    """放大和导出使用同一份数据，修改参数后不沿用旧余量。"""
+    result = simulate(Project(grid=256, samples=17, elements=[], modes=[Mode("HG",1,0)]))
+    dialog, _ = open_view(window, result)
+    dialog.tabs.setCurrentWidget(dialog._coupling_tab)
+    view = dialog.coupling_view
+    view.mfd.setValue(900)
+    view.x_shift.setValue(10)
+    wait_for(lambda: view.report is not None)
+    assert view.detail_button.isEnabled()
+    view.detail_button.click()
+    snapshot = view.capture_plot()
+    assert "局部" in snapshot.title
+    assert view.chart.ax.get_xlim()[1] == pytest.approx(2.17588678, abs=1e-5)
+    assert .04 < view.chart.ax.get_ylim()[1] < .1
+    assert snapshot.args[0][-1] == pytest.approx(view.chart.ax.get_xlim()[1])
+    view.x_shift.setValue(.01)
+    wait_for(lambda: view.report is not None)
+    assert view.report.total > 0
+    assert "e-08%" in view.reading.text() and "e-08%" in view.capture_plot().title
+    view.x_shift.setValue(0)
+    assert not view.detail_button.isEnabled() and view.report is None
+    wait_for(lambda: view.report is not None)
+    assert not view.detail_button.isEnabled() and not view.detail_button.isChecked()
+    assert view.chart.ax.get_xlim()[1] == pytest.approx(1350)
+    dialog.close()

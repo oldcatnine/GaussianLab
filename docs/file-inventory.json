@@ -255,6 +255,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.10.md",
+    "purpose": "按奇模暗点示例讲解局部曲线、边界能量和四向余量。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -735,6 +740,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.10.md",
+    "purpose": "说明自适应交点、局部导出与有限窗口的限制。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.2.md",
     "purpose": "记录光学模型、测量方法、界面和 CPU 对比结果。",
     "optional_local": false
@@ -941,12 +951,12 @@
   },
   {
     "path": "gaussian_lab/coupling.py",
-    "purpose": "按实际复场计算单模耦合、横向位移曲线和相对 1 dB 余量，导出光路和读数。",
+    "purpose": "按复场计算单模耦合、自适应细分四向余量，检查边界并导出全程与局部读数。",
     "optional_local": false
   },
   {
     "path": "gaussian_lab/coupling_view.py",
-    "purpose": "按需创建单模耦合页，管理接收参数、后台请求和曲线快照。",
+    "purpose": "按需创建单模耦合页，管理接收参数、后台请求、局部放大和曲线快照。",
     "optional_local": false
   },
   {
@@ -1216,7 +1226,7 @@
   },
   {
     "path": "tests/test_coupling.py",
-    "purpose": "用解析投影、奇模、截光、直接求和与越窗验证单模耦合。",
+    "purpose": "用解析投影、奇模暗点、截光、直接求和、有限窗和局部导出验证单模耦合。",
     "optional_local": false
   },
   {

@@ -12,7 +12,9 @@
 
 课题：高斯光束经简单光学系统的传输仿真与光斑质量分析软件设计。
 
-当前版本为 **V5.0.9（第五代）**。上次正常关闭时若使用 3D，下次启动直接显示三维光路。首次使用默认 2D。[启动指南](docs/USER_GUIDE-v5.0.9.md) · [版本说明](docs/release-notes-v5.0.9.md)
+当前版本为 **V5.0.10（第五代）**。“单模耦合”支持放大最近的 1 dB 余量、复核微弱信号与入射场边界能量。[操作示例](docs/USER_GUIDE-v5.0.10.md) · [版本说明](docs/release-notes-v5.0.10.md)
+
+上次正常关闭时若使用 3D，下次启动直接显示三维光路。首次使用默认 2D。[启动指南](docs/USER_GUIDE-v5.0.9.md) · [版本说明](docs/release-notes-v5.0.9.md)
 
 从“光场诊断 → 单模耦合”对照复场匹配率、总效率和 1 dB 横向余量。[使用指南](docs/USER_GUIDE-v5.0.8.md)和[版本说明](docs/release-notes-v5.0.8.md)提供操作示例及适用范围。
 
@@ -44,7 +46,7 @@ V3.1.1 便携包已包含相干 HG/LG 输入与最高 2048 网格、641 轴向�
 
 ## 启动
 
-**便携版运行**　请在 GitHub 查看[已发布版本](https://github.com/oldcatnine/GaussianLab/releases)。完整解压 Windows x64 ZIP 后双击 `GaussianLab.exe`，保留 `_internal`。无需 Python。见 [V5.0.9 使用指南](docs/USER_GUIDE-v5.0.9.md)。
+**便携版运行**　请在 GitHub 查看[已发布版本](https://github.com/oldcatnine/GaussianLab/releases)。完整解压 Windows x64 ZIP 后双击 `GaussianLab.exe`，保留 `_internal`。无需 Python。见 [V5.0.10 使用指南](docs/USER_GUIDE-v5.0.10.md)。
 
 **源码运行**　在项目目录创建独立 `.venv` 并安装下方依赖后，双击 `启动软件.cmd`，也可执行以下命令。
 
