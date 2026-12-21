@@ -220,7 +220,8 @@ class ApertureView(DiagnosticPlotPage):
         if any(caution):
             title += "\n"+" · ".join(item for item in caution if item)
         limits = tuple((i,name,tuple(pair)) for i,axes in self.chart.axis_limits.items() for name,pair in axes.items())
-        return PlotSnapshot("aperture",(self._diameters,self._fractions,self._marks),limits,preview,title)
+        return PlotSnapshot("aperture",(self._diameters,self._fractions,self._marks),limits,preview,title,
+                            self.chart.curves.hidden)
 
     def export_plot(self):
         super().export_plot()

@@ -243,6 +243,71 @@ def _session(output, report, stage):
         (output / "smoke-result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def check_display_controls(window, app, output):
+    """真实三维环境和图层导出均由 EXE 自身执行，读回最终的 SVG 与 PNG。"""
+    from PIL import Image
+    import numpy as np
+
+    scene = window.scene
+    camera = np.array(list(scene.camera_position))
+    initial = scene.plane_index
+    field = scene.screen_mesh["Intensity"].copy()
+    modes = []
+    for key in ("night","plain","lab"):
+        window.environment_actions[key].trigger()
+        app.processEvents()
+        assert scene.environment==key and scene.plane_index==initial
+        assert all(bool(actor.GetVisibility())==(key!="plain") for actor in scene.environment_actors)
+        assert np.allclose(list(scene.camera_position),camera)
+        assert np.array_equal(scene.screen_mesh["Intensity"],field)
+        picture = output/f"style-{key}.png"
+        scene.screenshot(str(picture))
+        with Image.open(picture) as rendered:
+            assert min(rendered.size)>50 and (sum(rendered.convert("RGB").getpixel((0,0)))<300)==(key=="night")
+        modes.append(key)
+    window.front_view.click()
+    window.plane_slider.setValue(0)
+    window.draw_plane()
+    app.processEvents()
+    assert scene.facing_observer and scene.plane_index==0 and not scene.input_actor.GetVisibility()
+    assert not any(a.GetVisibility() for a in scene.environment_actors)
+    scene.screenshot(str(output/"front-plane.png"))
+    window.front_view.click()
+    window.plane_slider.setValue(initial)
+    window.draw_plane()
+    assert not scene.facing_observer
+    assert np.allclose(list(scene.camera_position),camera)
+    window.tabs.setCurrentIndex(1)
+    app.processEvents()
+    controls = window.profile_plot.curves
+    controls.button.click()
+    assert controls.popup.isVisible()
+    controls.popup.checks["x"].click()
+    controls.popup.close()
+    assert not window.profile_plot.ax.lines[0].get_visible()
+    target = output/"profile-y.svg"
+    choose, show = window.choose_path, window.show_error
+    errors = []
+    try:
+        window.choose_path = lambda *args, **kwargs: str(target)
+        window.show_error = errors.append
+        window.start_image_export("profile")
+        assert window.export_task is not None, errors
+        controls.reset()
+        deadline = time.monotonic()+60
+        while window.export_task is not None and time.monotonic()<deadline:
+            app.processEvents()
+            time.sleep(.01)
+        assert window.export_task is None and not errors, errors
+        svg = target.read_text(encoding="utf8")
+        assert 'id="curve-profile-x"' not in svg and 'id="curve-profile-y"' in svg
+        assert "x 剖面" not in svg and "y 剖面" in svg
+    finally:
+        window.choose_path, window.show_error = choose, show
+        window.tabs.setCurrentIndex(0)
+    return {"environments":modes,"front":"front-plane.png","profile_y":target.name}
+
+
 def run(output: Path, stage=lambda message: None):
     output.mkdir(parents=True, exist_ok=True)
     report = {"version": __version__, "frozen": bool(getattr(sys, "frozen", False)), "cases": []}
@@ -288,6 +353,8 @@ def run(output: Path, stage=lambda message: None):
                 assert abs(float(window.spot_plot.ax.images[0].get_array().max()) - ratio) < 1e-6
                 report["shared_scale"] = {"input_ratio": ratio, "angles": [37, 82]}
                 window.lock_scale.setChecked(False)
+                stage("检查三维环境、正看光斑和单条曲线后台导出")
+                report["display_controls"] = check_display_controls(window, app, output)
             save_project(p, output / f"{slug}.json")
             assert load_project(output / f"{slug}.json") == p
             report["cases"].append({"name": name, "seconds": time.perf_counter()-start,

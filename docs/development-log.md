@@ -1430,3 +1430,12 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 处理。gui.py 将已等够的预览放到下一次事件循环，检查原任务、取消、关闭及新输入。完整计算等待预览退出时保留观察面，读表前先消费排队请求。校验失败释放比较状态。tests/test_workbench.py 增加连续输入、无效值恢复、指定面和取消测试。同步版本、资源、指南、内核、手册、用途清单及发布说明。
 - 工具与证据。使用 systematic-debugging、test-driven-development、verification-before-completion、PySide6、QTest、线程事件、pytest、PowerShell 和 Git 隔离索引。earlyRed519.log 3 项失败和 1 项通过，green519.log 5 项相关测试通过。after519.py 沿用原操作，约 57 ms 一次的六次编辑预览启动次数从 6 降为 1，结果取最后的 0.72 mm。修复无效单元格后，0.79 mm 预览恢复。指定 350 mm 的完整请求原来停在 225 mm，修复后定位到 350 mm。此处记录的是任务数量与位置，没有把它换算为整体速度倍数。
 - 验证与后续。full519.log 全量 728 项通过，仅 DEV-091 所述 CuPy 路径警告。smoke519 已在干净源码上完成 CPU 窗口验收。依约暂缓 EXE 构建。下一步复核发行材料、构建与独立解压验证。对应提交主题「fix: 恢复排队后的预览合并并保留完整计算的观察面」。
+
+### DEV-096｜2026-12-21｜V5.0.20 逐条显隐曲线与三维实验台
+
+- 目标与参考。允许检查相互遮挡的折线，保留完整计算数据，并让三维光路具有空间参照。参考 [Matplotlib 图例拾取](https://github.com/matplotlib/matplotlib/blob/main/galleries/examples/event_handling/legend_picking.py) 的图元映射及 [PyVista 渲染器](https://github.com/pyvista/pyvista/blob/main/pyvista/plotting/renderer.py) 的环境与相机处理思路。独立实现，没有引入外部模型或贴图。
+- 操作。用 systematic-debugging、test-driven-development、verification-before-completion、并行只读审查、PowerShell、Python、PySide6、QTest、Matplotlib、VTK、pytest、Chrome 与 Git 隔离索引。curve_controls.py 以图表和稳定标识保存可见性。勾选、只看、全部显示、图例与悬停联动，保存时经 plot_export.py 和 export_worker.py 传递快照。在轴向图、剖面、包围能量、二维光路、扫描、对比和独立核验等视图验证。选项只随当前画布保留，CSV 保持完整。
+- 复现与处理。redLines520.log 记录初始缺口，首次接入后隐藏的观察面仍被刷新。修正后继续检查 277 像素窄图的标题，lines520b.log 114 项通过。scene_environment.py 在本机生成台面孔阵列、边框和接触阴影，测量区域不计入环境，切面复用静态几何。40 mm 短光路原先支架基准为 −35，宽屏下缘与台面重叠，调整后为 −64.52，均为渲染坐标。“正看光斑”只显示当前观察屏，返回时恢复相机。修正暗场标注颜色接口与窄屏按钮被压缩的问题。front520b.log 23 项通过，greenToolbar520.log 复验 1060 × 700 下的双排操作栏。新增 tests/test_curve_controls.py 与 tests/test_scene_environment.py。
+- 报告素材。outputs/rev510/baseline520.log 和 benchFinal520.log 在 256²、33 面、单透镜下，连续切换 18 次并处理窗口事件，耗时中位数从 4.89 ms 到 5.85 ms，最大值从 7.54 ms 到 7.96 ms。两次短测负载有差异，未折算成帧率。环境仅辅助观察，不改变传播、仪器标尺或能量。同步应用与 Windows 版本、指南、发布说明、需求、内核说明、学习手册、截图、用途清单和离线版。修正旧版 A/B 四子图描述，保留历史记录。便携包启动提示加入 CPU 默认、CUDA 头文件和离线说明入口，redInfo520.log 失败后 greenInfo520.log 通过。
+- 结果。smoke520 与 smoke520gpu 在独立源码目录验证 CPU 和 RTX 4060 Laptop GPU。三个案例后端符合选择。pair520.log 核对每组 19 张 PNG、单条 y 剖面 SVG、PDF 和 7 组 CSV 共 351883 个数值，包围能量占比最大绝对差 4.89 × 10⁻¹⁵ 以内。此为两种运行配置的导出对比，部分诊断使用相同 CPU 算法。chrome520.log 检查 390、856、1380 像素、诊断定位、搜索、放大、源码链接及无脚本阅读，未请求外网。
+- 全量与后续。full520.log 744 项通过，保留 DEV-091 所述 CuPy 路径警告。发行提示另作定向复验。pre520.log 逐项校验并暂存 2540 个 CUDA 文件。下一步在干净版本构建最终 EXE 并独立解压验收。对应提交主题「feat: 逐条选择显示曲线并加入可切换的三维实验台和观察屏正视」。

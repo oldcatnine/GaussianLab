@@ -11,7 +11,7 @@ from .scan_view import ScanInput, ScanReview, ScanTable
 from .scanning import ScanPlan, PARAMETERS
 from .plot_export import PLANE_KEYS, PLOT_LABELS, capture_plot
 from .workbench import BeamMark, ConvergenceDialog, difference_rows, plot_phase
-from .controls import NumericDoubleSpinBox, NumericSpinBox, DisclosureButton, RefinedComboBox, WrappingLabel
+from .controls import SceneTools, NumericDoubleSpinBox, NumericSpinBox, DisclosureButton, RefinedComboBox, WrappingLabel
 import os
 os.environ.setdefault("QT_API", "pyside6")
 import json
@@ -24,12 +24,12 @@ from pathlib import Path
 import sys
 import numpy as np
 from PySide6.QtCore import Qt, Slot, QTimer, QSettings, QSignalBlocker, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QActionGroup, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QInputDialog, QGridLayout, QLineEdit, QComboBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QTabWidget, QSlider, QFileDialog, QMessageBox, QProgressBar, QSplitter,
     QFormLayout, QGroupBox, QCheckBox, QScrollArea, QStackedWidget,
-    QTabBar, QSizePolicy)
+    QTabBar, QSizePolicy, QMenu)
 from . import __version__
 from .model import Project, Element, Mode, preset, load_project, project_json, save_project, MAX_ELEMENTS, MODE_PRESET_KEYS, mode_preset
 from .optics import export_csv, export_result, ALGORITHM_VERSION
@@ -594,7 +594,8 @@ class MainWindow(QMainWindow):
         self.scene_stack.addWidget(self.schematic_plot)
         self.scene_stack.addWidget(self.compute_placeholder)
         sv.addWidget(self.scene_stack)
-        scene_toolbar = QHBoxLayout()
+        self.scene_tools = SceneTools()
+        scene_toolbar = self.scene_tools.main
         self.scene_caption = QLabel("2D 光路 · r86 示意")
         self.scene_caption.setWordWrap(True)
         self.scene_caption.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -602,16 +603,18 @@ class MainWindow(QMainWindow):
         self.quick_display.setToolTip("直接切换二维与三维光路，保留计算结果")
         scene_toolbar.addWidget(self.quick_display)
         scene_toolbar.addWidget(self.scene_caption, 1)
+        self._build_environment_menu(scene_toolbar)
         self.play_button = button("播放传播", self.toggle_play)
         scene_toolbar.addWidget(self.play_button)
-        self.side_view = button("侧视", lambda: self._scene_action("view_xy"))
-        self.front_view = button("正看光斑", lambda: self._scene_action("view_yz"))
-        scene_toolbar.addWidget(self.side_view)
-        scene_toolbar.addWidget(self.front_view)
+        self.side_view = button("侧视", lambda: self._scene_action("side_view"))
+        self.front_view = button("正看光斑", lambda: self._scene_action("toggle_observer"))
+        self.front_view.setToolTip("正对当前屏幕查看强度，切面时自动跟随。再次点击返回原视角。")
+        self.scene_tools.views.addWidget(self.side_view)
+        self.scene_tools.views.addWidget(self.front_view)
         self.reset_view_button = button("复位视角", self.reset_scene_view)
-        scene_toolbar.addWidget(self.reset_view_button)
-        scene_toolbar.addWidget(button("场景截图", self.screenshot))
-        sv.addLayout(scene_toolbar)
+        self.scene_tools.views.addWidget(self.reset_view_button)
+        self.scene_tools.views.addWidget(button("场景截图",self.screenshot))
+        sv.addWidget(self.scene_tools)
         main_views.addWidget(self.scene_frame)
         self.tabs = QTabWidget()
         self.spot_plot, self.profile_plot = PlotCanvas(), PlotCanvas()
@@ -824,6 +827,41 @@ class MainWindow(QMainWindow):
         if event.inaxes in self.schematic_plot.data_axes() + self.beam_plot.data_axes():
             self.plane_slider.setValue(int(np.argmin(abs(self.result.z - event.xdata * 1e-3))))
 
+    def _build_environment_menu(self, toolbar):
+        """环境只控制显示。这里不导入三维库，二维启动仍然按需加载。"""
+        self.environment_button = QPushButton("环境")
+        self.environment_button.setAccessibleName("选择三维环境")
+        self.environment_button.setCursor(Qt.PointingHandCursor)
+        self.environment_button.setStyleSheet("QPushButton{padding:6px 17px 6px 8px;color:#075b63;"
+                                              "background:#e8f6f5;border-color:#abd8d7;}"
+                                              "QPushButton:hover{background:#ceeeeb;}")
+        menu = QMenu(self.environment_button)
+        menu.setStyleSheet("QMenu{background:#fff;border:1px solid #c4d6e3;padding:5px;}"
+                           "QMenu::item{padding:8px 28px;border-radius:4px;color:#1c3d58;}"
+                           "QMenu::item:selected{background:#e4f3f6;}")
+        self.environment_group = QActionGroup(menu)
+        self.environment_actions = {}
+        for key,label in (("lab","明亮实验台"),("night","暗场实验台"),("plain","简洁背景")):
+            option = menu.addAction(label)
+            option.setCheckable(True)
+            option.setData(key)
+            self.environment_group.addAction(option)
+            self.environment_actions[key] = option
+        self.environment_button.setMenu(menu)
+        saved = self.settings.value("scene_environment","lab") if self.settings is not None else "lab"
+        self._select_environment(self.environment_actions.get(str(saved),self.environment_actions["lab"]))
+        self.environment_group.triggered.connect(self._select_environment)
+        toolbar.addWidget(self.environment_button)
+
+    def _select_environment(self, action):
+        action.setChecked(True)
+        self.scene_environment = action.data()
+        self.environment_button.setToolTip("当前为"+action.text()+"。环境只改变画面，保留光场和视角。")
+        if self.scene is not None:
+            self._scene_action("set_environment",self.scene_environment)
+            if self.scene is not None and self.settings is not None:
+                self.settings.setValue("scene_environment",self.scene_environment)
+
     def reset_scene_view(self):
         self._scene_action("reset_view")
 
@@ -833,6 +871,8 @@ class MainWindow(QMainWindow):
             return
         try:
             getattr(self.scene, action)(*args, **kwargs)
+            if action in ("toggle_observer","side_view","reset_view"):
+                self.front_view.setText("返回光路" if self.scene.facing_observer else "正看光斑")
         except Exception as exc:
             self._scene_failed(exc)
 
@@ -907,7 +947,10 @@ class MainWindow(QMainWindow):
                     factory = self.scene_loader.factory or import_scene()
                     self.scene_loader.factory = factory
                     self.scene = factory(self.scene_stack)
+                    self.front_view.setText("正看光斑")
                     self.scene_stack.addWidget(self.scene.interactor)
+                    if self.scene_environment!="lab":
+                        self.scene.set_environment(self.scene_environment)
                     if self.result is not None:
                         self.scene.set_result(self.result, scale=self._display_scale(),
                                               index=self.plane_slider.value(),
@@ -923,7 +966,7 @@ class MainWindow(QMainWindow):
         if mode != self.display_mode.currentData():
             # 首帧绘制失败时，内层调用已重建二维工具栏。
             return
-        for control in (self.side_view, self.front_view, self.reset_view_button):
+        for control in (self.side_view, self.front_view, self.reset_view_button, self.environment_button):
             control.setVisible(mode == "3d")
             control.setEnabled(mode == "3d")
         if mode == "none":
@@ -931,7 +974,8 @@ class MainWindow(QMainWindow):
             self.phase_data = self.phase_index = None
             self.phase_plot.clear_data()
         self.quick_display.setText("切到 3D" if mode == "2d" else "切到 2D")
-        self.scene_caption.setText({"3d":"横向 ×25", "2d":"点击光路定位观察屏", "none":"仅计算"}[mode])
+        self.scene_caption.setText({"3d":"", "2d":"点击光路定位观察屏", "none":"仅计算"}[mode])
+        self.scene_tools.reflow()
         if mode == "none":
             for plot in (self.schematic_plot, self.spot_plot, self.profile_plot, self.surface_plot,
                          self.energy_plot, self.beam_plot, self.scan_plot, self.compare_plot, self.longitudinal_plot):

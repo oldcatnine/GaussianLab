@@ -3,6 +3,33 @@ from PySide6.QtCore import Qt, QEvent, QSize
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSpinBox, QDoubleSpinBox, QStyleOptionSpinBox, QAbstractSpinBox
 from PySide6.QtWidgets import QComboBox, QListView, QStyle, QStyleOptionComboBox, QLabel, QSizePolicy, QPushButton
+from PySide6.QtWidgets import QWidget, QBoxLayout, QHBoxLayout
+
+
+class SceneTools(QWidget):
+    """按按钮的实际尺寸切换单双行。窄屏保留完整文字，避免与分隔条争用宽度。"""
+
+    def __init__(self):
+        super().__init__()
+        self.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
+        self.strip = QBoxLayout(QBoxLayout.LeftToRight,self)
+        self.strip.setContentsMargins(0,0,0,0)
+        self.main = QHBoxLayout()
+        self.views = QHBoxLayout()
+        self.strip.addLayout(self.main,1)
+        self.strip.addLayout(self.views)
+
+    def reflow(self):
+        needed = self.main.minimumSize().width()+self.views.minimumSize().width()+self.strip.spacing()+5
+        rows = self.width()<needed
+        direction = QBoxLayout.TopToBottom if rows else QBoxLayout.LeftToRight
+        if direction!=self.strip.direction():
+            self.strip.setDirection(direction)
+            self.updateGeometry()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.reflow()
 
 
 class DisclosureButton(QPushButton):

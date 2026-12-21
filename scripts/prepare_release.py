@@ -143,6 +143,18 @@ def portable_document(name):
     return re.sub(r"\]\(([^):#\n]+)(#[^)]*)?\)", relocate, source)
 
 
+def portable_info():
+    """让首次解压的用户能找到运行依赖、使用手册与离线加速说明。"""
+    return (
+        f"GaussianLab {__version__}\nWindows 64 位便携版\n\n"
+        "请完整解压，保留 _internal 和 docs 文件夹。双击 GaussianLab.exe 启动，无需安装 Python。\n"
+        "按 F1 打开离线手册。需要筛选折线时点图表上的“曲线”，切到 3D 后点“环境”选择实验台。\n"
+        "默认使用 CPU。启用 CUDA 需要兼容的 NVIDIA 驱动，首次初始化还需获取官方头文件。\n"
+        "联网时程序可自动获取并校验。离线准备方法见 docs/acceleration.md。请在计算结果中核对实际后端。\n"
+        "Qt/PySide6 使用 LGPLv3 动态库，详见 THIRD-PARTY-NOTICES.md。\n"
+    )
+
+
 def stage(cache=None):
     RELEASE.mkdir(parents=True, exist_ok=True)
     sources = download_sources(cache)
@@ -181,8 +193,7 @@ def stage(cache=None):
     examples.mkdir(exist_ok=True)
     for name in ("focus", "expander", "diffraction"):
         shutil.copy2(ROOT / f"docs/assets/{name}.json", examples)
-    (bundle / "版本信息.txt").write_text(f"GaussianLab {__version__}\nWindows 64 位便携目录版本\n"
-        "解压整个文件夹，双击 GaussianLab.exe，无需安装 Python。\n随附 CUDA 组件；需要兼容 NVIDIA 驱动，否则自动使用 CPU。\nQt/PySide6 使用 LGPLv3 动态库；详见 THIRD-PARTY-NOTICES.md。\n", encoding="utf-8")
+    (bundle / "版本信息.txt").write_text(portable_info(), encoding="utf-8")
     with zipfile.ZipFile(RELEASE / f"GaussianLab-{TAG}-Windows-x64.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zip_out:
         for path in sorted(bundle.rglob("*")):
             if path.is_file():

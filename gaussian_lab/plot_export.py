@@ -32,6 +32,7 @@ class PlotSnapshot:
     limits: tuple[tuple[int, str, tuple[float, float]], ...]
     preview: bool
     title: str
+    hidden: tuple[str, ...] = ()
 
     @property
     def label(self):
@@ -43,6 +44,7 @@ class PlotSnapshot:
 
     def _draw(self, plot):
         plot.full_energy_curves = True
+        plot.curves.restore(self.hidden)
         for index, axis, limits in self.limits:
             plot.axis_limits.setdefault(index, {})[axis] = limits
         if self.key == "compare":
@@ -134,4 +136,4 @@ def capture_plot(window, key):
         title = f"快速预览 · N={result.project.grid} · 未完成精度验证"
     elif key == "longitudinal":
         title = f"完整计算 · N={result.project.grid}"
-    return PlotSnapshot(key, args, limits, preview, title)
+    return PlotSnapshot(key, args, limits, preview, title, plot.curves.hidden)

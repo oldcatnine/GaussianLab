@@ -329,7 +329,7 @@ class CouplingView(DiagnosticPlotPage):
         detail = self.detail_button.isChecked()
         if detail:
             title += " · 局部放大"
-        return PlotSnapshot("coupling", r.plot_data(detail), limits, preview, title)
+        return PlotSnapshot("coupling", r.plot_data(detail), limits, preview, title,self.chart.curves.hidden)
 
     def export_data(self):
         r = self.report

@@ -72,7 +72,7 @@ def _pack(snapshot, directory, cancel=None):
             extra = args[4:]
 
     metadata = dict(key=key, limits=snapshot.limits, preview=snapshot.preview, title=snapshot.title,
-                    views=views, extra=extra)
+                    hidden=snapshot.hidden, views=views, extra=extra)
     info = json.dumps(metadata, ensure_ascii=False, default=lambda value: value.tolist())
     (directory / "plot.json").write_text(info, encoding="utf-8")
     np.savez(directory / "arrays.npz", **arrays)
@@ -86,6 +86,7 @@ def _unpack(directory):
     if key not in SNAPSHOT_LABELS:
         raise ValueError("未知图表类型")
     meta["limits"] = tuple((i, name, tuple(bounds)) for i, name, bounds in meta["limits"])
+    meta["hidden"] = tuple(meta.get("hidden",()))
     args = []
     with np.load(directory / "arrays.npz", allow_pickle=False) as arrays:
         for n, fields in enumerate(meta.pop("views")):

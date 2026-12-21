@@ -310,6 +310,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.20.md",
+    "purpose": "演示勾选曲线、恢复显示、三维环境与正视当前观察屏。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.3.md",
     "purpose": "以目标屏位置与功率下限为例说明口径扫描、选点和回填。",
     "optional_local": false
@@ -360,8 +365,18 @@
     "optional_local": false
   },
   {
+    "path": "docs/assets/bench-night.png",
+    "purpose": "HG11 经双透镜传播的暗场实验台截图，显示导轨、支撑、观察屏与抽样等值面。",
+    "optional_local": false
+  },
+  {
     "path": "docs/assets/cuda-preview-desktop.png",
     "purpose": "CUDA 开发分支真实窗口截图，显示实际后端、光学场景与分析曲线。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/assets/curve-controls.png",
+    "purpose": "轴向传播图的逐项显隐菜单，包含双轴手动参考和辅助线。",
     "optional_local": false
   },
   {
@@ -445,13 +460,23 @@
     "optional_local": false
   },
   {
+    "path": "docs/assets/observer-front.png",
+    "purpose": "相同 HG11 光路中单独正视一处观察面的实际三维屏幕截图。",
+    "optional_local": false
+  },
+  {
     "path": "docs/assets/tem-mode-grid.png",
     "purpose": "TEM 两方向各 0—3 阶的 16 种预设入口面真实计算强度矩阵，分别峰值归一化。",
     "optional_local": false
   },
   {
     "path": "docs/assets/white-theme-desktop.png",
-    "purpose": "白色主题与图像导出功能基线的真实界面截图，用于当前使用说明和离线教学手册。",
+    "purpose": "白色主题与图像导出功能基线的历史界面截图。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/assets/workspace-v5.png",
+    "purpose": "第五代工作台的实际三维视图、光斑分析与环境入口。",
     "optional_local": false
   },
   {
@@ -850,6 +875,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.20.md",
+    "purpose": "说明曲线选择与导出快照、三维取景、窄屏操作和环境显示边界。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.3.md",
     "purpose": "汇总选择方式、比较计算资源开销及九组独立物理核验。",
     "optional_local": false
@@ -1051,12 +1081,12 @@
   },
   {
     "path": "gaussian_lab/charts.py",
-    "purpose": "绘制二维图表、纵向图和对准热图，处理坐标、悬停及游标刷新。",
+    "purpose": "绘制二维图表、纵向图和对准热图，登记曲线和辅助线，处理坐标、悬停及游标刷新。",
     "optional_local": false
   },
   {
     "path": "gaussian_lab/controls.py",
-    "purpose": "数值步进、滚轮保护、下拉框、展开按钮与动态换行标签。",
+    "purpose": "数值步进、滚轮保护、下拉框、展开按钮、换行标签与自适应场景工具栏。",
     "optional_local": false
   },
   {
@@ -1067,6 +1097,11 @@
   {
     "path": "gaussian_lab/coupling_view.py",
     "purpose": "按需创建单模耦合页，管理接收参数、单轴放大、二维选点、移动与撤销。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/curve_controls.py",
+    "purpose": "管理每种图的曲线、辅助线、联动标记和图例，用可连续勾选的弹窗选择显示项。",
     "optional_local": false
   },
   {
@@ -1126,7 +1161,7 @@
   },
   {
     "path": "gaussian_lab/plot_export.py",
-    "purpose": "定义导出快照、完整能量曲线、独立画布绘制及安全写入。",
+    "purpose": "定义导出快照、曲线选择、完整能量曲线、独立画布绘制及安全写入。",
     "optional_local": false
   },
   {
@@ -1146,7 +1181,7 @@
   },
   {
     "path": "gaussian_lab/release_smoke.py",
-    "purpose": "验证冻结程序从预览进入三维、双后端传播、共同标尺、反求、扫描、独立核验、扩窗和导出。",
+    "purpose": "验证冻结程序三维环境、观察面、单曲线导出、双后端传播、共同标尺、反求、扫描、独立核验和扩窗。",
     "optional_local": false
   },
   {
@@ -1171,7 +1206,12 @@
   },
   {
     "path": "gaussian_lab/scene.py",
-    "purpose": "绘制三维光路、镜片和观察面，复用 Windows 嵌入式渲染器的抗锯齿设置。",
+    "purpose": "绘制三维光路和观察屏，管理实验台、取景、观察面正视、返回和嵌入式抗锯齿。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/scene_environment.py",
+    "purpose": "生成可复用的实验台台面、沉孔纹理、包边、脚垫和接触阴影，与物理计算隔离。",
     "optional_local": false
   },
   {
@@ -1276,7 +1316,7 @@
   },
   {
     "path": "scripts/prepare_release.py",
-    "purpose": "按应用版本整理便携目录、文档、许可、固定摘要的 Qt 源码和应用源码压缩包。",
+    "purpose": "生成首次启动和离线加速提示，整理便携目录、文档、许可、固定摘要的 Qt 源码与应用源码压缩包。",
     "optional_local": false
   },
   {
@@ -1367,6 +1407,11 @@
   {
     "path": "tests/test_coupling.py",
     "purpose": "用解析投影、奇模暗点、截光、直接求和、有限窗和局部导出验证单模耦合。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_curve_controls.py",
+    "purpose": "核对曲线独显、图例、悬停、重建、窄屏、双轴与子进程 SVG 导出。",
     "optional_local": false
   },
   {
@@ -1482,6 +1527,11 @@
   {
     "path": "tests/test_scanning.py",
     "purpose": "复核扫描参数边界、指定面、失败行、CSV 与透过率筛选。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_scene_environment.py",
+    "purpose": "验证三种环境、重复切面、支架净空、观察屏正视、相机恢复与工具栏换行。",
     "optional_local": false
   },
   {

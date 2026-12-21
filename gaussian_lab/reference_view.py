@@ -250,7 +250,7 @@ class ReferenceView(DiagnosticPlotPage):
             title += f" · 扩窗后 {data.expanded.max_difference*100:.4g}%"
         limits = tuple((index, axis, tuple(pair)) for index, axes in self.chart.axis_limits.items()
                        for axis, pair in axes.items())
-        return PlotSnapshot("radial", data.plot_data(), limits, preview, title)
+        return PlotSnapshot("radial", data.plot_data(), limits, preview, title, self.chart.curves.hidden)
 
     def export_data(self):
         data = self.report

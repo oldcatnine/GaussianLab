@@ -2,6 +2,7 @@
 import numpy as np
 import weakref
 from .analysis import longitudinal_data
+from .curve_controls import Curve, CurveControls
 from .optics import grid_radial_energy
 from .model import input_mode_label
 from .rendering import (EnergyCurve, comparison_line, comparison_title, layout_key, plane_scale,
@@ -39,6 +40,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._energy_curves = {}
         self._energy_bounds = {}
         self._aperture_artists = None
+        self._line_title = None
         self._axis_defaults = weakref.WeakKeyDictionary()
         self._frame_ref = None
         self._layout_key = None
@@ -50,7 +52,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.axes_button = QPushButton("坐标轴…", self)
         self.axes_button.setToolTip("调整本图各子图的横轴、纵轴范围；支持恢复自动范围。")
         self.axes_button.clicked.connect(self.edit_axes)
-        self.axes_button.setGeometry(max(0, self.width()-86), 2, 82, 26)
+        self.curves = CurveControls(self)
+        self.position_tools()
         self.mpl_connect("motion_notify_event", self.show_nearest_data)
         self.mpl_connect("figure_leave_event", self.hide_data)
         self.mpl_connect("draw_event", self._capture_background)
@@ -60,6 +63,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         surface = self.surface and self._frame_ref is not None and self.isVisible() and not self.is_saving()
         if self._comparison_text and self.isVisible() and not self.is_saving():
             self._position_comparison()
+        if self._line_title and self.isVisible() and not self.is_saving():
+            self._fit_line_title()
         key = layout_key(self)
         if surface:
             self._position_surface()
@@ -73,6 +78,13 @@ class PlotCanvas(FigureCanvasQTAgg):
             super().draw()
         finally:
             self.figure.set_layout_engine(engine)
+
+    def _fit_line_title(self):
+        """窄图仅在单位与指标之间断行，保留完整读数。"""
+        sep = "\n" if self.width() < 354 else " · "
+        text = sep.join(self._line_title)
+        if self.ax.get_title()!=text:
+            self.ax.set_title(text,fontsize=8.5 if self.width()<354 else 9.5)
 
     def _position_comparison(self):
         """总标题独立于子图布局，需要显式让开顶部的悬停提示和坐标轴按钮。"""
@@ -122,6 +134,8 @@ class PlotCanvas(FigureCanvasQTAgg):
 
     def _move_cursor(self, z):
         self._cursor.set_xdata([z, z])
+        if not self._cursor.get_visible():
+            return
         if self._background is None or self.figure.stale or not self.isVisible():
             self.draw_idle()
         else:
@@ -136,12 +150,24 @@ class PlotCanvas(FigureCanvasQTAgg):
             return
         super().resizeEvent(event)
         if hasattr(self, "axes_button"):
-            self.axes_button.move(max(0, self.width()-86), 2)
-            self._guide.setGeometry(10, 2, max(0, self.width()-100), 26)
+            self.position_tools()
             # 仅为可见画布保留工具行。独立创建的导出画布不需要预留 Qt 控件位置。
             layout = self.figure.get_layout_engine()
             if layout is not None:
                 layout.set(rect=(0, 0, 1, 1 - 28 / max(100, self.height())))
+
+    def position_tools(self):
+        """给两组操作留独立点击空间。窄图先收起说明文字。"""
+        right = max(0,self.width()-4)
+        slot = min(82,max(0,(right-5)//2)) if self.curves.entries else min(82,right)
+        self.axes_button.setGeometry(right-slot,2,slot,26)
+        right -= slot+5
+        if self.curves.entries:
+            width = min(86,max(0,right))
+            self.curves.button.setGeometry(right-width,2,width,26)
+            right -= width+5
+        self._guide.setGeometry(10,2,max(0,right-10),26)
+        self._guide.setVisible(right>=174)
 
     def data_axes(self):
         """仅编辑数据坐标，不将颜色条当作曲线子图。"""
@@ -320,9 +346,12 @@ class PlotCanvas(FigureCanvasQTAgg):
         if self._comparison_text and self.isVisible() and self.figure.get_layout_engine() is not None:
             self.figure.get_layout_engine().set(rect=(0,0,1,1-28/max(100,self.height())))
         self._comparison_text = None
+        self.curves.clear()
+        self.position_tools()
         self._energy_curves.clear()
         self._energy_bounds.clear()
         self._aperture_artists = None
+        self._line_title = None
         self.figure.clear()
         self.ax = None
         self.draw_idle()
@@ -367,23 +396,30 @@ class PlotCanvas(FigureCanvasQTAgg):
             return
         ax.plot(r.z * 1e3, r.gaussian_w * 1e6, color=BLUE, lw=1.7, label="理想高斯参考 w")
         ax.plot(r.z * 1e3, r.r86 * 1e6, color=ORANGE, lw=1.5, label="衍射 r86")
+        choices = [Curve("ideal",ax.lines[0]),Curve("r86",ax.lines[1])]
         for axis, color, style in (("x", "#047857", "--"), ("y", "#7c3aed", "-.")):
             values = r.beam_axes.get(axis)
             if values:
                 ax.plot(r.z * 1e3, values["diameter_m"] * .5e6, color=color, ls=style,
                         lw=1.4, label=f"{axis} · D4σ/2")
+                choices.append(Curve("d4-"+axis,ax.lines[-1]))
 
         for axis, color in (("x", "#047857"), ("y", "#7c3aed")):
             manual = r.reference.get("manual_m2_axes", {}).get(axis)
             if manual:
                 ax.plot(r.z * 1e3, np.asarray(manual["diameter_m"]) * .5e6, color=color, ls=":",
                         lw=1.7, label=f"{axis} · 手动 M² 参考")
+                choices.append(Curve("manual-"+axis,ax.lines[-1]))
+        handles = list(ax.lines)
         self._cursor = ax.axvline(r.z[index] * 1e3, color=TEXT, ls="--", lw=1.2, animated=True)
-        for e in r.project.ordered():
-            ax.axvline(e.z * 1e3, color="#94a3b8", alpha=.5, lw=.7)
+        choices.append(Curve("cursor",self._cursor,"当前观察面"))
+        marks = [ax.axvline(e.z*1e3,color="#94a3b8",alpha=.5,lw=.7) for e in r.project.ordered()]
+        if marks:
+            choices.append(Curve("elements",marks[0],"元件位置",tuple(marks[1:])))
         ax.set(xlabel="传播位置 z / mm", ylabel="半径 / μm")
         ax.grid(alpha=.45, color=BORDER)
-        ax.legend(facecolor=BACKGROUND, edgecolor=BORDER, labelcolor=TEXT, fontsize=8, ncols=2)
+        style = dict(facecolor=BACKGROUND,edgecolor=BORDER,labelcolor=TEXT,fontsize=8,ncols=2)
+        self.curves.bind("beam",choices,legend=(ax,handles,style))
         self.draw_idle()
 
     def spot(self, r, index, log=False, smooth=True, scale=None):
@@ -434,13 +470,16 @@ class PlotCanvas(FigureCanvasQTAgg):
             ax.plot(r.x * 1e3, vertical, color=ORANGE, lw=1.6, ls="--", label="y 剖面")
             ax.set(xlabel="横向位置 / mm", ylabel="峰值归一化强度" if scale is None else "I / 全程峰值")
             ax.grid(alpha=.5, color=BORDER)
-            ax.legend(facecolor=BACKGROUND, edgecolor=BORDER, labelcolor=TEXT, fontsize=8, loc="upper right")
+            style = dict(facecolor=BACKGROUND,edgecolor=BORDER,labelcolor=TEXT,fontsize=8,loc="upper right")
+            self.curves.bind("profile",[Curve("x",ax.lines[0]),Curve("y",ax.lines[1])],
+                             legend=(ax,list(ax.lines),style))
         else:
             ax.lines[0].set_ydata(horizontal)
             ax.lines[1].set_ydata(vertical)
         self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-.03, 1.06)}
         warning = " · 中心有暗纹" if min(horizontal.max(), vertical.max()) <= 1e-12 else ""
-        ax.set_title(f"z = {r.z[index]*1e3:.2f} mm · 中心剖面{warning}")
+        self._line_title = (f"z = {r.z[index]*1e3:.2f} mm",f"中心剖面{warning}")
+        self._fit_line_title()
         self.draw_idle()
 
     def intensity_surface(self, r, index, scale=None, angles=None, fast=False):
@@ -484,6 +523,11 @@ class PlotCanvas(FigureCanvasQTAgg):
         window = marks[5]
         ax.axvspan(window,max(window,diameters[-1]*1e3),color="#9cabb9",alpha=.22)
         self._aperture_artists = target,minimum,position,sample
+        style = dict(loc="lower center",bbox_to_anchor=(.5,1.01),ncol=4,borderaxespad=.15,fontsize=8,
+                     handlelength=1.7,columnspacing=.95,handletextpad=.4,frameon=False,labelcolor=TEXT)
+        self.curves.bind("aperture",[Curve("power",line),Curve("sample",position,"试算位置",(sample,)),
+                                     Curve("target",target),Curve("minimum",minimum,available=bool(np.isfinite(marks[3])))],
+                         legend=(ax,[line,sample,target,minimum],style))
         self.mark_aperture(marks)
 
     def mark_aperture(self, marks):
@@ -493,14 +537,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         target.set_ydata((goal,goal))
         position.set_xdata((diameter,diameter))
         available = bool(np.isfinite(recommended))
-        if minimum.get_visible()!=available or self.ax.get_legend() is None:
-            minimum.set_visible(available)
-            handles = [self.ax.lines[0],sample,target]
-            if available:
-                handles.append(minimum)
-            self.ax.legend(handles=handles,loc="lower center",bbox_to_anchor=(.5,1.01),
-                           ncol=4,borderaxespad=.15,fontsize=8,handlelength=1.7,
-                           columnspacing=.95,handletextpad=.4,frameon=False,labelcolor=TEXT)
+        self.curves.available("minimum",available)
         if available:
             minimum.set_xdata((recommended,recommended))
         sample.set_offsets([[diameter,percent]])
@@ -553,19 +590,24 @@ class PlotCanvas(FigureCanvasQTAgg):
         center = x_total[len(shifts)//2]
         ax.set(xlabel="相对当前接收中心的位移 / μm", ylabel="总效率 / %",
                ylim=(0, min(100.,max(1e-9,peak*1.07))), xlim=(shifts[0],shifts[-1]))
-        ax.axvline(0, lw=.9, color="#8397ab")
+        center_line = ax.axvline(0, lw=.9, color="#8397ab")
         ax.plot(shifts,x_total,color=BLUE,lw=2,label="沿 x 移动")
         ax.plot(shifts,y_total,color=ORANGE,lw=1.6,ls="--",label="沿 y 移动")
+        choices = [Curve("x",ax.lines[1]),Curve("y",ax.lines[2])]
         if center >= 1e-10:
             ax.axhline(center*LOSS_1DB,color="#008478",ls=":",lw=1.25,label="当前值 −1 dB")
-        ax.plot(0,center,"o",color="#008478",mec="white",ms=7,clip_on=False)
+            choices.append(Curve("loss",ax.lines[-1]))
+        handles = [item.artist for item in choices]
+        dot, = ax.plot(0,center,"o",color="#008478",mec="white",ms=7,clip_on=False)
+        choices.append(Curve("center",center_line,"当前接收中心",(dot,)))
         ax.grid(color=BORDER,lw=.7,alpha=.6)
         ax.set_axisbelow(True)
         ax.tick_params(labelsize=8, colors=TEXT)
         for name, spine in ax.spines.items():
             spine.set_color(BORDER)
             spine.set_visible(name in ("bottom","left"))
-        ax.legend(loc="lower center",bbox_to_anchor=(.5,1),borderaxespad=.05,ncol=3,fontsize=8,frameon=False)
+        style = dict(loc="lower center",bbox_to_anchor=(.5,1),borderaxespad=.05,ncol=3,fontsize=8,frameon=False)
+        self.curves.bind("coupling",choices,legend=(ax,handles,style))
         self.draw_idle()
 
     def radial(self, x_mm, calculated, reference, delta_percent, wide=None, wide_delta=None):
@@ -584,16 +626,24 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.yaxis.label.set_fontsize(8)
         ax.set_ylim(bottom=0)
         ax.tick_params(labelbottom=False)
-        ax.legend(loc="lower center", bbox_to_anchor=(.5,1.01), ncols=3, fontsize=8,
-                  frameon=False, borderaxespad=0., borderpad=.2)
+        choices = [Curve("reference",ax.lines[0]),Curve("fft",ax.lines[1])]
+        if wide is not None:
+            choices.append(Curve("wide",ax.lines[2]))
+        style = dict(loc="lower center",bbox_to_anchor=(.5,1.01),ncols=3,fontsize=8,
+                     frameon=False,borderaxespad=0.,borderpad=.2)
         residual.plot(x_mm, delta_percent, color=ORANGE, label="计算减参考", lw=1.4)
         residual.fill_between(x_mm, 0, delta_percent, color="#ed8c50", alpha=.17)
         if wide_delta is not None:
             residual.plot(x_mm, wide_delta, color="#007c80", lw=1.4, label="扩窗减参考")
-        residual.axhline(0, color="#8195ab", lw=.85, zorder=0)
+        zero = residual.axhline(0, color="#8195ab", lw=.85, zorder=0)
         peak = int(np.argmax(np.abs(delta_percent)))
         residual.plot(x_mm[peak], delta_percent[peak], "o", color=ORANGE, ms=5,
                       mec="white", label="最大绝对差", clip_on=False)
+        choices.append(Curve("delta",residual.lines[0],linked=(residual.collections[0],residual.lines[-1])))
+        if wide_delta is not None:
+            choices.append(Curve("wide-delta",residual.lines[1]))
+        choices.append(Curve("zero",zero,"差值零线"))
+        self.curves.bind("radial",choices,legend=(ax,list(ax.lines),style))
         bound = max(1e-10, abs(delta_percent[peak])*1.24)
         if wide_delta is not None:
             bound = max(bound, 1.24*np.max(np.abs(wide_delta)))
@@ -637,16 +687,21 @@ class PlotCanvas(FigureCanvasQTAgg):
             if failed.all():
                 ax.text(.5, .5, "全部扫描点失败，请查看扫描数据。", ha="center", va="center",
                         transform=ax.transAxes)
-        handles, labels = ax.get_legend_handles_labels()
-        ax.legend(handles + [ax2.lines[0]], labels + ["透过率"], loc="best", fontsize=8, framealpha=.94)
+        handles = ax.get_legend_handles_labels()[0] + [ax2.lines[0]]
+        choices = [Curve("focus",ax.lines[0])]
+        if probe is not None:
+            choices.append(Curve("probe",ax.lines[1]))
         self._scan_marker = ax.axvline(values[0], color="#304e69", ls=":", lw=1.3, visible=False)
+        choices.extend((Curve("transmission",ax2.lines[0]),
+                        Curve("selection",self._scan_marker,"当前选点",available=False)))
+        self.curves.bind("scan",choices,legend=(ax,handles,dict(loc="best",fontsize=8,framealpha=.94)))
         self.mark_scan_point(next((i for i, row in enumerate(rows) if row.get("selected")), None))
 
     def mark_scan_point(self, index):
         if self._scan_marker is not None:
             values = self.ax.lines[0].get_xdata()
             valid = index is not None and 0 <= index < len(values)
-            self._scan_marker.set_visible(valid)
+            self.curves.available("selection",valid)
             if valid:
                 self._scan_marker.set_xdata([values[index]]*2)
             self.draw_idle()
@@ -670,6 +725,8 @@ class PlotCanvas(FigureCanvasQTAgg):
             ax.plot([], [], color=BLUE, lw=1.9, label="包围能量")
             ax.axhline(86, color=ORANGE, ls="--", lw=.9)
             ax.axvline(marker, color=ORANGE, ls="--", lw=.9)
+            self.curves.bind("energy",[Curve("energy",ax.lines[0]),Curve("threshold",ax.lines[1],"86% 能量线"),
+                                       Curve("radius",ax.lines[2],"r86 半径线")])
             ax.set(xlabel="距光轴半径 / μm", ylabel="包围能量 / %")
             ax.grid(alpha=.45, color=BORDER)
         else:
@@ -677,7 +734,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._energy_line(ax.lines[0],radii,fraction,1e6)
         radius_limit = _energy_radius_limit(r, index, radii)
         self._axis_defaults[ax] = {"x": (0, radius_limit * 1e6), "y": (0, 101)}
-        ax.set_title(f"z = {r.z[index]*1e3:.2f} mm  ·  虚线 r86 = {marker:.2f} μm")
+        self._line_title = (f"z = {r.z[index]*1e3:.2f} mm",f"r86 = {marker:.2f} μm")
+        self._fit_line_title()
         self.draw_idle()
 
     def compare(self, a, i, b, j, mode, view=0, *, curves=None):
@@ -716,7 +774,9 @@ class PlotCanvas(FigureCanvasQTAgg):
             else:
                 ax.set(xlim=(0, radius_limit * 1e3), ylim=(0, 101), xlabel="距光轴半径 / mm", ylabel="各自观察面的包围能量 / %")
             ax.grid(alpha=.35)
-            ax.legend()
+            scope = "compareProfile" if view==1 else "compareEnergy"
+            self.curves.bind(scope,[Curve("a",ax.lines[0]),Curve("b",ax.lines[1])],
+                             legend=(ax,list(ax.lines),{}))
         self._comparison_text = comparison_title(a,i,b,j,mode)
         self.figure.suptitle(self._comparison_text,fontsize=9.5)
         self.draw_idle()
@@ -750,14 +810,20 @@ class PlotCanvas(FigureCanvasQTAgg):
             self._move_cursor(r.z[index] * 1e3)
             return
         z, radius = r.z * 1e3, r.r86 * 1e3
-        ax.fill_between(z, -radius, radius, color=BLUE, alpha=.15)
+        fill = ax.fill_between(z, -radius, radius, color=BLUE, alpha=.15)
         ax.plot(z, radius, color=BLUE, label="r86 上边界")
         ax.plot(z, -radius, color=BLUE, label="r86 下边界")
         ax.axhline(0, color="#94a3b8", lw=.7)
+        marks = []
         for e in r.project.ordered():
-            ax.axvline(e.z*1e3, color=ORANGE if e.kind == "aperture" else "#64748b", ls="--", lw=1)
-            ax.text(e.z*1e3, .95, e.label, transform=ax.get_xaxis_transform(), ha="center", va="top")
+            marks.append(ax.axvline(e.z*1e3, color=ORANGE if e.kind == "aperture" else "#64748b", ls="--", lw=1))
+            marks.append(ax.text(e.z*1e3, .95, e.label, transform=ax.get_xaxis_transform(), ha="center", va="top"))
         self._cursor = ax.axvline(z[index], color=ORANGE, lw=1.8, label="观察面", animated=True)
-        ax.set(xlabel="传播位置 z / mm", ylabel="距光轴 / mm", title="二维光路 · r86 包络  |  橙色实线为观察面")
+        choices = [Curve("upper",ax.lines[0]),Curve("lower",ax.lines[1]),Curve("fill",fill,"包络填色"),
+                   Curve("axis",ax.lines[2],"光轴"),Curve("cursor",self._cursor)]
+        if marks:
+            choices.append(Curve("elements",marks[0],"元件位置和标注",tuple(marks[1:])))
+        self.curves.bind("schematic",choices)
+        ax.set(xlabel="传播位置 z / mm", ylabel="距光轴 / mm", title="二维光路 · r86 包络")
         ax.grid(alpha=.45, color=BORDER)
         self.draw_idle()

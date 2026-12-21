@@ -129,3 +129,22 @@ def test_diagnostic_sections_and_all_fifth_generation_guides_are_embedded():
         image = (ROOT/f"docs/assets/diagnostic-{name}.png").read_bytes()
         assert html.count(base64.b64encode(image).decode("ascii"))==1
     assert '<dialog' in html and "showModal" in html and "img.alt" in html
+
+
+def test_curve_controls_and_3d_reading_examples_are_available_in_portable_guide():
+    """操作图须与内嵌图一致，便携版能找到环境、正视与曲线恢复的实际步骤。"""
+    import base64
+    from PIL import Image
+
+    docs = ROOT/"docs"
+    guide = (docs/"USER_GUIDE.md").read_text(encoding="utf8")
+    offline = (docs/"项目学习手册.html").read_text(encoding="utf8")
+    for word in ("只看","全部显示","明亮实验台","暗场实验台","简洁背景","返回光路","全程同标尺"):
+        assert word in guide and word in offline
+    for name in ("workspace-v5","curve-controls","bench-night","observer-front"):
+        pic = docs/"assets"/(name+".png")
+        with Image.open(pic) as image:
+            image.verify()
+        assert f"(assets/{pic.name})" in guide
+        assert offline.count(base64.b64encode(pic.read_bytes()).decode("ascii"))==1
+    assert "A/B 的四个子图" not in guide
