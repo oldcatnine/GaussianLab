@@ -295,6 +295,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.18.md",
+    "purpose": "说明诊断页 F1、离线检索、图片阅读、分版指南及跳转异常处理。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -352,6 +357,16 @@
   {
     "path": "docs/assets/cuda-preview-desktop.png",
     "purpose": "CUDA 开发分支真实窗口截图，显示实际后端、光学场景与分析曲线。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/assets/diagnostic-alignment.png",
+    "purpose": "用 256² 的 HG11 入口实算 900 μm 接收模二维热图，展示暗中心及四个亮区。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/assets/diagnostic-aperture.png",
+    "purpose": "用 512² 入口基模实算直径 0.9 mm 的收光比例与 95% 建议直径，展示当前诊断页。",
     "optional_local": false
   },
   {
@@ -812,6 +827,11 @@
   {
     "path": "docs/release-notes-v5.0.17.md",
     "purpose": "记录同轴圆孔、纳米输入刻度、边界取值和异步导出的限制。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v5.0.18.md",
+    "purpose": "记录按页打开帮助、第五代分册嵌入、图例及本机浏览器限制。",
     "optional_local": false
   },
   {

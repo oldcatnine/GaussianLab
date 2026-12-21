@@ -290,5 +290,9 @@
   "gaussian_lab/aperture.py": "按平方半径统计同轴圆孔的功率，以界面输入步长反求直径并成组导出。",
   "gaussian_lab/aperture_view.py": "联动观察面、试算直径、目标基准和阶梯图，处理建议回填及异步导出。",
   "tests/test_aperture.py": "用高斯解析式、独立掩模及真实圆孔复核阈值、反求、越窗、浮点边界和文件取消。",
-  "tests/test_aperture_view.py": "验证选面、交互、建议、图例、预览快照、异步导出和关闭。"
+  "tests/test_aperture_view.py": "验证选面、交互、建议、图例、预览快照、异步导出和关闭。",
+  "docs/USER_GUIDE-v5.0.18.md": "说明诊断页 F1、离线检索、图片阅读、分版指南及跳转异常处理。",
+  "docs/release-notes-v5.0.18.md": "记录按页打开帮助、第五代分册嵌入、图例及本机浏览器限制。",
+  "docs/assets/diagnostic-aperture.png": "用 512² 入口基模实算直径 0.9 mm 的收光比例与 95% 建议直径，展示当前诊断页。",
+  "docs/assets/diagnostic-alignment.png": "用 256² 的 HG11 入口实算 900 μm 接收模二维热图，展示暗中心及四个亮区。"
 }

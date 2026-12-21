@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QPainter, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView,
                                QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
@@ -136,6 +136,7 @@ class DiagnosticDialog(QDialog):
         page = QWidget()
         summary = QVBoxLayout(page)
         summary.setContentsMargins(12, 12, 12, 12)
+        page.setProperty("handbookTopic", "sampling")
         self.tabs.addTab(page, "采样与焦面")
         spot = result.focus.get("spot")
         title = f"z = {result.z[k]*1e3:.4f} mm   ·   离散 r86  {result.r86[k]*1e6:.3f} μm"
@@ -175,6 +176,7 @@ class DiagnosticDialog(QDialog):
         summary.addWidget(notes, 1)
 
         power = QWidget()
+        power.setProperty("handbookTopic", "power")
         self.tabs.addTab(power, "元件与能量")
         panel = QVBoxLayout(power)
         absorbed = sum(e["lost_fraction"] for e in result.elements)
@@ -198,29 +200,50 @@ class DiagnosticDialog(QDialog):
             table = _table(["方案", "z / mm", "离散 r86 / μm", "面积估计 / μm", "透过率"],
                            [row(k, name) for k, name in (("base", "基准"), ("grid", "加密网格"),
                                                         ("window", "扩窗"), ("axial", "轴向细化"))])
+            table.setProperty("handbookTopic", "convergence")
             self.tabs.addTab(table, "加密对照")
         self.reference_view = self.coupling_view = self.aperture_view = None
         self._aperture_tab = QWidget()
         self._aperture_layout = QVBoxLayout(self._aperture_tab)
         self._aperture_layout.setContentsMargins(0,0,0,0)
+        self._aperture_tab.setProperty("handbookTopic", "aperture")
         self.tabs.addTab(self._aperture_tab, "圆孔试算")
         self._coupling_tab = QWidget()
         self._coupling_layout = QVBoxLayout(self._coupling_tab)
         self._coupling_layout.setContentsMargins(0, 0, 0, 0)
+        self._coupling_tab.setProperty("handbookTopic", "coupling")
         self.tabs.addTab(self._coupling_tab, "单模耦合")
         self._source = (result, k if current_index is None else current_index)
         self._reference_tab = QWidget()
         self._reference_layout = QVBoxLayout(self._reference_tab)
         self._reference_layout.setContentsMargins(0, 0, 0, 0)
+        self._reference_tab.setProperty("handbookTopic", "reference")
         self.tabs.addTab(self._reference_tab, "独立核验")
         self.tabs.currentChanged.connect(self._show_tab)
         self.finished.connect(self.shutdown)
         buttons = QHBoxLayout()
+        self.guide_button = QPushButton("本页帮助  F1")
+        self.guide_button.setToolTip("打开离线手册中当前诊断页的操作步骤")
+        self.guide_button.setAutoDefault(False)
+        # 按键时即取当前页，避免等待模拟按钮松开时已切换到另一页。
+        self.guide_shortcut = QShortcut("F1", self)
+        self.guide_shortcut.setAutoRepeat(False)
+        self.guide_shortcut.activated.connect(self._open_help)
+        self.guide_button.clicked.connect(self._open_help)
+        buttons.addWidget(self.guide_button)
         buttons.addStretch()
         close = QPushButton("关闭")
         close.clicked.connect(self.accept)
         buttons.addWidget(close)
         layout.addLayout(buttons)
+
+    def _open_help(self):
+        """按页面本身定位，不受可选加密对照页和标签次序影响。"""
+        page = self.tabs.currentWidget()
+        topic = page.property("handbookTopic")
+        if page is self._coupling_tab and self.coupling_view and self.coupling_view.map_button.isChecked():
+            topic = "alignment"
+        self.parentWidget().open_handbook(section="diagnose-" + topic)
 
     def _show_tab(self, index):
         if self.tabs.widget(index) is self._aperture_tab and self.aperture_view is None and self._source:

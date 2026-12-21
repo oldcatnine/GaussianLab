@@ -105,3 +105,27 @@ def test_source_link_errors_identify_the_missing_symbol():
     """避免重命名之后自动跳转到同一行的无关代码。"""
     with pytest.raises(ValueError,match="definitely_missing"):
         refresh_source_links(ROOT,"[definitely_missing](../gaussian_lab/optics.py#L1)")
+
+
+def test_diagnostic_sections_and_all_fifth_generation_guides_are_embedded():
+    """独立分享网页仍可从七个稳定入口继续查阅第五代分版操作指南。"""
+    import base64
+    import re
+
+    html = (ROOT/"docs/项目学习手册.html").read_text(encoding="utf8")
+    for topic,title in (("sampling","采样与焦面"),("power","元件与能量"),("convergence","加密对照"),
+                        ("aperture","圆孔试算"),("coupling","单模耦合"),("alignment","二维对准"),
+                        ("reference","独立核验")):
+        anchor = "diagnose-"+topic
+        assert html.count(f'id="{anchor}"')==1
+        assert f'href="#{anchor}">{title}</a>' in html
+        assert f'<h4 id="{anchor}">{title}</h4>' in html
+    assert not re.search(r'href="USER_GUIDE-v5\.',html)
+    for guide in (ROOT/"docs").glob("USER_GUIDE-v5.*.md"):
+        slug = "edition-"+guide.stem.split("-v")[1].replace(".","-")
+        assert html.count(f'id="{slug}"')==1
+        assert f'href="#{slug}"' in html
+    for name in ("aperture","alignment"):
+        image = (ROOT/f"docs/assets/diagnostic-{name}.png").read_bytes()
+        assert html.count(base64.b64encode(image).decode("ascii"))==1
+    assert '<dialog' in html and "showModal" in html and "img.alt" in html

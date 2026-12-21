@@ -52,8 +52,19 @@ img,svg{max-width:100%;height:auto}img{border-radius:7px}
  .destinations span{display:inline;margin-left:10px;font-size:12px}.steps{padding:14px}h2{font-size:22px}h3{font-size:19px}
  table{min-width:480px}.table-wrap{overscroll-behavior-x:contain}}
 @media(max-width:790px){.to-top{bottom:8px;right:8px;font-size:12px}article{padding-bottom:48px}}
+.illustration{display:block;padding:0;border:0;background:transparent;text-align:left;cursor:zoom-in;max-width:100%}
+.illustration img{display:block}
+#viewer{padding:0;border:0;border-radius:12px;color:var(--ink);background:#fff;width:min(1500px,96vw);max-width:96vw;max-height:94vh}
+#viewer::backdrop{background:#071c2ed9}
+.viewer-tools{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.viewer-tools span{flex:1;font-size:14px;line-height:1.5;max-height:12vh;overflow:auto}
+.viewer-tools button{font:inherit;font-size:14px;line-height:1.5;cursor:pointer;color:var(--sea);background:#eef8f6;border:1px solid #adcdc8;border-radius:7px;padding:7px 11px}
+#preview{overflow:auto;overscroll-behavior:contain;max-height:72vh;background:#edf3f7}
+#preview img{display:block;margin:auto;max-height:72vh;border-radius:0;cursor:zoom-in}
+#preview.full img{max-height:none;max-width:none;cursor:zoom-out}
+body:has(dialog[open]){overflow:hidden}
 @page{size:A4;margin:17mm}
-@media print{aside,.to-top,.destinations{display:none}body,:root,main,article{margin:0;padding:0;background:white;border:0;max-width:none}
+@media print{aside,.to-top,.destinations,#viewer{display:none}body,:root,main,article{margin:0;padding:0;background:white;border:0;max-width:none}
  h2{break-before:page}.steps h2{break-before:auto}h2,h3,h4{break-after:avoid}p,li{font-size:10.5pt}td,th{font-size:9pt}
  tr,pre,img{break-inside:avoid}.table-wrap{overflow:visible;border:0}a{color:inherit}table{min-width:0}}
 </style>
@@ -71,7 +82,7 @@ img,svg{max-width:100%;height:auto}img{border-radius:7px}
 <main><article>
 <header><small>光场仿真工作台 · 离线版</small>
 <h1 id="quick-start">GaussianLab 使用与计算手册</h1>
-<p class="intro">从第一张光斑图到复核计算结果。按 / 搜索目录和正文，按 Ctrl+F 定位页内文字。</p>
+<p class="intro">从第一张光斑图到复核计算结果。按 / 搜索目录、正文和图注。点击插图可放大，按 Esc 返回。按 Ctrl+F 定位页内文字。</p>
 <div class="destinations">
 <a href="#operation">操作指南<span>设置参数与保存结果</span></a>
 <a href="#learning">项目学习手册<span>原理、流程和案例</span></a>
@@ -85,6 +96,12 @@ img,svg{max-width:100%;height:auto}img{border-radius:7px}
 </ol></section>
 @@BODY@@
 </article></main>
+<dialog id="viewer" aria-labelledby="image-caption">
+<div class="viewer-tools"><span id="image-caption"></span>
+<button id="scale-image" type="button" aria-pressed="false">原始大小</button>
+<button id="close-image" type="button" autofocus>关闭</button></div>
+<div id="preview" tabindex="0" role="region" aria-label="插图"></div>
+</dialog>
 <a class="to-top" href="#guide-top">回到目录 ↑</a>
 <script>
 const topLink = document.querySelector('.to-top');
@@ -100,6 +117,7 @@ const queries = items.map(a => {
     let text = a.textContent;
     for (let node = section.nextElementSibling; node && !/^H[234]$/.test(node.tagName); node = node.nextElementSibling) {
         text += ' ' + node.textContent;
+        for (const img of node.querySelectorAll('img[alt]')) text += ' ' + img.alt;
     }
     return text.toLocaleLowerCase();
 });
@@ -129,12 +147,53 @@ filterGuide();
 function markChapter(){
     const chapter = (!location.hash || location.hash === '#guide-top') ? '#quick-start' : location.hash;
     for(const item of items){
-        if(item.hash === chapter) item.setAttribute('aria-current','location');
+        if(item.hash === chapter) {
+            item.setAttribute('aria-current','location');
+            const nav = item.parentNode, box = nav.getBoundingClientRect(), row = item.getBoundingClientRect();
+            if (row.top < box.top || row.bottom > box.bottom)
+                nav.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+        }
         else item.removeAttribute('aria-current');
     }
 }
 window.addEventListener('hashchange',markChapter);
 markChapter();
+
+// 检索完成后再给原有图片添加按钮，保留无脚本时的阅读和打印能力。
+const viewer = document.getElementById('viewer');
+if (typeof viewer.showModal === 'function') {
+    const preview = document.getElementById('preview');
+    const scale = document.getElementById('scale-image');
+    const caption = document.getElementById('image-caption');
+    function resizeImage(full){
+        preview.classList.toggle('full',full);
+        scale.textContent = full ? '适合窗口' : '原始大小';
+        scale.setAttribute('aria-pressed',String(full));
+        preview.scrollTop = preview.scrollLeft = 0;
+    }
+    function toggleSize(){ resizeImage(!preview.classList.contains('full')); }
+    scale.addEventListener('click',toggleSize);
+    preview.addEventListener('click',event=>{ if (event.target.tagName === 'IMG') toggleSize(); });
+    document.getElementById('close-image').addEventListener('click',()=>viewer.close());
+    viewer.addEventListener('click',event=>{ if(event.target===viewer) viewer.close(); });
+    viewer.addEventListener('close',()=>preview.replaceChildren());
+    for(const img of document.querySelectorAll('article img')){
+        if(img.closest('a,button')) continue;
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'illustration';
+        open.setAttribute('aria-label','放大查看 '+(img.alt || '插图'));
+        open.setAttribute('aria-haspopup','dialog');
+        img.replaceWith(open);
+        open.append(img);
+        open.addEventListener('click',()=>{
+            caption.textContent = img.alt || '插图';
+            preview.replaceChildren(img.cloneNode());
+            resizeImage(false);
+            viewer.showModal();
+        });
+    }
+}
 </script>
 </body>
 </html>

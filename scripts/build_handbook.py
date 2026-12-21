@@ -48,6 +48,26 @@ def inventory():
     return rows
 
 
+# 操作指南的这些标题由诊断窗口直接引用。旧版分册中的同名标题不占用入口。
+DIAGNOSTIC_TOPICS = {
+    "采样与焦面":"sampling", "元件与能量":"power", "加密对照":"convergence",
+    "圆孔试算":"aperture", "单模耦合":"coupling", "二维对准":"alignment", "独立核验":"reference",
+}
+
+
+def _edition_guides(rows):
+    """只收录清单中的第五代指南。保留原文，并按补丁版本从新到旧排列。"""
+    editions = []
+    for row in rows:
+        match = re.fullmatch(r"docs/USER_GUIDE-v(5\.\d+\.\d+)\.md",row["path"])
+        if match:
+            editions.append((tuple(map(int,match[1].split("."))),Path(row["path"]).name))
+    for version, name in sorted(editions,reverse=True):
+        first = "edition-" + "-".join(map(str,version))
+        title = "V" + ".".join(map(str,version))
+        yield name, first, title, (DOCS/name).read_text(encoding="utf8")
+
+
 def build():
     rows = inventory()
     text = MANUAL.read_text(encoding='utf-8')
@@ -66,23 +86,40 @@ def build():
                  (kernel,"kernel-calculation","软件内核计算说明")]
     internal = {"USER_GUIDE.md":"operation", MANUAL.name:"learning", KERNEL_GUIDE.name:"kernel-calculation",
                 "项目学习手册.html":"quick-start"}
-    toc, sections = [], []
+    for name,first,title,edition in _edition_guides(rows):
+        internal[name] = first
+        documents.append((edition, first, title+" 分版指南"))
+    toc, sections, anchors = [], [], set()
     for contents,first,title in documents:
         for name,anchor in internal.items():
             contents = contents.replace(f"]({name})",f"](#{anchor})")
+        is_edition = first.startswith("edition-")
+        if is_edition and "editions" not in anchors:
+            toc.append(("editions","第五代分版指南","h2"))
+            anchors.add("editions")
+            sections.append('<h2 id="editions">第五代分版指南</h2><p>以下保留各版发布时的操作步骤。'
+                            '界面或适用条件发生变化时，请查阅<a href="#operation">当前操作指南</a>。</p>')
         tokens = md.parse(contents)
         for i,token in enumerate(tokens):
             if token.type not in ("heading_open","heading_close"):
                 continue
             original = token.tag
-            token.tag = "h" + str(min(6,int(original[1])+1))
+            token.tag = "h" + str(min(6,int(original[1])+(2 if is_edition else 1)))
             if token.type == "heading_close" or token.tag not in ("h2","h3","h4"):
                 continue
             heading = title if original == "h1" else tokens[i+1].content
             anchor = first if original == "h1" else "section-" + str(len(toc)+1)
+            if first=="operation" and original=="h3" and heading in DIAGNOSTIC_TOPICS:
+                anchor = "diagnose-"+DIAGNOSTIC_TOPICS[heading]
+            if anchor in anchors:
+                raise ValueError(f"手册锚点重复 {anchor}")
+            anchors.add(anchor)
             token.attrSet("id",anchor)
             toc.append((anchor,heading,token.tag))
         sections.append(md.renderer.render(tokens,md.options,{}))
+    missing = {"diagnose-"+topic for topic in DIAGNOSTIC_TOPICS.values()} - anchors
+    if missing:
+        raise ValueError(f"缺少诊断页的手册入口 {sorted(missing)}")
     body = "\n".join(sections).replace("<table>",'<div class="table-wrap"><table>').replace("</table>","</table></div>")
     # 分享阅读版时不依赖图片目录。只嵌入项目 docs 目录内的图片。
     def embed(match):

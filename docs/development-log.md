@@ -1415,3 +1415,11 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 工具与问题。使用 systematic-debugging、test-driven-development、verification-before-completion、并行只读审查、Python、NumPy、PySide6、Matplotlib、pytest、PowerShell 和隔离 Git 索引。outputs/rev510/red517.log、uiRed517.log 分别记录模块缺失和界面测试失败。初测对有限窗口 99% 收光假设错误，改为先核对窗口内上限。roundoff517.log 复现接近单位透过率的浮点误差。red517legend.log 和 apInput.png 定位并修正低透过率时图例遮挡。red517round.log 复现浮点直径反算平方半径漏掉边界。采用与圆孔一致的幂运算，必要时向上推进浮点直径，标记同直径末行。green517round.log 有 16 项专门测试通过。
 - 报告素材。apCheckFinal.py 用 128² 至 1024² 共 141,800 个半径分组逐个核对边界，零遗漏。另用 224 组随机目标和独立逐像素圆孔核对最小直径，均达标且前一输入刻度不足，正算比例最大绝对差 8.45×10⁻¹⁴。4096² 合成面分组约 155 ms，500 次重读平均约 0.021 ms，未计绘图。基模 0.45 mm 束腰、0.9 mm 孔径、512² 的本面比例 86.493%，95% 对应 1.101812 mm。输入刻度不能解释为光学精度。
 - 验证与后续。full517.log 全量 721 项通过，仅 DEV-091 所述 CuPy 路径警告。smoke517 首次通过，但截图仍有曲线计算占位。release_smoke.py 改为等待实际曲线并验末值，smoke517final 干净源码验收通过，记录 6,472 个显示点并复核试算导出。保留原暂存和未提交内容，本轮暂不构建 EXE。下一步补诊断页离线直达和真实图例。对应提交主题「feat: 在光场诊断中试算同轴圆孔并按功率目标反求可用直径」。
+
+### DEV-094｜2026-12-21｜V5.0.18 诊断页离线帮助和实算图例
+
+- 目的与依据。查找“圆孔试算”等操作时减少来回翻页。只读并行检查发现，原主窗口 F1 不覆盖模态对话框，加密对照还会改变后续页序号。参阅 [Qt 的 Windows 本地网页跳转实现](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowsservices.cpp#L53-L79)。gui.py 用本地文件 URL 单独设置章节，diagnostics.py 按页面属性与热图状态定位七个主题。主窗口沿用首页入口。
+- 文档。build_handbook.py 按清单合入 19 份第五代指南并检查固定锚点。handbook-template.html 增加图注搜索、整图和原始大小、键盘操作及打印处理。更新完整指南、学习手册、需求记录、版本与文件清单。图例来自实际入口场，保留边界提示。在整本手册以外，原始论文、源码页和历史发布记录仍需对应网络或附带文件。
+- 工具与过程。使用 systematic-debugging、test-driven-development、verification-before-completion、Python、PySide6、QTest、pytest、Chrome、Playwright、PowerShell 和隔离 Git 索引。outputs/rev510/red518.log 有 3 项预期失败。captures518.py 在输入框按 F1 后立即检查，按压动画尚未发出点击信号。captures518b.py 等待后定位成功。改用独立快捷键，captures518c.py 在同一事件中即可取得两个正确章节。分别核对 86.493% 的基模收光和 13.534% 的 HG11 单峰效率。green518.log 4 项相关测试通过。
+- 验证与报告素材。smoke518 的 CPU 源码窗口验收通过。模拟便携版有 29 个只读源码页，检查了 1,136 个本地链接。chrome518.js 在 390、856 和 1380 像素窗口逐项检查七个诊断入口、图注搜索、Esc 和焦点恢复、分版链接、代码行定位。三档均无横向页面溢出、脚本异常或网络访问，禁用脚本仍可读图和跳转。full518.log 全量 724 项通过，仅 DEV-091 所述 CuPy 路径警告。
+- 后续。未构建 EXE。before519.py 与 earlyRed519.log 已复现扫描后合并等待变成 1 ms、排队的完整计算校验失败阻断预览、观察面参数丢失。下一轮针对这三处修复。对应提交主题「feat: 按诊断页面打开离线说明并内嵌实算图与第五代分版指南」。

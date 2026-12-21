@@ -181,7 +181,7 @@ class MainWindow(QMainWindow):
             self.preview_timer.stop()
             self.request_preview()
 
-    def open_handbook(self):
+    def open_handbook(self, *, section=""):
         """只打开本次启动的应用附带的手册，不查找当前工作目录中的同名文件。"""
         frozen = getattr(sys, "frozen", False)
         base = Path(sys.executable).resolve().parent if frozen else Path(__file__).resolve().parents[1]
@@ -189,7 +189,11 @@ class MainWindow(QMainWindow):
         if not page.is_file():
             action = "请完整解压便携包，保留 docs 目录。" if frozen else "请在项目根目录运行 python scripts/build_handbook.py。"
             self.show_error(f"没有找到离线手册。{action}\n{page}")
-        elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(page))):
+            return
+        url = QUrl.fromLocalFile(str(page))
+        if section:
+            url.setFragment(section)
+        if not QDesktopServices.openUrl(url):
             self.show_error(f"系统未能打开网页。请在浏览器中打开以下文件。\n{page}")
 
     def _build_header(self, root):

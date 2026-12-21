@@ -324,3 +324,50 @@ def test_f1_handbook_opens_local_bundle_without_using_current_directory(desk, mo
     monkeypatch.setattr(gui.QDesktopServices, "openUrl", lambda url: False)
     desk.handbook_button.click()
     assert str(local) in notices[-1]
+
+
+@pytest.mark.parametrize("refined",[False, True])
+def test_diagnostic_help_uses_the_visible_page_with_optional_comparison(desk,monkeypatch,tmp_path,refined):
+    """可选对照和地图切换不能把 F1 指向相邻页。"""
+    from PySide6.QtGui import QDesktopServices
+    from gaussian_lab import gui
+    from gaussian_lab.diagnostics import DiagnosticDialog
+    from gaussian_lab.optics import convergence
+
+    root = tmp_path/"便携程序 # 5"
+    (root/"docs").mkdir(parents=True)
+    page = root/"docs/项目学习手册.html"
+    page.write_text("<title>本机手册</title>",encoding="utf8")
+    report = convergence(desk.result.project) if refined else None
+    requests, errors = [], []
+    monkeypatch.setattr(gui.sys,"frozen",True,raising=False)
+    monkeypatch.setattr(gui.sys,"executable",str(root/"GaussianLab.exe"))
+    monkeypatch.setattr(QDesktopServices,"openUrl",lambda url: requests.append(url) or True)
+    monkeypatch.setattr(desk,"show_error",errors.append)
+    expected = {"采样与焦面":"sampling","元件与能量":"power","圆孔试算":"aperture",
+                "单模耦合":"coupling","独立核验":"reference"}
+    if refined:
+        expected["加密对照"]="convergence"
+    d = DiagnosticDialog(desk,desk.result,report)
+    try:
+        assert d.guide_shortcut.key().toString()=="F1"
+        assert not d.guide_shortcut.autoRepeat()
+        assert d.tabs.count()==len(expected)
+        for k in range(d.tabs.count()):
+            d.tabs.setCurrentIndex(k)
+            name = d.tabs.tabText(k)
+            d.guide_button.click()
+            assert page.samefile(requests[-1].toLocalFile())
+            assert requests[-1].fragment()=="diagnose-"+expected[name]
+            if name=="单模耦合":
+                d.coupling_view.map_button.click()
+                d.guide_shortcut.activated.emit()
+                assert requests[-1].fragment()=="diagnose-alignment"
+        assert len(requests)==len(expected)+1 and not errors
+        assert d.result()==0
+        desk.handbook_button.click()
+        assert not requests[-1].hasFragment()
+    finally:
+        d.close()
+        d.shutdown()
+        d.deleteLater()
