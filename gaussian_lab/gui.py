@@ -2258,7 +2258,7 @@ class MainWindow(QMainWindow):
             if task.progress and not task.cancelled:
                 rows, total = task.progress
                 self.stop_export_button.setText(f"取消导出 {min(99,rows*100//total)}%")
-                self.stop_export_button.setToolTip(f"焦面包围能量已写入暂存文件 {rows:,} / {total:,} 行")
+                self.stop_export_button.setToolTip(f"{task.progress_label}已写入暂存文件 {rows:,} / {total:,} 行")
             return
         self.export_task = None
         self.export_timer.stop()

@@ -199,7 +199,11 @@ class DiagnosticDialog(QDialog):
                            [row(k, name) for k, name in (("base", "基准"), ("grid", "加密网格"),
                                                         ("window", "扩窗"), ("axial", "轴向细化"))])
             self.tabs.addTab(table, "加密对照")
-        self.reference_view = self.coupling_view = None
+        self.reference_view = self.coupling_view = self.aperture_view = None
+        self._aperture_tab = QWidget()
+        self._aperture_layout = QVBoxLayout(self._aperture_tab)
+        self._aperture_layout.setContentsMargins(0,0,0,0)
+        self.tabs.addTab(self._aperture_tab, "圆孔试算")
         self._coupling_tab = QWidget()
         self._coupling_layout = QVBoxLayout(self._coupling_tab)
         self._coupling_layout.setContentsMargins(0, 0, 0, 0)
@@ -219,6 +223,10 @@ class DiagnosticDialog(QDialog):
         layout.addLayout(buttons)
 
     def _show_tab(self, index):
+        if self.tabs.widget(index) is self._aperture_tab and self.aperture_view is None and self._source:
+            from .aperture_view import ApertureView
+            self.aperture_view = ApertureView(self.parentWidget(), *self._source)
+            self._aperture_layout.addWidget(self.aperture_view)
         if self.tabs.widget(index) is self._reference_tab and self.reference_view is None and self._source:
             from .reference_view import ReferenceView
             self.reference_view = ReferenceView(self.parentWidget(), *self._source)
@@ -235,3 +243,5 @@ class DiagnosticDialog(QDialog):
             self.reference_view.shutdown()
         if self.coupling_view is not None:
             self.coupling_view.shutdown()
+        if self.aperture_view is not None:
+            self.aperture_view.shutdown()

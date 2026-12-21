@@ -290,6 +290,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.17.md",
+    "purpose": "按直径和目标功率操作圆孔试算，区分透过率、圆内功率和截光，解释 CSV 字段。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -805,6 +810,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.17.md",
+    "purpose": "记录同轴圆孔、纳米输入刻度、边界取值和异步导出的限制。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.2.md",
     "purpose": "记录光学模型、测量方法、界面和 CPU 对比结果。",
     "optional_local": false
@@ -961,7 +971,7 @@
   },
   {
     "path": "docs/软件内核计算说明.md",
-    "purpose": "V5.0.8 的公式、参数、图表、导出字段和对应理论及实现来源。",
+    "purpose": "当前版本的公式、参数、图表、导出字段和对应理论及实现来源。",
     "optional_local": false
   },
   {
@@ -987,6 +997,16 @@
   {
     "path": "gaussian_lab/analysis.py",
     "purpose": "从快照提取单面和 A/B 包围能量、复场、相位及纵向投影，单面传播也用于扩窗复核。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/aperture.py",
+    "purpose": "按平方半径统计同轴圆孔的功率，以界面输入步长反求直径并成组导出。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/aperture_view.py",
+    "purpose": "联动观察面、试算直径、目标基准和阶梯图，处理建议回填及异步导出。",
     "optional_local": false
   },
   {
@@ -1026,7 +1046,7 @@
   },
   {
     "path": "gaussian_lab/diagnostics.py",
-    "purpose": "展示同一结果的焦面、采样情况、元件功率与加密对照。",
+    "purpose": "展示焦面、采样、元件功率与加密对照，按需打开圆孔试算、单模耦合及独立核验。",
     "optional_local": false
   },
   {
@@ -1036,7 +1056,7 @@
   },
   {
     "path": "gaussian_lab/export_worker.py",
-    "purpose": "后台保存传播数据或调用独立绘图进程，管理截线、结果生命周期、取消、进度和文件提交。",
+    "purpose": "后台保存传播或圆孔数据，调用独立进程绘图，管理取消、进度、快照与文件提交。",
     "optional_local": false
   },
   {
@@ -1046,7 +1066,7 @@
   },
   {
     "path": "gaussian_lab/jobs.py",
-    "purpose": "调度传播、扫描、收敛、相位、能量图、纵向图、独立核验、单面扩窗与接收模对准。",
+    "purpose": "调度传播、扫描、收敛、相位、能量图、圆孔试算、纵向图、独立核验、扩窗与对准。",
     "optional_local": false
   },
   {
@@ -1297,6 +1317,16 @@
   {
     "path": "tests/test_analysis.py",
     "purpose": "无界面分析、弱场、同面元件、磁盘强度与取消回归。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_aperture.py",
+    "purpose": "用高斯解析式、独立掩模及真实圆孔复核阈值、反求、越窗、浮点边界和文件取消。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_aperture_view.py",
+    "purpose": "验证选面、交互、建议、图例、预览快照、异步导出和关闭。",
     "optional_local": false
   },
   {

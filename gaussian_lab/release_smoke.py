@@ -110,6 +110,30 @@ def check_reference(window, app, output, backend):
         assert window.export_task is not None
         wait_for(lambda: window.export_task is None)
         assert (output/"radial.png").stat().st_size > 5000
+        dialog.tabs.setCurrentWidget(dialog._aperture_tab)
+        view = dialog.aperture_view
+        view.position.setCurrentIndex(view.position.findData(0))
+        view.diameter.setValue(.9)
+        wait_for(lambda: view.report is not None)
+        aperture_fraction = view.measurement.fraction
+        assert abs(aperture_fraction - .8646647168)<.0015
+        view.use_button.click()
+        assert view.measurement.met
+        proposal = view.measurement.diameter_m
+        assert not view.report.evaluate((round(proposal*1e9)-1)/1_000_000_000).met
+        window.choose_path = lambda *args, **kwargs: str(output/"aperture.csv")
+        view.csv_button.click()
+        assert window.export_task is not None
+        view.diameter.setValue(.75)
+        wait_for(lambda: window.export_task is None)
+        aperture_meta = json.loads((output/"aperture.csv.meta.json").read_text(encoding="utf8"))
+        assert aperture_meta["reading"]["recommended_m"] == aperture_meta["reading"]["diameter_m"] == proposal
+        assert load_project(output/"aperture.project.json") == p
+        window.choose_path = lambda *args, **kwargs: str(output/"aperture.png")
+        view.image_button.click()
+        assert window.export_task is not None
+        wait_for(lambda: window.export_task is None)
+        assert (output/"aperture.png").stat().st_size > 5000
         dialog.tabs.setCurrentWidget(dialog._coupling_tab)
         view = dialog.coupling_view
         view.position.setCurrentIndex(view.position.findData(0))
@@ -149,6 +173,7 @@ def check_reference(window, app, output, backend):
         wait_for(lambda: view.report is not None)
         assert view.x_shift.value() == 180 and abs(view.report.total - efficiency) < 1e-12
         return {"coupling": efficiency, "alignment_peak": alignment["best_total"],
+                "aperture_fraction": aperture_fraction, "aperture_95_diameter_m": proposal,
                 "z_m": data.z_m, "method": data.ref.method, "order": data.ref.order,
                 "base_backend": backend, "wide_backend": "cpu", "count": len(data.radius_m),
                 "base": data.max_difference, "wide": data.expanded.max_difference}
@@ -332,7 +357,17 @@ def run(output: Path, stage=lambda message: None):
         stage("异步导出成功，检查改参与模式切换")
         window.tabs.setCurrentIndex(3)
         app.processEvents()
-        window.grab().save(str(output / "desktop-v3.png"))
+        deadline = time.monotonic() + 30
+        while window.energy_request.pending and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.01)
+        assert not window.energy_request.pending and window.energy_plot.figure.axes, errors
+        curve = window.energy_plot.figure.axes[0].lines[0]
+        assert len(curve.get_xdata()) > 1 and abs(curve.get_ydata()[-1] - 100) < .001
+        report["desktop_energy_points"] = len(curve.get_xdata())
+        window.energy_plot.draw()
+        app.processEvents()
+        assert window.grab().save(str(output / "desktop-v3.png"))
         errors = []
         window.show_error = errors.append
         window.backend_choice.setCurrentIndex(window.backend_choice.findData(requested))

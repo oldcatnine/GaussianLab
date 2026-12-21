@@ -14,13 +14,15 @@ from types import SimpleNamespace
 import numpy as np
 
 from .analysis import longitudinal_data
+from .aperture import export_aperture
 from .model import from_dict
 from .rendering import comparison_line, profile_lines
 from .optics import Cancelled, export_result
-from .storage import csv_export_paths, export_destination_state, write_export_bundle
+from .storage import csv_export_paths, export_destination_state, paired_export_paths, write_export_bundle
 
 
 _FORMATS = {".png", ".svg", ".pdf"}
+_CURVE_COUNTS = {"radial":(4,6),"coupling":(3,),"coupling_map":(4,),"aperture":(3,)}
 _PREFIX = "GaussianLab-render-"
 
 
@@ -50,7 +52,7 @@ def _pack(snapshot, directory, cancel=None):
                           beam_axes={a: {"diameter_m": v["diameter_m"]} for a, v in r.beam_axes.items()},
                           reference={"manual_m2_axes": r.reference.get("manual_m2_axes", {})}))
 
-    if key in ("radial", "coupling", "coupling_map"):
+    if key in _CURVE_COUNTS:
         arrays.update({f"line{i}": line for i, line in enumerate(args)})
         extra = ()
     elif key == "scan":
@@ -102,9 +104,8 @@ def _unpack(directory):
             args.append(_View(**fields))
             if index is not None:
                 args.append(index)
-        if key in ("radial", "coupling", "coupling_map"):
-            counts = {"radial":(4,6),"coupling":(3,),"coupling_map":(4,)}[key]
-            if len(arrays.files) not in counts:
+        if key in _CURVE_COUNTS:
+            if len(arrays.files) not in _CURVE_COUNTS[key]:
                 raise ValueError("分析图像快照缺少曲线")
             args.extend(arrays[f"line{i}"] for i in range(len(arrays.files)))
         elif key == "phase":
@@ -171,20 +172,25 @@ class DataExportTask(_FileTask):
     """借用完成的传播结果，数据写入和半径分组均在本线程执行。"""
 
     kind = "传播数据"
+    progress_label = "焦面包围能量"
+    paths = staticmethod(csv_export_paths)
 
     def __init__(self, result, path, report=None, *, expected=None):
         super().__init__(result)
         self.path = Path(path).absolute()
         self.report = report
-        self.expected = export_destination_state(csv_export_paths(self.path)) if expected is None else expected
+        self.expected = export_destination_state(self.paths(self.path)) if expected is None else expected
 
     def _advance(self, count, total):
         self.progress = (count,total)
 
+    def _write(self):
+        export_result(self.snapshot, self.path, self.report, expected=self.expected,
+                      cancel=self._stop_event, progress=self._advance)
+
     def run(self):
         try:
-            export_result(self.snapshot, self.path, self.report, expected=self.expected,
-                          cancel=self._stop_event, progress=self._advance)
+            self._write()
             self.saved = self.path
         except Cancelled:
             self.cancel()
@@ -193,6 +199,18 @@ class DataExportTask(_FileTask):
             self.error = str(exc) or type(exc).__name__
         finally:
             self.snapshot = self.report = None
+
+
+class ApertureExportTask(DataExportTask):
+    """分批保存试算面的全部圆环记录，沿用工作台统一的取消和关闭流程。"""
+
+    kind = "圆孔试算"
+    progress_label = "观察面圆环"
+    paths = staticmethod(paired_export_paths)
+
+    def _write(self):
+        export_aperture(self.snapshot,self.path,self.report,expected=self.expected,
+                        cancel=self._stop_event, progress=self._advance)
 
 
 class ExportTask(_FileTask):

@@ -38,6 +38,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.full_energy_curves = False
         self._energy_curves = {}
         self._energy_bounds = {}
+        self._aperture_artists = None
         self._axis_defaults = weakref.WeakKeyDictionary()
         self._frame_ref = None
         self._layout_key = None
@@ -154,6 +155,7 @@ class PlotCanvas(FigureCanvasQTAgg):
             custom = any(self.axis_limits.values())
             hint = ("单击曲线选点" if self._scan_marker is not None else "拖动旋转曲面" if self.surface else
                     "单击定位观察面" if self._section is not None else
+                    "单击试算圆孔直径" if self._aperture_artists is not None else
                     "单击热图选点" if axes[0].images and axes[0].images[0].get_gid()=="coupling_map" else
                     "悬停读取像素" if axes[0].images else "悬停读取采样点")
             self._guide.setText(("手动范围" if custom else "自动范围") + "   ·   " + hint)
@@ -320,6 +322,7 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._comparison_text = None
         self._energy_curves.clear()
         self._energy_bounds.clear()
+        self._aperture_artists = None
         self.figure.clear()
         self.ax = None
         self.draw_idle()
@@ -465,6 +468,46 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._surface_title = f"z = {r.z[index]*1e3:.2f} mm · 强度曲面"
         ax.set_title(self._surface_title)
         self._axis_defaults[ax] = {"x": (-limit, limit), "y": (-limit, limit), "z": (0., 1.)}
+
+    def aperture(self, diameters, fraction, marks):
+        """以直径为横轴，用阶梯线展示圆孔内累计功率。按当前基准绘制整条曲线。"""
+        ax = self.reset()
+        line, = ax.plot([],[],drawstyle="steps-post",color=BLUE,lw=1.9,label="圆内功率")
+        self._energy_line(line,diameters,fraction,1e3)
+        ax.set(xlabel="同轴圆孔直径 / mm",ylabel="占入口功率 / %" if marks[4] else "占本面功率 / %")
+        ax.grid(alpha=.45,color=BORDER)
+        target = ax.axhline(0,color=ORANGE,ls="--",lw=1.3,label="目标比例")
+        minimum = ax.axvline(0,color=ORANGE,ls=":",lw=1.25,label="达标直径")
+        position = ax.axvline(0,color="#087f81",lw=1.35)
+        sample = ax.scatter([],[],s=58,color="#087f81",edgecolors="white",linewidths=1.25,
+                            zorder=5,label="试算位置")
+        window = marks[5]
+        ax.axvspan(window,max(window,diameters[-1]*1e3),color="#9cabb9",alpha=.22)
+        self._aperture_artists = target,minimum,position,sample
+        self.mark_aperture(marks)
+
+    def mark_aperture(self, marks):
+        """只移动标记，不为试算框的每次编辑重新分组或创建图元。"""
+        diameter,percent,goal,recommended,_,window,reference,ceiling = marks
+        target,minimum,position,sample = self._aperture_artists
+        target.set_ydata((goal,goal))
+        position.set_xdata((diameter,diameter))
+        available = bool(np.isfinite(recommended))
+        if minimum.get_visible()!=available or self.ax.get_legend() is None:
+            minimum.set_visible(available)
+            handles = [self.ax.lines[0],sample,target]
+            if available:
+                handles.append(minimum)
+            self.ax.legend(handles=handles,loc="lower center",bbox_to_anchor=(.5,1.01),
+                           ncol=4,borderaxespad=.15,fontsize=8,handlelength=1.7,
+                           columnspacing=.95,handletextpad=.4,frameon=False,labelcolor=TEXT)
+        if available:
+            minimum.set_xdata((recommended,recommended))
+        sample.set_offsets([[diameter,percent]])
+        upper = max(diameter*1.08,min(window,reference*1.35),0 if np.isnan(recommended) else recommended*1.12)
+        top = 1.04*max(ceiling,goal)
+        self._axis_defaults[self.ax] = {"x":(0,upper),"y":(-.01*top,top)}
+        self.draw_idle()
 
     def coupling_map(self, shifts, percent, best_rc, selected_rc):
         """接收中心在二维平面平移时的总效率，图像坐标按采样中心对齐。"""

@@ -1407,3 +1407,11 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 补充复现。resizeBase516.py 在正常 128² 求解后，连续 3 次从结果分析返回光路。每次分隔条短暂分配 0 × 410，Matplotlib 变换矩阵不可逆，随后游标缺失，累计 6 个异常。red516layout.log 4 项失败。charts.py 在空尺寸期间保留有效图幅，resizeOpt516.py 对应 3 次返回无异常。red516c.log 另复现刷新无关结果清空固定对比、重合曲线相互覆盖等 3 项失败。限定取消目标并差异化线型后，green516d.log 21 项相关测试通过。
 - 报告素材。stageBase516.py、stageFinal516.py 在实际工作台挂载 4096² 广播合成面。触发单图时主线程调用 145.64 ms 降至 11.19 ms，重复刷新 138.57 ms 降至 2.24 ms，A/B 两个位置 257.43 ms 降至 0.98 ms。20 ms 界面计时器在单图、对比中的最长间隔分别由 235.28、315.98 ms 降至 67.58、87.79 ms。最终完成时刻约 230、332 ms，仍需等待分组和界面绘图。仅代表本机一次合成面与界面测量，不包含完整传播。检查 stageFinal516.png，重合曲线仍可辨认。
 - 验证与后续。full516.log 全量 705 项通过，仅 CuPy 分散安装路径警告，原因见 DEV-091。smoke516 的干净源码窗口验收成功。保留既有工作区和暂存改动。此轮未构建 EXE。接下来对照 LightPipes 的圆孔边界和 POPPY 的包围能量半径，研究输入直径或目标比例的同轴收光试算。对应提交主题「perf: 后台生成大网格能量图并修复工作区切换时的零尺寸画布」。
+
+### DEV-093｜2026-12-21｜V5.0.17 同轴圆孔的收光比例与最小直径
+
+- 目的与范围。方便选择通光直径并区分已有元件的截光、在当前面再加圆孔的增量损失和光纤耦合。参考 [LightPipes 圆孔](https://github.com/opticspy/lightpipes/blob/master/LightPipes/core.py#L135-L174)、[POPPY 包围能量](https://github.com/spacetelescope/poppy/blob/develop/poppy/utils.py#L429-L467) 及 [RP Photonics 高斯光束](https://www.rp-photonics.com/gaussian_beams.html)。数值计算使用本项目离散采样，不对相邻半径插值。
+- 实现。在 aperture.py、optics.py 按原始平方半径累计，以 1 nm 为输入刻度反求。aperture_view.py、diagnostics.py、jobs.py 等提供异步试算，charts.py、plot_export.py 和 export_worker.py 处理图表与完整数据。同步 Windows 资源、操作指南、内核公式、学习手册、发布说明、工作流和清单。未改变真实透镜参数或之后的传播。
+- 工具与问题。使用 systematic-debugging、test-driven-development、verification-before-completion、并行只读审查、Python、NumPy、PySide6、Matplotlib、pytest、PowerShell 和隔离 Git 索引。outputs/rev510/red517.log、uiRed517.log 分别记录模块缺失和界面测试失败。初测对有限窗口 99% 收光假设错误，改为先核对窗口内上限。roundoff517.log 复现接近单位透过率的浮点误差。red517legend.log 和 apInput.png 定位并修正低透过率时图例遮挡。red517round.log 复现浮点直径反算平方半径漏掉边界。采用与圆孔一致的幂运算，必要时向上推进浮点直径，标记同直径末行。green517round.log 有 16 项专门测试通过。
+- 报告素材。apCheckFinal.py 用 128² 至 1024² 共 141,800 个半径分组逐个核对边界，零遗漏。另用 224 组随机目标和独立逐像素圆孔核对最小直径，均达标且前一输入刻度不足，正算比例最大绝对差 8.45×10⁻¹⁴。4096² 合成面分组约 155 ms，500 次重读平均约 0.021 ms，未计绘图。基模 0.45 mm 束腰、0.9 mm 孔径、512² 的本面比例 86.493%，95% 对应 1.101812 mm。输入刻度不能解释为光学精度。
+- 验证与后续。full517.log 全量 721 项通过，仅 DEV-091 所述 CuPy 路径警告。smoke517 首次通过，但截图仍有曲线计算占位。release_smoke.py 改为等待实际曲线并验末值，smoke517final 干净源码验收通过，记录 6,472 个显示点并复核试算导出。保留原暂存和未提交内容，本轮暂不构建 EXE。下一步补诊断页离线直达和真实图例。对应提交主题「feat: 在光场诊断中试算同轴圆孔并按功率目标反求可用直径」。

@@ -693,18 +693,19 @@ def _cumulative_fraction(energy):
     return energy
 
 
-def grid_radial_energy(intensity, x, *, cancel=None):
-    """合并四象限及转置位置的等半径像素，强度无需对称。"""
+def grid_radial_energy(intensity, x, *, cancel=None, squared=False):
+    """合并四象限与转置位置。圆孔试算保留精确平方半径，其余曲线按原始半径分组。"""
     check_cancel(cancel)
     n = len(x)
     m = n // 2
     if n % 2 or x[m] != 0 or not np.array_equal(x[1:m], -x[:m:-1]):
-        return radial_energy(intensity, np.sqrt(np.add.outer(x**2, x**2)))
+        q = np.add.outer(x*x,x*x)
+        return radial_energy(intensity,q if squared else np.sqrt(q))
     image = np.asarray(intensity)
     folded = fold_energy(image, _energy_scale(image))
     check_cancel(cancel)
     # 交换 x、y 不改变半径。只保存下三角，每个对角元素只计一次。
-    squared = x[m::-1]**2
+    axis2 = x[m::-1]**2
     count = (m+1)*(m+2)//2
     weights = np.empty(count)
     radii = np.empty(count)
@@ -714,10 +715,11 @@ def grid_radial_energy(intensity, x, *, cancel=None):
             check_cancel(cancel)
         np.add(folded[i,:i], folded[:i,i], out=weights[k:k+i])
         weights[k+i] = folded[i,i]
-        np.add(squared[:i+1], squared[i], out=radii[k:k+i+1])
+        np.add(axis2[:i+1], axis2[i], out=radii[k:k+i+1])
         k += i+1
     del folded
-    np.sqrt(radii, out=radii)
+    if not squared:
+        np.sqrt(radii, out=radii)
     check_cancel(cancel)
     order = np.argsort(radii)
     check_cancel(cancel)
