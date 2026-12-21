@@ -960,6 +960,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-smoke-v5.0.21.json",
+    "purpose": "记录 V5.0.21 解压验收、自动缓存选择、Windows 窗口事件、校验值和独立复算结果。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-validation-v0.1.0.md",
     "purpose": "独立可执行版本的构建、摘要、解压与运行验证说明。",
     "optional_local": false
@@ -997,6 +1002,11 @@
   {
     "path": "docs/release-validation-v5.0.20.md",
     "purpose": "记录 V5.0.20 便携包、双后端数值复算、普通启动与在线初始化限制。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-validation-v5.0.21.md",
+    "purpose": "核对本机与便携版、首次离线加速、中文临时目录、实际后端及数值差异。",
     "optional_local": false
   },
   {

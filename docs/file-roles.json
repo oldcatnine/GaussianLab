@@ -316,5 +316,7 @@
   "gaussian_lab/runtime_cache.py": "为便携程序及验收脚本选择可用的 CUDA 缓存，核对 Windows 短路径并区分权限错误。",
   "gaussian_lab/temporary.py": "独占创建私有目录，仅对随机名称冲突重试，并在退出时核对是否仍为原目录。",
   "tests/test_temporary.py": "复现目录权限拒绝，检查重试上限、原文件保护和改名后的目录归属。",
-  "tests/test_runtime_cache.py": "验证自动与显式缓存、隔离验收、相邻官方轮子的校验与来源选择。"
+  "tests/test_runtime_cache.py": "验证自动与显式缓存、隔离验收、相邻官方轮子的校验与来源选择。",
+  "docs/release-validation-v5.0.21.md": "核对本机与便携版、首次离线加速、中文临时目录、实际后端及数值差异。",
+  "docs/release-smoke-v5.0.21.json": "记录 V5.0.21 解压验收、自动缓存选择、Windows 窗口事件、校验值和独立复算结果。"
 }

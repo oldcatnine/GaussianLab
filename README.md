@@ -12,7 +12,7 @@
 
 课题：高斯光束经简单光学系统的传输仿真与光斑质量分析软件设计。
 
-当前源码为 **V5.0.21（第五代）**。折线图可逐项勾选，三维光路可切换明亮、暗场或简洁背景并正看光斑。需要在离线电脑上使用 CUDA 时，可将指定的 NVIDIA 官方文件放在 GaussianLab.exe 同级目录。[本版指南](docs/USER_GUIDE-v5.0.21.md) · [版本说明](docs/release-notes-v5.0.21.md)
+当前源码为 **V5.0.21（第五代）**。折线图可逐项勾选，三维光路可切换明亮、暗场或简洁背景并正看光斑。需要在离线电脑上使用 CUDA 时，可将指定的 NVIDIA 官方文件放在 GaussianLab.exe 同级目录。[本版指南](docs/USER_GUIDE-v5.0.21.md) · [版本说明](docs/release-notes-v5.0.21.md) · [Windows 实测](docs/release-validation-v5.0.21.md)
 
 ## 第一次使用
 

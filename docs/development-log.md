@@ -1453,3 +1453,10 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 便携加速。runtime_cache.py 共用缓存选择和独立验收目录，显式配置优先。backend.py 增加 EXE 同级固定文件名的头文件查找，校验大小及摘要。缓存路径仍需可写且可被 NVRTC 识别，驱动需兼容。cacheRed521.log 8 项失败，4 项通过。cacheRelated521.log 79 项通过。调整 gui.py 提示、发行脚本和隐藏导入。未将官方轮子加入 ZIP。
 - 文档。使用 systematic-debugging、test-driven-development、verification-before-completion、并行审查、Qt、pytest、PowerShell、Chrome 和 Git 独立索引。更新指南、需求、内核、学习手册、用途与离线图。workspace521.py 记录双透镜 HG20 的 CPU 与 CUDA 实算。首轮 765 项通过、2 项失败。补回便携版与源码安装区别，修正链接测试截断 https 的问题，逐项核对固定下载地址与本地文档。fixDocs521b.log 两项通过。
 - 结果。full521final.log 767 项通过，保留 CuPy 路径警告。pre521.log 核对 2540 个运行文件。下一步构建并验证新 EXE、独立缓存与离线同级文件。对应提交主题「fix: 限制临时目录重试并支持便携版同目录离线初始化 CUDA」。
+
+### DEV-099｜2026-12-22｜V5.0.21 已构建程序、离线初始化与普通启动复核
+
+- 目标。核验 b7c412c 的三份附件、两种实际后端、中文临时目录和保存三维偏好后的普通启动。更新[验收报告](release-validation-v5.0.21.md)、[机器记录](release-smoke-v5.0.21.json)、README、学习手册、用途清单及 tests/test_release_evidence.py。仅补录证据，保留原标签、EXE 和 ZIP，没有上传。
+- 方法与结果。使用 systematic-debugging、test-driven-development、verification-before-completion、PowerShell、PyInstaller、Python、pytest、Git 独立索引和 WinEvent。outputs/rev510/build521.log、archives521.json、verify521.log、zipFull521.log 记录构建和独立解压。三个附件通过 SHA-256 与 CRC，源码 327 个文件与标签逐字节一致，附件源码 766 项通过。工作区多 1 项未提交的概念图测试。三处 EXE 相同，Windows 版本为 5.0.21。新版本启动后到主动关闭前仅记录一次 show，退出 0，3D 偏好保留。Chrome 复核搜索、放大、无脚本阅读及离线引用。
+- 数据与报告素材。CPU 禁用 CUDA。GPU 使用全新缓存和 EXE 同级官方文件，实际运行于 RTX 4060 Laptop GPU。pair521-out.log 和 obs521-out.log 复算透过率、重叠积分与圆孔直径。SVG 检查确认导出快照只含 y 剖面。另用中文临时目录，不给程序指定加速路径，三个算例均为 cuda，99 个头文件与官方下载结果逐一相同。本机 dist 目录已为离线运行另放指定文件，ZIP 未加入该文件。
+- 问题与处理。附加验证脚本首次复制环境时遇到 Windows 系统变量大小写差异，改用系统环境映射。随后程序正常退出，脚本清理嵌套临时文件时报 Windows 路径超长。复核原测试目录及父目录均不存在，nativeFinal521.log 改用指向同一位置的长路径处理脚本自己的清理，重新运行和清理均通过。evRed521.log 在补证据前预期失败，evGreen521.log 的两版证据核对通过。保留 SciPy 打包提示、CuPy 路径警告及首次联网验证范围。后续如需对外发布，应核对目标附件及远端渠道。对应提交主题「docs: 归档 V5.0.21 离线 CUDA 与双后端便携版验收」。

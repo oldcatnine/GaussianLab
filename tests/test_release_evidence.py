@@ -8,7 +8,7 @@ import pytest
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 
 
-@pytest.mark.parametrize("tag,headers", [("v5.0.20", "local-wheel")])
+@pytest.mark.parametrize("tag,headers", [("v5.0.20", "local-wheel"), ("v5.0.21", "adjacent-wheel")])
 def test_extracted_executable_evidence_matches_report(tag, headers):
     raw = (DOCS / f"release-smoke-{tag}.json").read_text(encoding="utf8")
     data = json.loads(raw)
@@ -46,3 +46,13 @@ def test_extracted_executable_evidence_matches_report(tag, headers):
         assert x["name"] == y["name"] and abs(x["transmission"] - y["transmission"]) < 1e-11
     assert data["startup"]["events"] == ["show"] and data["startup"]["exit_code"] == 0
     assert data["startup"]["preference_before"] == data["startup"]["preference_after"]
+    if tag == "v5.0.21":
+        alternate = data["automatic_cache"]
+        assert alternate["status"] == "passed" and alternate["exit_code"] == 0
+        assert alternate["exe_sha256"] == data["package"]["exe"]
+        assert not alternate["temp_ascii"] and alternate["location"] == "LOCALAPPDATA"
+        assert alternate["headers_source"] == headers and alternate["backends"] == ["cuda"] * 3
+        assert alternate["official_header_files"] == 99
+        assert alternate["headers_wheel_sha256"] in report
+        assert data["cuda"]["headers_download_verified"] is False
+        assert data["startup"]["preference_before"] == "3d"
