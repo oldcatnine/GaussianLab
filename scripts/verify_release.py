@@ -13,6 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from gaussian_lab import __version__
+from gaussian_lab.runtime_cache import isolated_cache
 TAG = "v" + __version__
 
 
@@ -79,7 +80,7 @@ def run_frozen_smoke(bundle, output, backend="cpu"):
         environment["GAUSSIANLAB_DISABLE_CUDA"] = "1"
     else:
         environment.pop("GAUSSIANLAB_DISABLE_CUDA", None)
-        environment["GAUSSIANLAB_CUDA_CACHE"] = str(Path(tempfile.gettempdir()) / ("GL3-" + str(time.time_ns())))
+        environment["GAUSSIANLAB_CUDA_CACHE"] = str(isolated_cache())
     environment["PYTHONNOUSERSITE"] = "1"
     def failure(reason):
         trace = output / "smoke-trace.log"

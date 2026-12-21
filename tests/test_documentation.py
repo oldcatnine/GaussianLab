@@ -148,3 +148,8 @@ def test_curve_controls_and_3d_reading_examples_are_available_in_portable_guide(
         assert f"(assets/{pic.name})" in guide
         assert offline.count(base64.b64encode(pic.read_bytes()).decode("ascii"))==1
     assert "A/B 的四个子图" not in guide
+    gpu = docs / "assets/cuda-settings.png"
+    with Image.open(gpu) as image:
+        image.verify()
+    assert "(assets/cuda-settings.png)" in (docs / "USER_GUIDE-v5.0.21.md").read_text(encoding="utf8")
+    assert offline.count(base64.b64encode(gpu.read_bytes()).decode("ascii")) == 1

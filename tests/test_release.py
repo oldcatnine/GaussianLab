@@ -52,9 +52,12 @@ def test_portable_guide_links_resolve_from_bundle_root():
                   "头文件", "离线", "docs/acceleration.md", "LGPLv3"):
         assert label in info
     for name in (f"USER_GUIDE-{TAG}.md", f"release-notes-{TAG}.md"):
-        links = re.findall(r"\]\(([^):#]+)", portable_document(name))
-        assert links
+        links = re.findall(r"\]\(([^)#\n]+)(?:#[^)]*)?\)", portable_document(name))
+        official = json.loads((ROOT / "packaging/cuda-headers-wheel.json").read_text(encoding="utf8"))
+        assert any(link.startswith("docs/") for link in links)
         for link in links:
+            if link == official["url"]:
+                continue
             assert link.startswith("docs/") and (ROOT / link).is_file(), link
 
 
@@ -103,9 +106,9 @@ def test_published_private_release_has_verified_frozen_evidence():
 
 def test_current_versions_and_export_backends_are_consistent():
     from gaussian_lab import __version__
-    assert __version__ == "5.0.20"
+    assert __version__ == "5.0.21"
     text = (ROOT / "packaging/windows-version-info.txt").read_text(encoding="utf-8")
-    assert "filevers=(5, 0, 20, 0)" in text and "prodvers=(5, 0, 20, 0)" in text
+    assert "filevers=(5, 0, 21, 0)" in text and "prodvers=(5, 0, 21, 0)" in text
     for field in ("FileVersion", "ProductVersion"):
         assert f"StringStruct('{field}', '{__version__}')" in text
     spec = (ROOT / "GaussianLab.spec").read_text(encoding="utf-8")
@@ -516,7 +519,7 @@ def test_patch_version_policy_and_explicit_release_tag():
     policy = (ROOT / "agents.md").read_text(encoding="utf-8")
     assert "0.0.1" in policy and "4.0.0 → 4.0.1 → 4.0.2" in policy
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-    assert "default: v5.0.20" in workflow
+    assert "default: v5.0.21" in workflow
     publisher = (ROOT / "scripts/publish_github.py").read_text(encoding="utf-8")
     assert 'parser.add_argument("--tag", required=True' in publisher
     for name in ("prepare_release.py", "verify_release.py"):
@@ -659,3 +662,17 @@ def test_process_status_preserves_windows_code_and_last_stage(tmp_path, monkeypa
     monkeypatch.setattr(verify_release.subprocess, "run", invalid_handle)
     with pytest.raises(RuntimeError, match=r"3221225480.*0xC0000008.*创建主窗口"):
         verify_release.run_frozen_smoke(tmp_path, tmp_path / "日志")
+
+def test_cuda_hidden_imports_do_not_treat_typing_classes_as_modules():
+    modules = json.loads((ROOT / "packaging/cuda-hiddenimports.json").read_text(encoding="utf8"))
+    assert "typing" in modules and not {"typing.io", "typing.re"}.intersection(modules)
+
+
+def test_offline_acceleration_instructions_match_verified_wheel():
+    from scripts.prepare_release import portable_info
+    record = json.loads((ROOT / "packaging/cuda-headers-wheel.json").read_text(encoding="utf8"))
+    instructions = (ROOT / "docs/USER_GUIDE-v5.0.21.md").read_text(encoding="utf8")
+    for key in ("url", "filename", "sha256"):
+        assert record[key] in instructions
+    assert "离线加速" in instructions and "GAUSSIANLAB_CUDA_CACHE" in instructions
+    assert ".whl" in portable_info() and "EXE" in portable_info()

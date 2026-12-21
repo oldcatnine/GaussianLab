@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .temporary import ScratchDirectory
 from .analysis import longitudinal_data
 from .aperture import export_aperture
 from .model import from_dict
@@ -258,7 +259,7 @@ class ExportTask(_FileTask):
             if self.cancelled:
                 return
             try:
-                scratch = tempfile.TemporaryDirectory(prefix=_PREFIX)
+                scratch = ScratchDirectory(prefix=_PREFIX)
             except OSError as exc:
                 raise OSError("无法创建绘图临时目录，请确认系统临时目录可写且空间充足。") from exc
             with scratch as tmp:

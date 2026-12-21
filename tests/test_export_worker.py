@@ -136,7 +136,7 @@ def test_missing_scratch_space_preserves_image_and_reports_action(field, tmp_pat
 
     path = tmp_path / "已有.png"
     path.write_bytes(b"original")
-    monkeypatch.setattr(worker.tempfile, "TemporaryDirectory", blocked)
+    monkeypatch.setattr(worker, "ScratchDirectory", blocked)
     task = worker.ExportTask(snapshot(field), path)
     task.run()
     assert task.saved is None and path.read_bytes() == b"original"

@@ -275,8 +275,8 @@ def test_cancel_and_disk_full_cleanup(monkeypatch, tmp_path):
     def make_dir(**kwargs):
         directory = tmp_path / "private-result"
         directory.mkdir()
-        return str(directory)
-    monkeypatch.setattr(storage.tempfile, "mkdtemp", make_dir)
+        return directory
+    monkeypatch.setattr(storage, "reserve_directory", make_dir)
     p = Project(grid=128, samples=17, storage_mode="disk")
     cancel = threading.Event()
     with pytest.raises(Cancelled):

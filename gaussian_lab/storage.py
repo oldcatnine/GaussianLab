@@ -4,16 +4,17 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
-import tempfile
 import weakref
 import numpy as np
+
+from .temporary import ScratchDirectory, reserve_directory
 
 
 @contextmanager
 def stage_image(path):
     """在目标目录暂存完整图片，成功后再替换旧文件。"""
     target = Path(path).resolve()
-    with tempfile.TemporaryDirectory(prefix=".gaussianlab-image-", dir=target.parent) as directory:
+    with ScratchDirectory(prefix=".gaussianlab-image-", dir=target.parent) as directory:
         staged = Path(directory) / target.name
         yield staged
         staged.replace(target)
@@ -106,7 +107,7 @@ def _write_locked_bundle(targets, write_files, expected, before_commit):
             raise FileExistsError("导出目标在确认后发生变化，未覆盖任何文件。请重新导出并确认。")
 
     verify_destinations()
-    stage = Path(tempfile.mkdtemp(prefix=".gaussianlab-export-", dir=targets[0].parent))
+    stage = reserve_directory(prefix=".gaussianlab-export-", dir=targets[0].parent)
     fresh = stage / "new"
     backup = stage / "old"
     installed = []
@@ -180,7 +181,7 @@ def allocate_intensity(project):
     shape = (len(project.sampling_positions()) + 1, project.grid, project.grid)
     if project.selected_storage() == "ram":
         return np.empty(shape, dtype=np.float32)
-    directory = Path(tempfile.mkdtemp(prefix="GaussianLab-field-"))
+    directory = reserve_directory(prefix="GaussianLab-field-")
     path = directory / "intensity.bin"
     try:
         required = project.result_storage_bytes()

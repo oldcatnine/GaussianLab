@@ -315,6 +315,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.21.md",
+    "purpose": "说明如何在 EXE 同级放置官方轮子，确认实际计算后端及排查缓存与写入权限。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.3.md",
     "purpose": "以目标屏位置与功率下限为例说明口径扫描、选点和回填。",
     "optional_local": false
@@ -372,6 +377,11 @@
   {
     "path": "docs/assets/cuda-preview-desktop.png",
     "purpose": "CUDA 开发分支真实窗口截图，显示实际后端、光学场景与分析曲线。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/assets/cuda-settings.png",
+    "purpose": "HG20 双透镜扩束实算，左侧展示 CUDA 优先，底部显示本次实际后端。",
     "optional_local": false
   },
   {
@@ -880,6 +890,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.0.21.md",
+    "purpose": "记录离线初始化、缓存候选位置、权限错误和临时文件处理。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-notes-v5.0.3.md",
     "purpose": "汇总选择方式、比较计算资源开销及九组独立物理核验。",
     "optional_local": false
@@ -1086,7 +1101,7 @@
   },
   {
     "path": "gaussian_lab/backend.py",
-    "purpose": "惰性检测可选 CUDA，核对运行库缓存路径，提供数组与 FFT 后端、CPU 回退和预览配置。",
+    "purpose": "惰性检测 CUDA，校验显式指定或 EXE 同级的官方头文件，提供数组与 FFT 后端、CPU 回退和预览配置。",
     "optional_local": false
   },
   {
@@ -1205,6 +1220,11 @@
     "optional_local": false
   },
   {
+    "path": "gaussian_lab/runtime_cache.py",
+    "purpose": "为便携程序及验收脚本选择可用的 CUDA 缓存，核对 Windows 短路径并区分权限错误。",
+    "optional_local": false
+  },
+  {
     "path": "gaussian_lab/scan_view.py",
     "purpose": "提供扫描条件选点、摘要、说明及与曲线联动的数据表。",
     "optional_local": false
@@ -1237,6 +1257,11 @@
   {
     "path": "gaussian_lab/storage.py",
     "purpose": "完整 float32 强度结果的 RAM/磁盘映射分配、发布前分批写回、切片所有权与临时文件清理。 为多文件导出提供同目录暂存和失败恢复。 通过目录互斥隔离不同实例的导出。 锁内核对已确认文件的身份与状态。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/temporary.py",
+    "purpose": "独占创建私有目录，仅对随机名称冲突重试，并在退出时核对是否仍为原目录。",
     "optional_local": false
   },
   {
@@ -1376,7 +1401,7 @@
   },
   {
     "path": "scripts/verify_release.py",
-    "purpose": "验证发行附件及冻结程序，保留超时前输出并报告退出码和最近的阶段记录。",
+    "purpose": "验证发行附件及冻结程序，使用独立缓存，记录头文件来源、退出码和出错阶段。",
     "optional_local": false
   },
   {
@@ -1535,6 +1560,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_runtime_cache.py",
+    "purpose": "验证自动与显式缓存、隔离验收、相邻官方轮子的校验与来源选择。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_scan_view.py",
     "purpose": "验证扫描页输入同步、曲线点选、条件筛选、快照回填和导出。",
     "optional_local": false
@@ -1567,6 +1597,11 @@
   {
     "path": "tests/test_survey.py",
     "purpose": "验证较小结果预算下的比较、进度取消及完整与汇总指标一致性。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_temporary.py",
+    "purpose": "复现目录权限拒绝，检查重试上限、原文件保护和改名后的目录归属。",
     "optional_local": false
   },
   {

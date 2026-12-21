@@ -15,6 +15,9 @@ import zipfile
 import numpy as np
 from scipy import fft
 
+from .runtime_cache import short_cache_root as _short_cache_root, use_cache
+from .temporary import ScratchDirectory
+
 _cuda_failure = ""
 
 
@@ -27,7 +30,7 @@ def _restore_missing_runtime_files(source, target, rows):
     missing = [row for row in rows if not (target / row["path"]).is_file()]
     if not missing:
         return
-    with tempfile.TemporaryDirectory(prefix=target.name + ".", dir=target.parent) as directory:
+    with ScratchDirectory(prefix=target.name + ".", dir=target.parent) as directory:
         staged = Path(directory) / "runtime-file"
         for row in missing:
             destination = target / row["path"]
@@ -46,32 +49,16 @@ def _restore_missing_runtime_files(source, target, rows):
                     raise
 
 
-def _short_cache_root(root):
-    """仅采用已存在且指向同一目录的 Windows 短路径，卷未提供别名时保留原路径。"""
-    import ctypes
-
-    try:
-        buffer = ctypes.create_unicode_buffer(32768)
-        size = ctypes.windll.kernel32.GetShortPathNameW(str(root.absolute()), buffer, len(buffer))
-        if 0 < size < len(buffer) and size < len(str(root)) and buffer.value.isascii():
-            candidate = Path(buffer.value)
-            if candidate.samefile(root):
-                return candidate
-    except OSError:
-        pass
-    return root
-
-
 def bundled_runtime(source, cache_root=None):
     """中文发行路径下将随包运行库复制到独立缓存；按内容摘要隔离且不修改第三方库。"""
     source = Path(source).resolve()
     manifest = (source / "RUNTIME-MANIFEST.json").read_bytes()
     key = hashlib.sha256(manifest).hexdigest()[:16]
-    root = Path(cache_root or os.environ.get("GAUSSIANLAB_CUDA_CACHE", str(Path(tempfile.gettempdir()) / "GaussianLab" / "runtimes")))
-    if not str(root.resolve()).isascii():
-        raise RuntimeError("CUDA 运行库需要英文路径，请解压至英文目录或设置 GAUSSIANLAB_CUDA_CACHE")
     rows = json.loads(manifest)["files"]
-    root.mkdir(parents=True, exist_ok=True)
+    return use_cache(lambda root: _stage_runtime(source, root, rows, key), cache_root)
+
+
+def _stage_runtime(source, root, rows, key):
     if sys.platform == "win32":
         # 预留两级分隔符、缓存键、暂存目录的点和八位随机后缀。
         longest = max((len(row["path"]) for row in rows), default=0)
@@ -82,7 +69,7 @@ def bundled_runtime(source, cache_root=None):
     if marker.is_file():
         _restore_missing_runtime_files(source, target, rows)
         return target
-    with tempfile.TemporaryDirectory(prefix=key + ".", dir=root) as directory:
+    with ScratchDirectory(prefix=key + ".", dir=root) as directory:
         temporary = Path(directory)
         shutil.copytree(source, temporary, dirs_exist_ok=True)
         for row in rows:
@@ -98,6 +85,20 @@ def bundled_runtime(source, cache_root=None):
     return target
 
 
+def _local_header_wheel(record):
+    """显式文件优先。只在便携程序旁查找清单指定的文件，不扫描工作目录。"""
+    explicit = os.environ.get("GAUSSIANLAB_CUDA_HEADERS_WHEEL")
+    if explicit:
+        return Path(explicit), "local-wheel"
+    name = record.get("filename")
+    if (getattr(sys, "frozen", False) and name and name.endswith(".whl")
+            and name == Path(name).name == record["url"].rsplit("/", 1)[-1]):
+        local = Path(sys.executable).absolute().with_name(name)
+        if local.is_file():
+            return local, "adjacent-wheel"
+    return None, "official-download"
+
+
 def ensure_cuda_headers(runtime):
     """从固定官方轮子补齐本机编译头文件；摘要验证后仅提取应用私有目录。"""
     runtime = Path(runtime)
@@ -110,13 +111,12 @@ def ensure_cuda_headers(runtime):
     import requests
     import time
     wheel = runtime / ("headers-" + uuid.uuid4().hex[:8] + ".whl")
-    local_wheel = os.environ.get("GAUSSIANLAB_CUDA_HEADERS_WHEEL", "")
+    local_wheel, source_kind = _local_header_wheel(record)
     try:
         if local_wheel:
-            source = Path(local_wheel)
-            if source.stat().st_size != record["bytes"]:
+            if local_wheel.stat().st_size != record["bytes"]:
                 raise RuntimeError("本地 CUDA 官方轮子的大小与固定清单不符")
-            shutil.copyfile(source, wheel)
+            shutil.copyfile(local_wheel, wheel)
         for attempt in range(0 if local_wheel else 3):
             try:
                 with requests.get(record["url"], stream=True, timeout=(10, 30)) as response:
@@ -135,7 +135,7 @@ def ensure_cuda_headers(runtime):
                 # TLS 中断和临时网络故障有限重试，每次覆盖不完整下载；始终校验 HTTPS 与摘要。
                 time.sleep(.5 * 2**attempt)
         if wheel.stat().st_size != record["bytes"] or hashlib.sha256(wheel.read_bytes()).hexdigest() != record["sha256"]:
-            raise RuntimeError("CUDA 头文件下载摘要不匹配")
+            raise RuntimeError("CUDA 官方头文件摘要不匹配，请检查本地文件或重新获取")
         with zipfile.ZipFile(wheel) as archive:
             for entry in archive.infolist():
                 if entry.is_dir() or not entry.filename.startswith("nvidia/cuda_runtime/include/"):
@@ -145,8 +145,8 @@ def ensure_cuda_headers(runtime):
                     raise RuntimeError("CUDA 轮子包含目录越界路径")
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(archive.read(entry))
+        (runtime / ".headers-source").write_text(source_kind, encoding="ascii")
         marker.write_text(record["sha256"], encoding="ascii")
-        (runtime / ".headers-source").write_text("local-wheel" if local_wheel else "official-download", encoding="ascii")
     finally:
         wheel.unlink(missing_ok=True)
 
@@ -180,8 +180,14 @@ def configure_cuda_cache(temp):
     # CuPy 还可能在磁盘缓存辅助数据，避免尝试在不可写的用户根目录下新建目录。
     if "CUPY_CACHE_DIR" not in os.environ:
         cache = temp / "GaussianLab" / "cupy-cache"
-        cache.mkdir(parents=True, exist_ok=True)
-        os.environ["CUPY_CACHE_DIR"] = str(cache)
+        try:
+            cache.mkdir(parents=True, exist_ok=True)
+        except PermissionError:
+            os.environ.setdefault("CUPY_CACHE_IN_MEMORY", "1")
+            if os.environ["CUPY_CACHE_IN_MEMORY"] != "1":
+                raise
+        else:
+            os.environ["CUPY_CACHE_DIR"] = str(cache)
 
 
 @lru_cache(maxsize=1)
@@ -194,13 +200,7 @@ def cuda_probe():
         runtime = os.environ.get("GAUSSIANLAB_CUDA_PATH", str(default) if default.is_dir() else "")
         if getattr(sys, "frozen", False):
             packaged = Path(sys._MEIPASS) / "cuda_runtime"
-            # 优先保持历史缓存位置。临时目录含中文时，尝试用户本地应用数据目录。
-            root = None
-            if not str(temp).isascii() and not os.environ.get("GAUSSIANLAB_CUDA_CACHE"):
-                local = default.parent / "runtimes"
-                if str(local.resolve()).isascii():
-                    root = local
-            runtime = str(bundled_runtime(packaged, root)) if packaged.is_dir() else ""
+            runtime = str(bundled_runtime(packaged)) if packaged.is_dir() else ""
             if runtime:
                 ensure_cuda_headers(runtime)
         if runtime:

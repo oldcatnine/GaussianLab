@@ -374,7 +374,9 @@ class MainWindow(QMainWindow):
         self.backend_choice = RefinedComboBox()
         for text, key in (("CPU（默认）", "cpu"), ("自动选择", "auto"), ("CUDA 优先", "cuda")):
             self.backend_choice.addItem(text, key)
-        self.backend_choice.setToolTip("CUDA 不可用时回退 CPU；自动模式小网格优先 CPU。便携版首次 CUDA 需联网补充约 3.6 MB 头文件并建立缓存。")
+        self.backend_choice.setToolTip("自动模式小网格优先 CPU。CUDA 不可用时回退 CPU。\n"
+                                       "便携版首次启用时可联网获取头文件，也可把指定的官方 .whl 放在 EXE 旁。\n"
+                                       "按 F1 搜索“离线加速”。计算后请核对结果状态中的实际后端。")
         self.backend_choice.currentIndexChanged.connect(self.mark_dirty)
         performance_form.addRow("计算后端", self.backend_choice)
         self.display_mode = RefinedComboBox()

@@ -520,8 +520,6 @@
   "traceback",
   "types",
   "typing",
-  "typing.io",
-  "typing.re",
   "unicodedata",
   "unittest",
   "unittest.case",

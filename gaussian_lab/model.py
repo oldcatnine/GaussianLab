@@ -5,7 +5,8 @@ import json
 import math
 from pathlib import Path
 from sys import float_info
-from tempfile import TemporaryDirectory
+
+from .temporary import ScratchDirectory
 
 
 MAX_ELEMENTS = 20
@@ -191,7 +192,7 @@ def save_project(project, path):
     payload = project_json(project)
     target = Path(path).resolve()
     # 在同一文件系统写完并关闭临时文件，再替换目标。
-    with TemporaryDirectory(prefix=".gaussianlab-save-", dir=target.parent) as directory:
+    with ScratchDirectory(prefix=".gaussianlab-save-", dir=target.parent) as directory:
         staged = Path(directory) / target.name
         staged.write_text(payload, encoding="utf-8")
         staged.replace(target)
