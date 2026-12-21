@@ -940,6 +940,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-smoke-v5.0.20.json",
+    "purpose": "保存 V5.0.20 本机独立解压的两次运行结果、窗口事件、文件摘要与解析复核。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-validation-v0.1.0.md",
     "purpose": "独立可执行版本的构建、摘要、解压与运行验证说明。",
     "optional_local": false
@@ -972,6 +977,11 @@
   {
     "path": "docs/release-validation-v4.1.0.md",
     "purpose": "V4.1.0 最后一轮源码全量检测的实际证据与边界。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-validation-v5.0.20.md",
+    "purpose": "记录 V5.0.20 便携包、双后端数值复算、普通启动与在线初始化限制。",
     "optional_local": false
   },
   {
@@ -1507,6 +1517,11 @@
   {
     "path": "tests/test_release.py",
     "purpose": "验证发行入口、便携文档、CUDA 缓存长路径、上传保护和已发布版本的证据记录。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_release_evidence.py",
+    "purpose": "核对归档程序的摘要、双后端、图表显隐、数值复算及启动事件。",
     "optional_local": false
   },
   {

@@ -1,0 +1,468 @@
+{
+  "package": {
+    "assets": [
+      {
+        "name": "GaussianLab-v5.0.20-Application-Source.zip",
+        "bytes": 12676493,
+        "sha256": "236429432889e165428128d46709bad2a2438e2a5425a273fa6dcdf7d39c1567",
+        "zip_crc": "passed"
+      },
+      {
+        "name": "GaussianLab-v5.0.20-Qt-Corresponding-Source.zip",
+        "bytes": 73624348,
+        "sha256": "6b1d78d38e5aa282beb49f600d0bb7509eeb04aac96259dc1197e5422e7a9c0f",
+        "zip_crc": "passed"
+      },
+      {
+        "name": "GaussianLab-v5.0.20-Windows-x64.zip",
+        "bytes": 607756345,
+        "sha256": "270677ecd8498a608d471a3ff2ec141931c3ef4ab8cb64afb480b4d45af81e0a",
+        "zip_crc": "passed"
+      }
+    ],
+    "source": {
+      "tracked": 317,
+      "eol_only": 0,
+      "commit": "d810f55482fbbfe4bce45b76a9d6e80309d2694e"
+    },
+    "exe": "225b3fb551ed3b7f9dab47c69c295b3f20208bf39a2671075946daf061bcc736",
+    "docs": {
+      "markdown": 153,
+      "json": 28,
+      "html": 34,
+      "external_links": 272,
+      "local_links": 1206
+    },
+    "runtime_files": 2540,
+    "package_files": 4579
+  },
+  "startup": {
+    "exit_code": 0,
+    "preference_before": "3d",
+    "preference_after": "3d",
+    "events": [
+      "show"
+    ]
+  },
+  "analytic": {
+    "cpu": {
+      "coupling_count": 242,
+      "coupling_abs": 2.4424906541753444e-15,
+      "margin_abs_m": 2.981555974335137e-19,
+      "alignment_count": 3721,
+      "alignment_abs": 1.6653345369377348e-15,
+      "diameter_nm": 1101812,
+      "fraction_previous": 0.9496118910314445,
+      "fraction_at": 0.9503014446757871,
+      "diff_f64": 6.542177910517921e-11,
+      "diff_f32": 9.103828801926284e-15,
+      "aperture_count": 27421,
+      "propagation_count": 67,
+      "scan_status": [
+        "warning",
+        "warning",
+        "warning"
+      ]
+    },
+    "cuda": {
+      "coupling_count": 242,
+      "coupling_abs": 2.4424906541753444e-15,
+      "margin_abs_m": 2.981555974335137e-19,
+      "alignment_count": 3721,
+      "alignment_abs": 1.6653345369377348e-15,
+      "diameter_nm": 1101812,
+      "fraction_previous": 0.9496118910314445,
+      "fraction_at": 0.9503014446757871,
+      "diff_f64": 6.542177910517921e-11,
+      "diff_f32": 9.103828801926284e-15,
+      "aperture_count": 27421,
+      "propagation_count": 67,
+      "scan_status": [
+        "warning",
+        "warning",
+        "warning"
+      ]
+    }
+  },
+  "cpu": {
+    "version": "5.0.20",
+    "frozen": true,
+    "cases": [
+      {
+        "name": "单透镜聚焦",
+        "seconds": 5.5982191000075545,
+        "backend": {
+          "requested": "cpu",
+          "used": "cpu",
+          "device": "CPU",
+          "reason": "兼容 CPU 计算",
+          "precision": "complex128 / float64"
+        },
+        "transmission": 1.0000000000000009
+      },
+      {
+        "name": "双透镜扩束",
+        "seconds": 3.211046600001282,
+        "backend": {
+          "requested": "cpu",
+          "used": "cpu",
+          "device": "CPU",
+          "reason": "兼容 CPU 计算",
+          "precision": "complex128 / float64"
+        },
+        "transmission": 1.0000000000000009
+      },
+      {
+        "name": "光阑衍射",
+        "seconds": 2.757208200011519,
+        "backend": {
+          "requested": "cpu",
+          "used": "cpu",
+          "device": "CPU",
+          "reason": "兼容 CPU 计算",
+          "precision": "complex128 / float64"
+        },
+        "transmission": 0.6159289042441447
+      }
+    ],
+    "default_backend": "cpu",
+    "startup": {
+      "window": "vtkGenericOpenGLRenderWindow",
+      "fxaa": true,
+      "grid": 512,
+      "refinement": 1,
+      "focus_z_m": 0.22031250000000002,
+      "scene_index": 0
+    },
+    "shared_scale": {
+      "input_ratio": 0.014242100275156178,
+      "angles": [
+        37,
+        82
+      ]
+    },
+    "display_controls": {
+      "environments": [
+        "night",
+        "plain",
+        "lab"
+      ],
+      "front": "front-plane.png",
+      "profile_y": "profile-y.svg"
+    },
+    "async_export": "async-spot.png",
+    "async_data_export": "async-propagation.csv",
+    "desktop_energy_points": 6472,
+    "preview": {
+      "quality": "preview",
+      "grid": 512,
+      "backend": {
+        "requested": "cpu",
+        "used": "cpu",
+        "device": "CPU",
+        "reason": "兼容 CPU 计算",
+        "precision": "complex128 / float64"
+      }
+    },
+    "manual_input_m2": {
+      "x": 2.75
+    },
+    "coherent_input": {
+      "modes": 2,
+      "phase_deg": 90,
+      "backend": {
+        "requested": "cpu",
+        "used": "cpu",
+        "device": "CPU",
+        "reason": "兼容 CPU 计算",
+        "precision": "complex128 / float64"
+      }
+    },
+    "asymmetric_input": {
+      "x": 3.0000000000000018,
+      "y": 4.999999999999995
+    },
+    "lens_design": {
+      "solutions": [
+        {
+          "f_m": 0.10011264770639,
+          "radius_m": 9.999999999999994e-05
+        },
+        {
+          "f_m": 0.14547855973528226,
+          "radius_m": 0.00010000000000000003
+        }
+      ],
+      "pupil": {
+        "row": 0,
+        "kind": "lens",
+        "label": "L1",
+        "z_m": 0.1,
+        "diameter_m": 0.001,
+        "diameter_px": 85.33333333333333,
+        "spherical_waves": 0.08,
+        "throughput": 0.9133452569896306,
+        "lost_fraction": 0.08665474301036935
+      },
+      "spot": {
+        "fraction": 0.86,
+        "center_radius_m": 0.0001593922325242435,
+        "area_radius_m": 0.00016012530124046384,
+        "half_diagonal_m": 8.286407592029855e-06,
+        "lower_m": 0.00015110582493221364,
+        "upper_m": 0.00016767864011627334,
+        "diameter_px": 27.32805141170583,
+        "undersampled": false
+      }
+    },
+    "comparison": {
+      "retained": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "disk_bytes": 0,
+      "probe_z_m": 0.22,
+      "selected_mm": 1.5,
+      "progress_steps": 63
+    },
+    "reference": {
+      "coupling": 0.8521437889662111,
+      "alignment_peak": 1.0,
+      "aperture_fraction": 0.8649314689119604,
+      "aperture_95_diameter_m": 0.001101812,
+      "z_m": 0.4,
+      "method": "collins",
+      "order": 64,
+      "base_backend": "cpu",
+      "wide_backend": "cpu",
+      "count": 35,
+      "base": 0.046193065851983704,
+      "wide": 0.0021607996848344406
+    },
+    "higher_modes": [
+      "HG12",
+      "LG12"
+    ],
+    "scan_points": 3,
+    "scan_statuses": [
+      "warning",
+      "warning",
+      "warning"
+    ],
+    "exported_plots": [
+      "spot",
+      "profile",
+      "surface",
+      "energy",
+      "beam",
+      "scan"
+    ],
+    "formats": [
+      "png",
+      "svg",
+      "pdf"
+    ],
+    "theme": "white",
+    "window_title": "GaussianLab · 高斯光束传输与光斑分析 V5.0.20",
+    "status": "passed",
+    "backend": "cpu",
+    "exit_code": 0,
+    "environment": "PATH 仅保留 Windows 系统目录，移除开发用 Python/Qt 环境变量",
+    "executable_sha256": "225b3fb551ed3b7f9dab47c69c295b3f20208bf39a2671075946daf061bcc736"
+  },
+  "cuda": {
+    "version": "5.0.20",
+    "frozen": true,
+    "cases": [
+      {
+        "name": "单透镜聚焦",
+        "seconds": 24.449059500009753,
+        "backend": {
+          "requested": "cuda",
+          "used": "cuda",
+          "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+          "reason": "CUDA 光场与 FFT",
+          "precision": "complex128 / float64"
+        },
+        "transmission": 1.0000000000000004
+      },
+      {
+        "name": "双透镜扩束",
+        "seconds": 1.2236230000125943,
+        "backend": {
+          "requested": "cuda",
+          "used": "cuda",
+          "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+          "reason": "CUDA 光场与 FFT",
+          "precision": "complex128 / float64"
+        },
+        "transmission": 1.0000000000000007
+      },
+      {
+        "name": "光阑衍射",
+        "seconds": 1.0741244000091683,
+        "backend": {
+          "requested": "cuda",
+          "used": "cuda",
+          "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+          "reason": "CUDA 光场与 FFT",
+          "precision": "complex128 / float64"
+        },
+        "transmission": 0.6159289042441447
+      }
+    ],
+    "default_backend": "cpu",
+    "startup": {
+      "window": "vtkGenericOpenGLRenderWindow",
+      "fxaa": true,
+      "grid": 512,
+      "refinement": 1,
+      "focus_z_m": 0.22031250000000002,
+      "scene_index": 0
+    },
+    "shared_scale": {
+      "input_ratio": 0.014242100275156178,
+      "angles": [
+        37,
+        82
+      ]
+    },
+    "display_controls": {
+      "environments": [
+        "night",
+        "plain",
+        "lab"
+      ],
+      "front": "front-plane.png",
+      "profile_y": "profile-y.svg"
+    },
+    "async_export": "async-spot.png",
+    "async_data_export": "async-propagation.csv",
+    "desktop_energy_points": 6472,
+    "preview": {
+      "quality": "preview",
+      "grid": 512,
+      "backend": {
+        "requested": "cuda",
+        "used": "cuda",
+        "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+        "reason": "CUDA 光场与 FFT",
+        "precision": "complex128 / float64"
+      }
+    },
+    "manual_input_m2": {
+      "x": 2.75
+    },
+    "coherent_input": {
+      "modes": 2,
+      "phase_deg": 90,
+      "backend": {
+        "requested": "cuda",
+        "used": "cuda",
+        "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+        "reason": "CUDA 光场与 FFT",
+        "precision": "complex128 / float64"
+      }
+    },
+    "asymmetric_input": {
+      "x": 3.0000000000000013,
+      "y": 4.999999999999995
+    },
+    "lens_design": {
+      "solutions": [
+        {
+          "f_m": 0.10011264770639,
+          "radius_m": 9.999999999999999e-05
+        },
+        {
+          "f_m": 0.14547855973528226,
+          "radius_m": 0.0001
+        }
+      ],
+      "pupil": {
+        "row": 0,
+        "kind": "lens",
+        "label": "L1",
+        "z_m": 0.1,
+        "diameter_m": 0.001,
+        "diameter_px": 85.33333333333333,
+        "spherical_waves": 0.08,
+        "throughput": 0.9133452569896308,
+        "lost_fraction": 0.08665474301036924
+      },
+      "spot": {
+        "fraction": 0.86,
+        "center_radius_m": 0.0001593922325242435,
+        "area_radius_m": 0.00016012530124046384,
+        "half_diagonal_m": 8.286407592029855e-06,
+        "lower_m": 0.00015110582493221364,
+        "upper_m": 0.00016767864011627334,
+        "diameter_px": 27.32805141170583,
+        "undersampled": false
+      }
+    },
+    "comparison": {
+      "retained": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "disk_bytes": 0,
+      "probe_z_m": 0.22,
+      "selected_mm": 1.5,
+      "progress_steps": 63
+    },
+    "reference": {
+      "coupling": 0.8521437889662111,
+      "alignment_peak": 1.0,
+      "aperture_fraction": 0.8649314689119604,
+      "aperture_95_diameter_m": 0.001101812,
+      "z_m": 0.4,
+      "method": "collins",
+      "order": 64,
+      "base_backend": "cuda",
+      "wide_backend": "cpu",
+      "count": 35,
+      "base": 0.046193065851983704,
+      "wide": 0.0021607996848344406
+    },
+    "higher_modes": [
+      "HG12",
+      "LG12"
+    ],
+    "scan_points": 3,
+    "scan_statuses": [
+      "warning",
+      "warning",
+      "warning"
+    ],
+    "exported_plots": [
+      "spot",
+      "profile",
+      "surface",
+      "energy",
+      "beam",
+      "scan"
+    ],
+    "formats": [
+      "png",
+      "svg",
+      "pdf"
+    ],
+    "theme": "white",
+    "window_title": "GaussianLab · 高斯光束传输与光斑分析 V5.0.20",
+    "status": "passed",
+    "backend": "cuda",
+    "exit_code": 0,
+    "environment": "PATH 仅保留 Windows 系统目录，移除开发用 Python/Qt 环境变量",
+    "executable_sha256": "225b3fb551ed3b7f9dab47c69c295b3f20208bf39a2671075946daf061bcc736",
+    "headers_verified": true,
+    "headers_source": [
+      "local-wheel"
+    ],
+    "headers_download_verified": false
+  }
+}

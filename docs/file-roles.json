@@ -306,5 +306,8 @@
   "docs/assets/workspace-v5.png": "第五代工作台的实际三维视图、光斑分析与环境入口。",
   "docs/assets/curve-controls.png": "轴向传播图的逐项显隐菜单，包含双轴手动参考和辅助线。",
   "docs/assets/bench-night.png": "HG11 经双透镜传播的暗场实验台截图，显示导轨、支撑、观察屏与抽样等值面。",
-  "docs/assets/observer-front.png": "相同 HG11 光路中单独正视一处观察面的实际三维屏幕截图。"
+  "docs/assets/observer-front.png": "相同 HG11 光路中单独正视一处观察面的实际三维屏幕截图。",
+  "docs/release-validation-v5.0.20.md": "记录 V5.0.20 便携包、双后端数值复算、普通启动与在线初始化限制。",
+  "docs/release-smoke-v5.0.20.json": "保存 V5.0.20 本机独立解压的两次运行结果、窗口事件、文件摘要与解析复核。",
+  "tests/test_release_evidence.py": "核对归档程序的摘要、双后端、图表显隐、数值复算及启动事件。"
 }

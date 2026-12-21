@@ -1439,3 +1439,9 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 报告素材。outputs/rev510/baseline520.log 和 benchFinal520.log 在 256²、33 面、单透镜下，连续切换 18 次并处理窗口事件，耗时中位数从 4.89 ms 到 5.85 ms，最大值从 7.54 ms 到 7.96 ms。两次短测负载有差异，未折算成帧率。环境仅辅助观察，不改变传播、仪器标尺或能量。同步应用与 Windows 版本、指南、发布说明、需求、内核说明、学习手册、截图、用途清单和离线版。修正旧版 A/B 四子图描述，保留历史记录。便携包启动提示加入 CPU 默认、CUDA 头文件和离线说明入口，redInfo520.log 失败后 greenInfo520.log 通过。
 - 结果。smoke520 与 smoke520gpu 在独立源码目录验证 CPU 和 RTX 4060 Laptop GPU。三个案例后端符合选择。pair520.log 核对每组 19 张 PNG、单条 y 剖面 SVG、PDF 和 7 组 CSV 共 351883 个数值，包围能量占比最大绝对差 4.89 × 10⁻¹⁵ 以内。此为两种运行配置的导出对比，部分诊断使用相同 CPU 算法。chrome520.log 检查 390、856、1380 像素、诊断定位、搜索、放大、源码链接及无脚本阅读，未请求外网。
 - 全量与后续。full520.log 744 项通过，保留 DEV-091 所述 CuPy 路径警告。发行提示另作定向复验。pre520.log 逐项校验并暂存 2540 个 CUDA 文件。下一步在干净版本构建最终 EXE 并独立解压验收。对应提交主题「feat: 逐条选择显示曲线并加入可切换的三维实验台和观察屏正视」。
+
+### DEV-097｜2026-12-21｜V5.0.20 便携包、实测与下一轮问题定位
+
+- 目标与交付。将 d810f55 构建为 Windows x64 便携包。PyInstaller、PowerShell、Python、Git 独立源码与旧版 Qt 源码缓存仅用于本机发行。以 scripts/verify_release.py 和 outputs/rev510/verify520.py 独立解压，分别禁用 CUDA 和使用空缓存的本地官方头文件。两个 EXE 进程均退出 0。增加[实测记录](release-validation-v5.0.20.md)与[结构化结果](release-smoke-v5.0.20.json)，更新文件清单与离线阅读入口。tests/test_release_evidence.py 在证据缺失时失败，补录后通过。
+- 工具与证据。沿用 systematic-debugging、test-driven-development、verification-before-completion。zipFull520.log 记录从应用源码附件运行 743 项且全部通过。WinEvent 只跟踪此次普通启动进程，3D 偏好下仅显示一次。Chrome 验证解压版手册。pair520.py 及 obs520.py 通过 CSV、PNG、SVG、PDF 和高斯解析复算。初次圆孔独立复算按 float64 与存储平面相差约 6.54 × 10⁻¹¹，按 float32 还原后最大绝对差约 9.1 × 10⁻¹⁵。报告可引用这两种精度及 95% 试算跨越目标的相邻直径。
+- 限制与后续。桌面额外联网尝试因临时目录权限回落到中文路径，另一环境 DNS 不可用。单独调用官方头文件获取与摘要检查成功，不能据此推断整条在线启动链已验证。参考 [CuPy 的内存缓存开关](https://github.com/cupy/cupy/blob/main/docs/source/reference/environment.rst) 和 [NVRTC 编译选项转换](https://github.com/cupy/cupy/blob/v14.2.0/cupy_backends/cuda/libs/nvrtc.pyx)，nonAsc520.log 表明仅开启内存缓存仍无法从中文目录找到 cupy/complex.cuh。并行代码核查和读写探测还发现 Python 3.10 在 Windows 拒绝创建目录时可能反复重试。已按进程和命令行停止该次探测，未干预用户进程。下一步为临时目录和离线初始化补测试，改进失败处理。没有变更已打标签的运行包。对应提交主题「docs: 记录 V5.0.20 双后端解压验收和受限临时目录复现」。

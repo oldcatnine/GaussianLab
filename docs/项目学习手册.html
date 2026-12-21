@@ -410,7 +410,7 @@ body:has(dialog[open]){overflow:hidden}
 <h2 id="learning">GaussianLab 项目学习手册</h2>
 <p>本手册面向刚开始学习 Python、光学仿真和桌面应用开发的读者。目标是能够运行应用、看懂项目文件、说明计算过程、理解测试证据，并对技术问题给出有依据的解释。</p>
 <p>公式、参数字段、图表读数与理论出处可查阅 <a href="#kernel-calculation">软件内核计算说明</a>。离线阅读版内嵌全文、复算示例图和第五代各版操作说明。</p>
-<p><a href="#edition-5-0-20">V5.0.20 曲线开关与三维实验台</a> · <a href="release-notes-v5.0.20.md">版本说明</a></p>
+<p><a href="#edition-5-0-20">V5.0.20 曲线开关与三维实验台</a> · <a href="release-notes-v5.0.20.md">版本说明</a> · <a href="release-validation-v5.0.20.md">Windows 实测</a></p>
 <p><a href="#edition-5-0-19">V5.0.19 预览排队修复</a> · <a href="release-notes-v5.0.19.md">版本说明</a></p>
 <p><a href="#edition-5-0-18">V5.0.18 诊断页帮助与图例</a> · <a href="release-notes-v5.0.18.md">版本说明</a></p>
 <p><a href="#edition-5-0-17">V5.0.17 圆孔试算</a> · <a href="release-notes-v5.0.17.md">版本说明</a></p>
@@ -2068,6 +2068,10 @@ git diff --check
 <td>解压 V3.1.1 EXE 在独立 CPU/CUDA 环境的实际运行、相干输入、高阶模式与首次头文件校验记录。</td>
 </tr>
 <tr>
+<td><code>docs/release-smoke-v5.0.20.json</code></td>
+<td>保存 V5.0.20 本机独立解压的两次运行结果、窗口事件、文件摘要与解析复核。</td>
+</tr>
+<tr>
 <td><code>docs/release-validation-v0.1.0.md</code></td>
 <td>独立可执行版本的构建、摘要、解压与运行验证说明。</td>
 </tr>
@@ -2094,6 +2098,10 @@ git diff --check
 <tr>
 <td><code>docs/release-validation-v4.1.0.md</code></td>
 <td>V4.1.0 最后一轮源码全量检测的实际证据与边界。</td>
+</tr>
+<tr>
+<td><code>docs/release-validation-v5.0.20.md</code></td>
+<td>记录 V5.0.20 便携包、双后端数值复算、普通启动与在线初始化限制。</td>
 </tr>
 <tr>
 <td><code>docs/requirements.md</code></td>
@@ -2522,6 +2530,10 @@ git diff --check
 <tr>
 <td><code>tests/test_release.py</code></td>
 <td>验证发行入口、便携文档、CUDA 缓存长路径、上传保护和已发布版本的证据记录。</td>
+</tr>
+<tr>
+<td><code>tests/test_release_evidence.py</code></td>
+<td>核对归档程序的摘要、双后端、图表显隐、数值复算及启动事件。</td>
 </tr>
 <tr>
 <td><code>tests/test_rendering.py</code></td>
