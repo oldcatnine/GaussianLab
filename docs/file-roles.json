@@ -294,5 +294,7 @@
   "docs/USER_GUIDE-v5.0.18.md": "说明诊断页 F1、离线检索、图片阅读、分版指南及跳转异常处理。",
   "docs/release-notes-v5.0.18.md": "记录按页打开帮助、第五代分册嵌入、图例及本机浏览器限制。",
   "docs/assets/diagnostic-aperture.png": "用 512² 入口基模实算直径 0.9 mm 的收光比例与 95% 建议直径，展示当前诊断页。",
-  "docs/assets/diagnostic-alignment.png": "用 256² 的 HG11 入口实算 900 μm 接收模二维热图，展示暗中心及四个亮区。"
+  "docs/assets/diagnostic-alignment.png": "用 256² 的 HG11 入口实算 900 μm 接收模二维热图，展示暗中心及四个亮区。",
+  "docs/USER_GUIDE-v5.0.19.md": "说明扫描后的连续改参、修正输入、取消和指定观察面恢复。",
+  "docs/release-notes-v5.0.19.md": "记录预览计时器、排队校验和观察面定位的修复。"
 }

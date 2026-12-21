@@ -300,6 +300,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.0.19.md",
+    "purpose": "说明扫描后的连续改参、修正输入、取消和指定观察面恢复。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE-v5.0.2.md",
     "purpose": "演示指定观察面反求、元件设置、光场诊断及后台导出。",
     "optional_local": false
@@ -832,6 +837,11 @@
   {
     "path": "docs/release-notes-v5.0.18.md",
     "purpose": "记录按页打开帮助、第五代分册嵌入、图例及本机浏览器限制。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/release-notes-v5.0.19.md",
+    "purpose": "记录预览计时器、排队校验和观察面定位的修复。",
     "optional_local": false
   },
   {

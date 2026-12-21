@@ -106,7 +106,7 @@ class MainWindow(QMainWindow):
         self.dirty = True
         self.revision = 0
         self.pending_preview = False
-        self.pending_full = False
+        self.pending_full = None
         self.compare_revision = None
         self.full_project = None
         self.full_backend = None
@@ -1362,11 +1362,13 @@ class MainWindow(QMainWindow):
                 self.status.setText("等待有效参数：" + str(exc))
                 self.pending_preview = False
             else:
+                if kind == "simulate":
+                    self.compare_revision = None
                 self.show_error(str(exc))
             return
         self.preview_timer.stop()
         self.pending_preview = False
-        self.pending_full = False
+        self.pending_full = None
         self.job = Job(kind, actual, options, self.backend_choice.currentData(), self.revision, self.result_cache)
         self.job.request_project = p
         self.job.completed.connect(self.accept_job_result, Qt.QueuedConnection)
@@ -1395,9 +1397,11 @@ class MainWindow(QMainWindow):
         self.preview_timer.stop()
         self.pending_preview = False
         if running:
-            self.pending_full = True
+            self.pending_full = {"observe_at": observe_at}
             self.job.cancel.set()
             return
+        # 在读取表格之前消费请求。即使输入校验失败，下一次有效编辑也能恢复预览。
+        self.pending_full = None
         self.launch_job("simulate", options=None if observe_at is None else {"observer_z": observe_at})
 
     def start_scan(self):
@@ -1417,7 +1421,8 @@ class MainWindow(QMainWindow):
 
     def cancel_job(self):
         self.preview_timer.stop()
-        self.pending_preview = self.pending_full = False
+        self.pending_preview = False
+        self.pending_full = None
         self.compare_revision = None
         if self.job:
             self.job.cancel.set()
@@ -1437,15 +1442,22 @@ class MainWindow(QMainWindow):
         self.update_scan_context()
         if not self.closing:
             if self.pending_full:
-                QTimer.singleShot(0, lambda: self.compute()
-                                  if self.job is job and self.pending_full and not self.closing else None)
+                request = self.pending_full
+                QTimer.singleShot(0, self, lambda: self.compute(**request)
+                                  if self.job is job and self.pending_full is request and not self.closing else None)
                 return
             if self.compare_revision == self.revision and job.kind == "simulate":
                 self.compare_revision = None
                 if job.request_project == self.full_project and not self.dirty:
                     self.compare_results()
             if self.pending_preview and self.auto_preview.isChecked() and not self.preview_timer.isActive():
-                self.preview_timer.start(1)
+                # 输入合并时间已经到期。只补做这一次，不改写后续输入的等待间隔。
+                QTimer.singleShot(0, self, lambda: self._resume_preview(job))
+
+    def _resume_preview(self, job):
+        if (not self.closing and self.job is job and self.pending_preview
+                and not self.preview_timer.isActive() and not self.pending_full):
+            self.request_preview()
 
     @Slot(int)
     def job_progress(self, value):

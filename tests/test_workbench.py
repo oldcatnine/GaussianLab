@@ -184,3 +184,83 @@ def test_editing_sampling_queries_memory_only_once(workbench, monkeypatch):
     monkeypatch.setattr(gui, "system_memory", count_queries)
     workbench.samples.setValue(workbench.samples.value() + 2)
     assert len(calls) == 1
+
+
+def test_preview_debounce_survives_queued_scan(workbench, monkeypatch):
+    """扫描结果抵达时补做预览，下一轮输入仍应按原间隔合并。"""
+    from PySide6.QtTest import QTest
+    w = workbench
+    w.fill_project(Project(grid=128,samples=17))
+    w.auto_preview.setChecked(True)
+    w.scan_count.setValue(3)
+    delay = w.preview_timer.interval()
+    w.start_scan()
+    scan = w.job
+    w.waist.setValue(.75)
+    assert scan.wait(15000)
+    w.preview_timer.stop()
+    w.request_preview()
+    wait_until(lambda: w.result.project.waist == .00075 and w._awaiting_delivery is None)
+    assert w.preview_timer.interval() == delay == 400
+    launches = []
+    original = w.launch_job
+
+    def track(kind, *args, **kwargs):
+        launches.append((kind,w.waist.value()))
+        return original(kind,*args,**kwargs)
+
+    monkeypatch.setattr(w, "launch_job", track)
+    for value in (.67,.68,.69,.70,.71,.72):
+        w.waist.setValue(value)
+        QTest.qWait(24)
+    assert not launches
+    wait_until(lambda: w.result.project.waist == .00072 and w._awaiting_delivery is None)
+    assert launches == [("preview", .72)]
+    assert len(w.scan_rows) == 3
+
+
+@pytest.mark.parametrize("outcome",["invalid","observe","cancel"])
+def test_queued_full_after_preview_releases_request_and_keeps_observer(workbench,monkeypatch,outcome):
+    """预览让位给完整任务时保留指定观察面。取消或校验失败都应允许后续预览。"""
+    import threading
+    from gaussian_lab import jobs
+    w = workbench
+    w.fill_project(Project(grid=128,samples=17,focus_refinement=0))
+    w.auto_preview.setChecked(True)
+    errors = []
+    monkeypatch.setattr(w,"show_error",errors.append)
+    entered, release = threading.Event(), threading.Event()
+    original = jobs.simulate
+
+    def paused(*args,**kwargs):
+        entered.set()
+        assert release.wait(8)
+        return original(*args,**kwargs)
+
+    monkeypatch.setattr(jobs,"simulate",paused)
+    w.request_preview()
+    try:
+        assert entered.wait(6)
+        w.compute(observe_at=.35)
+        assert w.pending_full
+        if outcome=="invalid":
+            w.table.item(0,2).setText("")
+        elif outcome=="cancel":
+            w.cancel_job()
+    finally:
+        release.set()
+    if outcome=="observe":
+        wait_until(lambda:w.job.kind=="simulate" and w._awaiting_delivery is None)
+        assert not w.pending_full and not errors
+        assert w.result.z[w.plane_slider.value()] == pytest.approx(.35)
+    else:
+        wait_until(lambda:w._awaiting_delivery is None and (errors or outcome=="cancel"))
+        assert not w.pending_full
+        if outcome=="invalid":
+            assert len(errors)==1
+            w.table.item(0,2).setText("100")
+        else:
+            assert not errors
+        w.waist.setValue(.79)
+        wait_until(lambda:w.result.project.waist==.00079 and w._awaiting_delivery is None)
+        assert w.job.kind=="preview" and not w.pending_preview

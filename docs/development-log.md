@@ -1423,3 +1423,10 @@ AI 工具辅助的调研、设计整理、代码与文档生成应如实记录�
 - 工具与过程。使用 systematic-debugging、test-driven-development、verification-before-completion、Python、PySide6、QTest、pytest、Chrome、Playwright、PowerShell 和隔离 Git 索引。outputs/rev510/red518.log 有 3 项预期失败。captures518.py 在输入框按 F1 后立即检查，按压动画尚未发出点击信号。captures518b.py 等待后定位成功。改用独立快捷键，captures518c.py 在同一事件中即可取得两个正确章节。分别核对 86.493% 的基模收光和 13.534% 的 HG11 单峰效率。green518.log 4 项相关测试通过。
 - 验证与报告素材。smoke518 的 CPU 源码窗口验收通过。模拟便携版有 29 个只读源码页，检查了 1,136 个本地链接。chrome518.js 在 390、856 和 1380 像素窗口逐项检查七个诊断入口、图注搜索、Esc 和焦点恢复、分版链接、代码行定位。三档均无横向页面溢出、脚本异常或网络访问，禁用脚本仍可读图和跳转。full518.log 全量 724 项通过，仅 DEV-091 所述 CuPy 路径警告。
 - 后续。未构建 EXE。before519.py 与 earlyRed519.log 已复现扫描后合并等待变成 1 ms、排队的完整计算校验失败阻断预览、观察面参数丢失。下一轮针对这三处修复。对应提交主题「feat: 按诊断页面打开离线说明并内嵌实算图与第五代分版指南」。
+
+### DEV-095｜2026-12-21｜V5.0.19 扫描后的输入合并、校验恢复与指定观察面
+
+- 目标与复现。按修改参数、扫描交回结果、继续修改的次序检查响应。参阅 [Qt 定时器说明](https://doc.qt.io/qt-6/qtimer.html#start) 和 [Qt 源码](https://github.com/qt/qtbase/blob/dev/src/corelib/kernel/qtimer.cpp)。带时间参数的 start 会改变后来每次启动的等待。outputs/rev510/before519.py 使用 128²、17 个基础面和 3 点扫描，模拟主线程尚未取出扫描结果时预览已到期。补做预览后，计时器从 400 ms 变为 1 ms。
+- 处理。gui.py 将已等够的预览放到下一次事件循环，检查原任务、取消、关闭及新输入。完整计算等待预览退出时保留观察面，读表前先消费排队请求。校验失败释放比较状态。tests/test_workbench.py 增加连续输入、无效值恢复、指定面和取消测试。同步版本、资源、指南、内核、手册、用途清单及发布说明。
+- 工具与证据。使用 systematic-debugging、test-driven-development、verification-before-completion、PySide6、QTest、线程事件、pytest、PowerShell 和 Git 隔离索引。earlyRed519.log 3 项失败和 1 项通过，green519.log 5 项相关测试通过。after519.py 沿用原操作，约 57 ms 一次的六次编辑预览启动次数从 6 降为 1，结果取最后的 0.72 mm。修复无效单元格后，0.79 mm 预览恢复。指定 350 mm 的完整请求原来停在 225 mm，修复后定位到 350 mm。此处记录的是任务数量与位置，没有把它换算为整体速度倍数。
+- 验证与后续。full519.log 全量 728 项通过，仅 DEV-091 所述 CuPy 路径警告。smoke519 已在干净源码上完成 CPU 窗口验收。依约暂缓 EXE 构建。下一步复核发行材料、构建与独立解压验证。对应提交主题「fix: 恢复排队后的预览合并并保留完整计算的观察面」。

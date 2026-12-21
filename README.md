@@ -12,7 +12,7 @@
 
 课题：高斯光束经简单光学系统的传输仿真与光斑质量分析软件设计。
 
-当前源码为 **V5.0.18（第五代）**。在“光场诊断”中按 F1 可直接查阅当前页。离线手册加入圆孔试算和二维对准的实算图，可点击放大。[本版指南](docs/USER_GUIDE-v5.0.18.md) · [版本说明](docs/release-notes-v5.0.18.md)
+当前源码为 **V5.0.19（第五代）**。修复扫描后频繁重算、改回有效参数仍无预览，以及排队时丢失指定观察面的问题。[本版指南](docs/USER_GUIDE-v5.0.19.md) · [版本说明](docs/release-notes-v5.0.19.md)
 
 ## 第一次使用
 
@@ -22,6 +22,8 @@
 
 <details>
 <summary>历次更新与对应操作示例</summary>
+
+[V5.0.18 诊断页帮助与图例](docs/USER_GUIDE-v5.0.18.md) · [版本说明](docs/release-notes-v5.0.18.md)
 
 [V5.0.17 圆孔试算](docs/USER_GUIDE-v5.0.17.md) · [版本说明](docs/release-notes-v5.0.17.md)
 
