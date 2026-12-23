@@ -1,6 +1,19 @@
 # 开源与 Skill 调研
 
-2026-11-20 续查了市售光束分析软件、商用传播仿真和开源光斑测量算法。产品资料、与 V3.1 的差距和分阶段开发建议集中在 [V3.2 迭代计划](iteration-plan-v3.2.md)。
+## V5.1.0 文件来源标记与发布者签名
+
+2026-12-23 复查 [Ray Optics](https://github.com/ricktu288/ray-optics) 的选中对象编辑方式和 [PyVista 点选源码](https://github.com/pyvista/pyvista/blob/main/pyvista/plotting/picking.py)。本应用继续使用 Qt 事件与 VTK 拾取列表。镜片和标注可点选，旋转、平移与拖屏沿用本地计算结果。
+
+Windows 下载附件可能带有 Zone.Identifier。Microsoft 建议先检查文件和来源，确认安全后再决定是否解除这一份文件的锁定。[文件来源标记](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/unblock-file)与[代码签名和时间戳](https://learn.microsoft.com/zh-cn/windows/win32/seccrypto/signtool)是两项不同检查。发行脚本支持用 SDK 的 SignTool 为主程序签名。没有合格证书时无法提供受信任的发布者身份。另见 [SmartScreen 对文件和发布者信誉的说明](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)。
+
+## V3.2 光路工作台设计参考
+
+2026-11-20 首轮比较了 Ophir、DataRay、OpticStudio 和 laserbeamsize，记录了商业测量工具的光斑指标与传播仿真的采样提示。原提案保存在 Git 提交 `85f5b24`。本轮按纯软件仿真需求重新评估了元件编辑、三维取景和结果阅读时的操作。见 [V3.2 迭代计划](iteration-plan-v3.2.md)。
+
+| 软件参考 | 可查到的做法 | 对 GaussianLab 的启发 |
+| --- | --- | --- |
+| Ray Optics Simulation | 编辑器为选中对象呈现相应参数，案例库允许从已有光路开始探索。[对象与参数说明](https://phydemo.app/ray-optics/docs/sceneObjs.html) · [案例库](https://phydemo.app/ray-optics/gallery/) · [GitHub 原仓库](https://github.com/ricktu288/ray-optics) | 元件列表和视口共用选中状态。点选透镜后直接调整焦距，保留此刻的观察面，便于查看改变一个参数的效果。 |
+| ParaView | 相机支持围绕旋转中心观察数据，可重置取景并切换二维或三维交互。[官方视图指南](https://docs.paraview.org/en/latest/UsersGuide/displayingData.html) | 建议为完整光路、焦区侧视和观察屏正视提供固定入口。移动观察面时沿用用户选好的视角。 |
 
 首轮调研日期：2026-11-14。方法：GitHub 连接器检索与获取原仓库、文件、Releases；网页检索原仓库和官方文档。首轮当时未运行第三方实现或安装候选软件，不将该阶段状态当作当前结论。后续实际采用 LightPipes 独立对照、PyInstaller 打包与 CuPy CUDA，见下方分阶段复核及 development-log.md；V3 交付证据见 [发行验证](release-validation-v3.0.0.md)。
 

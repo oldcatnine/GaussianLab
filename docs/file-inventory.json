@@ -355,6 +355,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.1.0.md",
+    "purpose": "说明口径标注、元件点选、同面焦距对照及 Windows 发布者提示。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -480,8 +485,18 @@
     "optional_local": false
   },
   {
+    "path": "docs/assets/v32-workbench-concept.png",
+    "purpose": "V3.2 光路工作台概念图，展示拟议的元件编辑与三维取景布局。",
+    "optional_local": false
+  },
+  {
     "path": "docs/assets/white-theme-desktop.png",
     "purpose": "白色主题与图像导出功能基线的历史界面截图。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/assets/workbench-v5.1.0.png",
+    "purpose": "V5.1.0 实窗，完整计算后放大三维光路，核对口径、焦区和指定面。",
     "optional_local": false
   },
   {
@@ -551,7 +566,7 @@
   },
   {
     "path": "docs/iteration-plan-v3.2.md",
-    "purpose": "基于商业和开源项目的 V3.2 讨论稿，给出单平面实测对照范围、工作量、数据前提及验收设计。",
+    "purpose": "V3.2 纯软件仿真设计建议，涵盖三维元件造型、工作台布局、演示案例和验收计划。",
     "optional_local": false
   },
   {
@@ -930,6 +945,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.1.0.md",
+    "purpose": "列出光路设计定版内容、兼容性与可选的代码签名步骤。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -1016,7 +1036,7 @@
   },
   {
     "path": "docs/research.md",
-    "purpose": "开源仓库、能力包、源码与许可证的首轮调研证据和选型理由。",
+    "purpose": "开源仓库、能力包、源码与许可证的选型记录，以及三维取景和元件编辑的参考资料。",
     "optional_local": false
   },
   {
@@ -1147,6 +1167,11 @@
   {
     "path": "gaussian_lab/diagnostics.py",
     "purpose": "展示焦面、采样、元件功率与加密对照，按需打开圆孔试算、单模耦合及独立核验。",
+    "optional_local": false
+  },
+  {
+    "path": "gaussian_lab/element_panel.py",
+    "purpose": "按轴向位置排列元件与观察屏，通过原表格行同步快捷编辑、校验和场景选择。",
     "optional_local": false
   },
   {
@@ -1341,7 +1366,7 @@
   },
   {
     "path": "scripts/build_release.ps1",
-    "purpose": "串联打包器与发行整理脚本，任一步失败即停止。",
+    "purpose": "串联打包器、可选的 Windows 证书签名与时间戳核验、发行整理脚本，任一步失败即停止。",
     "optional_local": false
   },
   {
@@ -1475,6 +1500,11 @@
     "optional_local": false
   },
   {
+    "path": "tests/test_element_panel.py",
+    "purpose": "验证元件选择与快捷输入的精度、拒绝非法值、重排及连续编辑。",
+    "optional_local": false
+  },
+  {
     "path": "tests/test_energy_display.py",
     "purpose": "检查能量曲线取点、阈值、平台、陡升、单图与双图悬停、缩放、释放及完整导出。",
     "optional_local": false
@@ -1582,6 +1612,11 @@
   {
     "path": "tests/test_scanning.py",
     "purpose": "复核扫描参数边界、指定面、失败行、CSV 与透过率筛选。",
+    "optional_local": false
+  },
+  {
+    "path": "tests/test_scene_elements.py",
+    "purpose": "核验三维口径、相邻标注避让、元件拾取、焦区取景和相机操作。",
     "optional_local": false
   },
   {

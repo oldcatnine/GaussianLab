@@ -1,6 +1,7 @@
 """可序列化的项目数据模型；内部采用国际单位制，不依赖图形界面。"""
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
+from decimal import Decimal
 import json
 import math
 from pathlib import Path
@@ -21,6 +22,18 @@ class Element:
     enabled: bool = True
     clear_diameter: float | None = None  # 透镜有效通光直径，单位为米；空值表示不限口径。
     spherical_waves: float = 0.0  # 单位圆瞳归一化 Z₄⁰ 的有符号系数，单位为当前波长。
+
+
+def element_caption(element):
+    """各视图统一标出物理通光直径。镜片的示意尺寸与显示倍率不参与换算。"""
+    lens = element.kind == "lens"
+    diameter = element.clear_diameter if lens else element.value
+    if diameter is None:
+        return f"{element.label}  口径不限"
+    mm = Decimal(str(diameter)).scaleb(3).normalize()
+    # 常用尺寸至少保留两位小数，极小的正数不能显示成零。
+    size = format(mm, ".8g") if abs(mm.adjusted()) > 6 else format(mm, f".{max(2, -mm.as_tuple().exponent)}f")
+    return f"{element.label}  {'口径' if lens else '孔径'} Ø{size} mm"
 
 
 @dataclass
@@ -212,6 +225,8 @@ def load_project(path):
 
 
 def preset(name):
+    if name == "有限口径截光":
+        return Project(name=name, grid=512, probe_z=.225, elements=[Element(clear_diameter=.8e-3)])
     if name == "双透镜扩束":
         return Project(name=name, waist=0.25e-3, length=0.5, window=0.008,
                        elements=[Element("lens", .06, -.05, "L1"), Element("lens", .16, .15, "L2")])

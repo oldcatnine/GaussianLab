@@ -49,7 +49,9 @@ def verify_archives(release, destination):
             if "Windows-x64" in name:
                 prefix = f"GaussianLab-{TAG}-Windows-x64/"
                 for required in ("GaussianLab.exe", "_internal/python310.dll", "使用说明.md", "README.md",
-                                 "docs/项目学习手册.html", "docs/USER_GUIDE.md",
+                                 "版本说明.md", "版本信息.txt", "docs/项目学习手册.html", "docs/USER_GUIDE.md",
+                                 f"docs/USER_GUIDE-{TAG}.md", f"docs/release-notes-{TAG}.md",
+                                 "examples/finite-aperture.json",
                                  "THIRD_PARTY_LICENSES/CPython/LICENSE.txt"):
                     if prefix + required not in names:
                         raise RuntimeError("便携包缺少：" + required)

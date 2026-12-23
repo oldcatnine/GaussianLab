@@ -48,7 +48,7 @@ def test_portable_guide_links_resolve_from_bundle_root():
     import re
     from scripts.prepare_release import TAG, portable_document, portable_info
     info = portable_info()
-    for label in (TAG[1:], "GaussianLab.exe", "_internal", "F1", "CPU", "CUDA", "NVIDIA",
+    for label in (TAG[1:], "GaussianLab.exe", "_internal", "F1", "CPU", "CUDA", "NVIDIA", "口径", "mm",
                   "头文件", "离线", "docs/acceleration.md", "LGPLv3"):
         assert label in info
     for name in (f"USER_GUIDE-{TAG}.md", f"release-notes-{TAG}.md"):
@@ -106,16 +106,23 @@ def test_published_private_release_has_verified_frozen_evidence():
 
 def test_current_versions_and_export_backends_are_consistent():
     from gaussian_lab import __version__
-    assert __version__ == "5.0.21"
+    assert __version__ == "5.1.0"
     text = (ROOT / "packaging/windows-version-info.txt").read_text(encoding="utf-8")
-    assert "filevers=(5, 0, 21, 0)" in text and "prodvers=(5, 0, 21, 0)" in text
+    windows_version = tuple(map(int, __version__.split("."))) + (0,)
+    for field in ("filevers", "prodvers"):
+        assert f"{field}={windows_version}" in text
     for field in ("FileVersion", "ProductVersion"):
         assert f"StringStruct('{field}', '{__version__}')" in text
     spec = (ROOT / "GaussianLab.spec").read_text(encoding="utf-8")
     assert "packaging/windows-version-info.txt" in spec
     assert "matplotlib.backends.backend_svg" in spec and "matplotlib.backends.backend_pdf" in spec
     for name in (f"USER_GUIDE-v{__version__}.md", f"release-notes-v{__version__}.md"):
-        assert (ROOT / "docs" / name).is_file()
+        content = (ROOT / "docs" / name).read_text(encoding="utf8")
+        assert f"V{__version__}" in content and "口径" in content
+    for name in (f"USER_GUIDE-v{__version__}.md", "项目学习手册.html"):
+        guide = (ROOT / "docs" / name).read_text(encoding="utf8")
+        assert rf"%LOCALAPPDATA%\Programs\GaussianLab\v{__version__}" in guide
+        assert "从网络下载的便携包" in guide and "不要关闭系统防护" in guide
 
 
 def test_portable_readme_links_and_qt_companion():
@@ -177,6 +184,81 @@ def test_release_verification_rejects_tampered_archive(tmp_path):
         verify_archives(tmp_path, tmp_path / "extract")
     assert not (tmp_path / "extract").exists()
 
+
+def test_windows_archive_needs_current_guide_even_with_valid_digest(tmp_path):
+    """摘要正确也须拒绝只附上版指南的便携包。"""
+    import pytest
+    import zipfile
+    from scripts.verify_release import TAG, digest, verify_archives
+
+    checksums = []
+    for suffix in ("Windows-x64", "Qt-Corresponding-Source", "Application-Source"):
+        path = tmp_path / f"GaussianLab-{TAG}-{suffix}.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            if suffix == "Windows-x64":
+                for name in ("GaussianLab.exe", "_internal/python310.dll", "使用说明.md", "README.md",
+                             "版本信息.txt", "版本说明.md", "docs/项目学习手册.html", "docs/USER_GUIDE.md",
+                             "docs/USER_GUIDE-v5.0.21.md"):
+                    archive.writestr(f"{path.stem}/{name}", b"")
+        checksums.append(f"{digest(path)}  {path.name}")
+    (tmp_path / "SHA256SUMS.txt").write_text("\n".join(checksums), encoding="utf8")
+    with pytest.raises(RuntimeError, match=f"USER_GUIDE-{TAG}"):
+        verify_archives(tmp_path, tmp_path / "extract")
+    assert not (tmp_path / "extract").exists()
+
+
+def test_authenticode_preflight_rejects_incomplete_or_insecure_requests(tmp_path):
+    """在没有解释器的临时副本中运行参数检查，绝不启动构建或调用真实签名。"""
+    import shutil
+    import pytest
+
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        pytest.skip("验证 Windows 发行脚本需要 PowerShell")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    build = (ROOT / "scripts/build_release.ps1").read_text(encoding="utf8")
+    (scripts / "build_release.ps1").write_text(build, encoding="utf-8-sig")
+    test = tmp_path / "preflight.ps1"
+    test.write_text(r"""
+$ErrorActionPreference = 'Stop'
+function Test-ReleaseRejection([hashtable]$Options, [string]$Expected) {
+    try { & "$PSScriptRoot/scripts/build_release.ps1" @Options }
+    catch {
+        if ($_.Exception.Message -notmatch $Expected) { throw }
+        return
+    }
+    throw "构建没有拒绝无效请求 $Expected"
+}
+$pin = '0' * 40
+$url = 'https://timestamp.invalid/'
+Test-ReleaseRejection @{} '构建解释器不存在'
+Test-ReleaseRejection @{TimestampUrl=$url} 'SigningThumbprint'
+Test-ReleaseRejection @{SigningThumbprint=''; TimestampUrl=$url} 'SigningThumbprint'
+Test-ReleaseRejection @{SigningThumbprint='*'; TimestampUrl=$url} 'SigningThumbprint'
+Test-ReleaseRejection @{SigningThumbprint=$pin} 'TimestampUrl'
+foreach ($unsafe in ('http://timestamp.invalid', 'https://user@timestamp.invalid', 'relative')) {
+    Test-ReleaseRejection @{SigningThumbprint=$pin; TimestampUrl=$unsafe} 'TimestampUrl'
+}
+""", encoding="utf-8-sig")
+    subprocess.run([shell, "-NoProfile", "-NonInteractive", "-File", str(test)], cwd=tmp_path,
+                   check=True, timeout=30)
+
+
+def test_requested_signing_verifies_signer_and_timestamp_before_packaging():
+    """签名必须在冻结之后、计算压缩附件摘要之前完成，警告和错误均阻止发行。"""
+    script = (ROOT / "scripts/build_release.ps1").read_text(encoding="utf8")
+    start = script.index("-m PyInstaller")
+    end = script.index("scripts/prepare_release.py")
+    signing = script[start:end]
+    assert "sign /s My /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256" in signing
+    assert signing.index("sign /s") < signing.index("verify /pa /all /tw") < signing.index("Get-AuthenticodeSignature")
+    for command in ("sign", "verify"):
+        after = signing.split(f"& $signTool {command} ", 1)[1].splitlines()[1]
+        assert "if ($LASTEXITCODE -ne 0) { throw" in after
+    for check in ("Status -ne 'Valid'", "SignerCertificate.Thumbprint -ne $SigningThumbprint",
+                  "SignatureType -ne 'Authenticode'", "-not $signature.TimeStamperCertificate", "未签名"):
+        assert check in signing
 
 
 def test_application_source_can_be_repacked_without_git_metadata(tmp_path):
@@ -519,7 +601,8 @@ def test_patch_version_policy_and_explicit_release_tag():
     policy = (ROOT / "agents.md").read_text(encoding="utf-8")
     assert "0.0.1" in policy and "4.0.0 → 4.0.1 → 4.0.2" in policy
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-    assert "default: v5.0.21" in workflow
+    from gaussian_lab import __version__
+    assert f"default: v{__version__}" in {line.strip() for line in workflow.splitlines()}
     publisher = (ROOT / "scripts/publish_github.py").read_text(encoding="utf-8")
     assert 'parser.add_argument("--tag", required=True' in publisher
     for name in ("prepare_release.py", "verify_release.py"):

@@ -121,6 +121,8 @@ def test_diagnostic_sections_and_all_fifth_generation_guides_are_embedded():
         assert f'href="#{anchor}">{title}</a>' in html
         assert f'<h4 id="{anchor}">{title}</h4>' in html
     assert not re.search(r'href="USER_GUIDE-v5\.',html)
+    latest = "edition-" + TAG[1:].replace(".", "-")
+    assert re.search(r'<h3 id="(edition-[\d-]+)">',html)[1] == latest
     for guide in (ROOT/"docs").glob("USER_GUIDE-v5.*.md"):
         slug = "edition-"+guide.stem.split("-v")[1].replace(".","-")
         assert html.count(f'id="{slug}"')==1

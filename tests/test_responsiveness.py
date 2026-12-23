@@ -198,8 +198,14 @@ def test_diagnostic_explains_preview_sampling(window, clear, expected):
 def _test_scene_factory(window, on_open, fail_on):
     """只替代可能抛出驱动错误的控件，仍使用真实 Qt 堆叠布局和事件。"""
     from PySide6.QtWidgets import QWidget
+    from PySide6.QtCore import Signal
 
     class Scene(QWidget):
+        element_picked = Signal(int)
+
+        def set_selected_element(self, index):
+            self.selected = index
+
         def __init__(self, parent):
             super().__init__(parent)
             self.interactor = self

@@ -308,6 +308,27 @@ def check_display_controls(window, app, output):
     return {"environments":modes,"front":"front-plane.png","profile_y":target.name}
 
 
+def check_lens_labels(window, app, output, backend):
+    """在三维实窗核对不限口径、有限口径读数和指定观察面。"""
+    initial = window.scene._labels[0].input
+    assert "口径不限" in initial, initial
+    project = preset("有限口径截光")
+    result = simulate(project, backend=backend)
+    assert result.provenance["backend"]["used"] == backend
+    window.fill_project(project)
+    window.job = Job("simulate", window.read_project())
+    window.job_done(result)
+    app.processEvents()
+    scene = window.scene
+    label = scene._labels[0]
+    assert label.GetVisibility() and "口径 Ø0.80 mm" in label.input, label.input
+    assert result.z[scene.plane_index] == .225
+    assert scene.plane_index == window.plane_slider.value()
+    scene.screenshot(str(output / "finite-aperture-scene.png"))
+    return {"unlimited": initial, "finite": label.input, "z_m": float(result.z[scene.plane_index]),
+            "backend": backend, "transmission": float(result.transmission[-1])}
+
+
 def run(output: Path, stage=lambda message: None):
     output.mkdir(parents=True, exist_ok=True)
     report = {"version": __version__, "frozen": bool(getattr(sys, "frozen", False)), "cases": []}
@@ -318,6 +339,8 @@ def run(output: Path, stage=lambda message: None):
         report["default_backend"] = window.backend_choice.currentData()
         assert report["default_backend"] == "cpu"
         report["startup"] = check_startup(window, app, stage)
+        stage("检查透镜口径标注与有限口径截光案例")
+        report["lens_labels"] = check_lens_labels(window, app, output, requested)
         for name, slug in (("单透镜聚焦", "focus"), ("双透镜扩束", "expander"), ("光阑衍射", "diffraction")):
             stage(f"{requested} 计算并显示{name}")
             p = preset(name)

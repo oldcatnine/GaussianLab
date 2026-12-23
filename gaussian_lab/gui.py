@@ -5,6 +5,7 @@ from .jobs import AnalysisQueue, Job
 from .energy_view import EnergyRequest
 from .theme import STYLE
 from .diagnostics import diagnosis, DiagnosticDialog
+from .element_panel import ElementPanel
 from .optical_tools import DesignDialog, ElementDialog, ElementTable, millimeters
 from .export_worker import DataExportTask, ExportTask
 from .scan_view import ScanInput, ScanReview, ScanTable
@@ -135,7 +136,7 @@ class MainWindow(QMainWindow):
         splitter = QSplitter(Qt.Horizontal)
         self._build_parameters(splitter, auto_compute)
         self._build_results(splitter)
-        parameter_width = 340
+        parameter_width = 358
         splitter.setSizes([parameter_width, 1130])
 
         def restore_parameters():
@@ -222,13 +223,13 @@ class MainWindow(QMainWindow):
         self.workspace.setDrawBase(False)
         self.workspace.setExpanding(False)
         self.workspace.setCursor(Qt.PointingHandCursor)
-        for name in ("光路搭建", "结果分析", "参数扫描"):
+        for name in ("光路设计", "结果分析", "参数扫描"):
             self.workspace.addTab(name)
         self.workspace.setAccessibleName("工作区")
         toolbar.addWidget(self.workspace)
         toolbar.addStretch()
         self.presets = RefinedComboBox()
-        self.presets.addItems(["单透镜聚焦", "双透镜扩束", "光阑衍射"])
+        self.presets.addItems(["单透镜聚焦", "双透镜扩束", "光阑衍射", "有限口径截光"])
         self.presets.setAccessibleName("预置案例")
         toolbar.addWidget(self.presets)
         toolbar.addWidget(button("加载案例", self.load_preset))
@@ -248,10 +249,10 @@ class MainWindow(QMainWindow):
         left.setMaximumWidth(420)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 6, 0)
+        self.element_panel = self._build_elements(left_layout)
         self.source_panel = self._build_source(left_layout)
         self.mode_panel = self._build_modes()
         self.performance_panel = self._build_performance(auto_compute)
-        self.element_panel = self._build_elements(left_layout)
         # 每组内容紧接自己的标题，展开时只推开下面的设置。
         self.advanced_toggle = DisclosureButton("计算与性能设置")
         self.advanced_toggle.toggled.connect(self.performance_panel.setVisible)
@@ -428,6 +429,11 @@ class MainWindow(QMainWindow):
     def _build_elements(self, left_layout):
         element_box = QGroupBox("光路元件")
         el = QVBoxLayout(element_box)
+        el.setContentsMargins(3, 1, 3, 3)
+        self.table = ElementTable()
+        self.element_editor = ElementPanel(self)
+        self.element_editor.element_selected.connect(self._select_component)
+        el.addWidget(self.element_editor)
         tools = QHBoxLayout()
         self.element_button = button("元件设置", self.edit_element)
         self.design_button = button("反求焦距", self.design_lens)
@@ -436,22 +442,59 @@ class MainWindow(QMainWindow):
         tools.addWidget(self.element_button)
         tools.addWidget(self.design_button)
         el.addLayout(tools)
-        self.table = ElementTable()
         self.table.itemChanged.connect(self.element_changed)
         self.table.itemSelectionChanged.connect(self.update_element_hint)
         self.table.cellDoubleClicked.connect(lambda row, col: self.edit_element() if col == 0 else None)
-        el.addWidget(self.table)
         row = QHBoxLayout()
         row.addWidget(button("＋透镜", lambda: self.add_element("lens")))
         row.addWidget(button("＋光阑", lambda: self.add_element("aperture")))
-        row.addWidget(button("移除选中", self.remove_element))
+        self.remove_button = button("移除选中", self.remove_element)
+        row.addWidget(self.remove_button)
         el.addLayout(row)
+        self.table_toggle = DisclosureButton("元件表格")
+        self.table_toggle.toggled.connect(self.table.setVisible)
+        el.addWidget(self.table_toggle)
+        el.addWidget(self.table)
+        self.table.hide()
         self.element_hint = WrappingLabel()
         self.element_hint.setStyleSheet("color:#48637a;font-size:11px;")
         self.element_hint.setWordWrap(True)
         el.addWidget(self.element_hint)
+        self.table_toggle.toggled.connect(self.element_hint.setVisible)
+        self.element_hint.hide()
         left_layout.addWidget(element_box)
         return element_box
+
+    def _select_component(self, index):
+        """列表、表格与视口共用选择。点选和查看位置都不提交新计算。"""
+        self._sync_selection()
+        if index == -2:
+            self.parameter_scroll.ensureWidgetVisible(self.wave)
+            self.wave.setFocus()
+        elif index == -3:
+            self.plane_slider.setFocus()
+
+    def _sync_selection(self):
+        row = self.table.currentRow()
+        optical = self.element_editor.selected_element not in (-2, -3)
+        self.remove_button.setEnabled(optical and row >= 0)
+        self.element_button.setEnabled(optical and self.table.selected_index() >= 0)
+        if self.result is None:
+            return
+        # 未更新的快照可能具有不同的元件顺序，不能用旧图索引编辑新光路。
+        selected = -1 if self.dirty else self.element_editor.selected_element
+        if self.scene is not None:
+            self._scene_action("set_selected_element", selected)
+        elif self.display_mode.currentData() == "2d":
+            self.schematic_plot.select_element(selected)
+
+    def _pick_component(self, index):
+        if self.dirty:
+            self.status.setText("当前光路图为上次结果，计算更新后可点选元件。")
+            return
+        self.element_editor.select_element(index)
+        if index >= 0:
+            self.parameter_scroll.ensureWidgetVisible(self.element_editor)
 
     @staticmethod
     def sync_probe(editor, text):
@@ -480,7 +523,7 @@ class MainWindow(QMainWindow):
         self.scan_probe = QLineEdit()
         self.scan_probe.setAccessibleName("扫描指定观察面")
         self.scan_probe.setPlaceholderText("可选，全局 z / mm")
-        self.scan_probe.setToolTip("与光路搭建的指定观察面同步。留空时仅比较各自最小光斑。")
+        self.scan_probe.setToolTip("与光路设计的指定观察面同步。留空时仅比较各自最小光斑。")
         # 不把同一个值回写给正在输入的编辑器，否则会清空撤销历史并移动光标。
         self.scan_probe.textChanged.connect(lambda text: self.sync_probe(self.probe_edit, text))
         self.probe_edit.textChanged.connect(lambda text: self.sync_probe(self.scan_probe, text))
@@ -530,6 +573,19 @@ class MainWindow(QMainWindow):
         splitter.addWidget(right)
 
     def _build_metrics(self, rv):
+        self.design_header = QWidget()
+        design = QHBoxLayout(self.design_header)
+        design.setContentsMargins(6, 0, 0, 0)
+        self.design_title = QLabel("光路设计")
+        self.design_title.setObjectName("designTitle")
+        self.design_title.setTextFormat(Qt.PlainText)
+        self.design_title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        design.addWidget(self.design_title, 1)
+        self.expand_scene = button("放大光路", lambda: self.update_workspace_views())
+        self.expand_scene.setCheckable(True)
+        self.expand_scene.setToolTip("暂时收起并排图表。结果分析和参数扫描保留原来的布局。")
+        design.addWidget(self.expand_scene)
+        rv.addWidget(self.design_header)
         metrics = QHBoxLayout()
         self.cards = []
         for caption in ("参考束腰与位置", "最小光斑与位置", "参考 θ / 衍射 θ86", "末端透过率"):
@@ -543,7 +599,10 @@ class MainWindow(QMainWindow):
         self.field_header = QWidget()
         header_layout = QVBoxLayout(self.field_header)
         header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.addLayout(metrics)
+        self.metrics_bar = QWidget()
+        metrics.setContentsMargins(0, 0, 0, 0)
+        self.metrics_bar.setLayout(metrics)
+        header_layout.addWidget(self.metrics_bar)
         strip = QHBoxLayout()
         self.diagnostic_button = button("光场诊断", self.show_diagnostics)
         self.diagnostic_button.setObjectName("accentTool")
@@ -608,15 +667,15 @@ class MainWindow(QMainWindow):
         self._build_environment_menu(scene_toolbar)
         self.play_button = button("播放传播", self.toggle_play)
         scene_toolbar.addWidget(self.play_button)
-        self.side_view = button("侧视", lambda: self._scene_action("side_view"))
+        self.side_view = button("侧视焦区", lambda: self._scene_action("side_view"))
         self.front_view = button("正看光斑", lambda: self._scene_action("toggle_observer"))
         self.front_view.setToolTip("正对当前屏幕查看强度，切面时自动跟随。再次点击返回原视角。")
         self.scene_tools.views.addWidget(self.side_view)
         self.scene_tools.views.addWidget(self.front_view)
-        self.reset_view_button = button("复位视角", self.reset_scene_view)
+        self.reset_view_button = button("光路总览", self.reset_scene_view)
         self.scene_tools.views.addWidget(self.reset_view_button)
         self.scene_tools.views.addWidget(button("场景截图",self.screenshot))
-        sv.addWidget(self.scene_tools)
+        sv.insertWidget(0, self.scene_tools)
         main_views.addWidget(self.scene_frame)
         self.tabs = QTabWidget()
         self.spot_plot, self.profile_plot = PlotCanvas(), PlotCanvas()
@@ -748,6 +807,7 @@ class MainWindow(QMainWindow):
         self.refresh_result_state()
         self.scan_panel.setVisible(index == 2)
         self.field_header.setVisible(index != 2)
+        self.design_header.setVisible(index == 0)
         self.scan_review.setVisible(index == 2)
         if index == 2:
             self._previous_export = self.export_target.currentData()
@@ -785,6 +845,12 @@ class MainWindow(QMainWindow):
         index = self.workspace.currentIndex()
         compute_only = self.display_mode.currentData() == "none"
         page = self.bottom.currentIndex()
+        expanded = index == 0 and self.expand_scene.isChecked() and not compute_only
+        self.expand_scene.setEnabled(not compute_only)
+        self.expand_scene.setText("并排看图" if expanded else "放大光路")
+        comparing = index == 1 and not compute_only and page == self.compare_tab
+        self.metrics_bar.setVisible(not expanded and not comparing)
+        self.tabs.setVisible(not compute_only and not expanded)
         if index in self.workspace_pages and not compute_only:
             self.workspace_pages[index] = page
         export = self.bottom.cornerWidget()
@@ -795,7 +861,7 @@ class MainWindow(QMainWindow):
         self.bottom.setVisible(index == 2 or (index == 1 and not compute_only))
         self.upper_view.setVisible(show_upper)
         self.main_views.setVisible(show_upper)
-        self.axis_summary.setVisible(index == 1)
+        self.axis_summary.setVisible(index == 1 and not comparing)
         self.observer_bar.setVisible(index != 2)
         can_play = index == 0 and not compute_only
         self.play_button.setEnabled(can_play)
@@ -826,6 +892,11 @@ class MainWindow(QMainWindow):
         """点击光路或传播曲线，定位距离最近的已计算观察面。"""
         if self.result is None or event.inaxes is None or event.button != 1 or event.xdata is None:
             return
+        if event.inaxes is self.schematic_plot.ax:
+            picked = self.schematic_plot.element_at(event)
+            if picked is not None:
+                self._pick_component(picked)
+                return
         if event.inaxes in self.schematic_plot.data_axes() + self.beam_plot.data_axes():
             self.plane_slider.setValue(int(np.argmin(abs(self.result.z - event.xdata * 1e-3))))
 
@@ -949,6 +1020,7 @@ class MainWindow(QMainWindow):
                     factory = self.scene_loader.factory or import_scene()
                     self.scene_loader.factory = factory
                     self.scene = factory(self.scene_stack)
+                    self.scene.element_picked.connect(self._pick_component)
                     self.front_view.setText("正看光斑")
                     self.scene_stack.addWidget(self.scene.interactor)
                     if self.scene_environment!="lab":
@@ -957,13 +1029,13 @@ class MainWindow(QMainWindow):
                         self.scene.set_result(self.result, scale=self._display_scale(),
                                               index=self.plane_slider.value(),
                                               options=(self.log_scale.isChecked(), self.spot_render.isChecked()))
+                        self._sync_selection()
                 except Exception as exc:
                     self._scene_failed(exc)
                     return
             self.scene_stack.setCurrentWidget(self.scene.interactor)
         else:
             self.scene_stack.setCurrentWidget(self.schematic_plot if mode == "2d" else self.compute_placeholder)
-        self.tabs.setVisible(mode != "none")
         self.sync_workspace_tabs()
         if mode != self.display_mode.currentData():
             # 首帧绘制失败时，内层调用已重建二维工具栏。
@@ -976,7 +1048,7 @@ class MainWindow(QMainWindow):
             self.phase_data = self.phase_index = None
             self.phase_plot.clear_data()
         self.quick_display.setText("切到 3D" if mode == "2d" else "切到 2D")
-        self.scene_caption.setText({"3d":"", "2d":"点击光路定位观察屏", "none":"仅计算"}[mode])
+        self.scene_caption.setText({"3d":"", "2d":"点选元件，或点击空白处定位观察屏", "none":"仅计算"}[mode])
         self.scene_tools.reflow()
         if mode == "none":
             for plot in (self.schematic_plot, self.spot_plot, self.profile_plot, self.surface_plot,
@@ -1008,6 +1080,7 @@ class MainWindow(QMainWindow):
                               or self.backend_choice.currentData() != self.result_request_backend)
             except ValueError:
                 self.dirty = True
+            self._sync_selection()
             self.compare_revision = None
             if hasattr(self, "diagnostic_button"):
                 self.refresh_diagnosis()
@@ -1102,6 +1175,9 @@ class MainWindow(QMainWindow):
             self.table.setRowCount(0)
             for e in p.elements:
                 self.insert_element(e)
+            if p.elements:
+                first = next((i for i, e in enumerate(p.elements) if e.enabled and e.kind == "lens"), 0)
+                self.table.selectRow(first)
         finally:
             self.loading = False
         self.refresh_targets()
@@ -1198,7 +1274,8 @@ class MainWindow(QMainWindow):
     def update_element_hint(self):
         if not self.loading:
             self.element_hint.setText(self.table.description())
-            self.element_button.setEnabled(self.table.selected_index() >= 0)
+            self.element_editor.refresh()
+            self._sync_selection()
 
     def edit_element(self):
         row = self.table.selected_index()
@@ -1331,6 +1408,8 @@ class MainWindow(QMainWindow):
         return f"{row + 1} · {self.table.item(row, 3).text()} / {self.table.item(row, 0).text()}"
 
     def element_changed(self, item):
+        if not self.loading:
+            self.update_element_hint()
         if not self.loading and item.column() == 4:
             self.refresh_targets(keep_row=self.scan_target.currentData())
         if not self.loading and item.column() in (1, 2, 3, 5):
@@ -1433,7 +1512,7 @@ class MainWindow(QMainWindow):
         self._awaiting_delivery = self.job
         self.job.start()
 
-    def compute(self, *, compare_after=False, observe_at=None):
+    def compute(self, *, compare_after=False, observe_at=None, locate_minimum=False):
         running = self.job is not None and self.job.isRunning()
         if running and self.job.kind != "preview":
             self.status.setText("请等待当前任务完成或取消后再计算光场。")
@@ -1443,12 +1522,15 @@ class MainWindow(QMainWindow):
         self.preview_timer.stop()
         self.pending_preview = False
         if running:
-            self.pending_full = {"observe_at": observe_at}
+            self.pending_full = {"observe_at": observe_at, "locate_minimum": locate_minimum}
             self.job.cancel.set()
             return
         # 在读取表格之前消费请求。即使输入校验失败，下一次有效编辑也能恢复预览。
         self.pending_full = None
-        self.launch_job("simulate", options=None if observe_at is None else {"observer_z": observe_at})
+        options = None if observe_at is None else {"observer_z": observe_at}
+        if locate_minimum:
+            options = {"locate_minimum": True}
+        self.launch_job("simulate", options=options)
 
     def start_scan(self):
         target = self.scan_target.currentData()
@@ -1690,6 +1772,11 @@ class MainWindow(QMainWindow):
                 self.longitudinal_plot.draw_idle()
             if self.scene is not None:
                 self._scene_action("set_result", result, scale=self._display_scale())
+        self._sync_selection()
+        source = result.project
+        title = f"{source.name}   ·   λ {source.wavelength*1e9:g} nm   ·   束腰半径 {source.waist*1e3:g} mm"
+        self.design_title.setText(title)
+        self.design_title.setToolTip("当前结果   ·   " + title)
         ref = result.reference
         k = result.focus_index
         quality = "快速预览" if self.job.kind == "preview" else "完整计算"
@@ -1729,9 +1816,10 @@ class MainWindow(QMainWindow):
                    "计算完成 · 采样诊断无明显异常；尚需网格与窗口收敛验证 · 高斯与 r86 指标不同")
         options = getattr(self.job, "options", None)
         selected = options.get("observer_z") if isinstance(options, dict) else None
-        if changed or selected is not None:
+        locate_minimum = isinstance(options, dict) and options.get("locate_minimum")
+        if changed or selected is not None or locate_minimum:
             target = result.project.probe_z if selected is None else selected
-            index = k if target is None else int(np.argmin(abs(result.z-target)))
+            index = k if locate_minimum or target is None else int(np.argmin(abs(result.z-target)))
             if selected is not None and result.z[index] != selected:
                 message = f"原核验面未单列，已定位最近观察面 {result.z[index]*1e3:.6g} mm。"+message
             with QSignalBlocker(self.plane_slider):
@@ -1801,6 +1889,7 @@ class MainWindow(QMainWindow):
             return
         r = self.result
         i = min(self.plane_slider.value(), len(r.z)-1)
+        self.element_editor.set_plane(float(r.z[i]))
         self.plane_label.setText(f"{r.z[i]*1e3:.2f} mm · r86={r.r86[i]*1e6:.1f} μm")
         mode = self.display_mode.currentData()
         if mode == "none":
@@ -1815,9 +1904,11 @@ class MainWindow(QMainWindow):
                     return
             elif mode == "2d":
                 self.schematic_plot.schematic(r, i)
+                self.schematic_plot.select_element(-1 if self.dirty else self.element_editor.selected_element)
         if workspace == 1 and self.bottom.currentIndex() == 0:
             self.beam_plot.beam(r, i)
-        hide_upper = workspace == 2 or (workspace == 1 and self.bottom.currentIndex() == self.compare_tab)
+        hide_upper = (workspace == 2 or (workspace == 0 and self.expand_scene.isChecked())
+                      or (workspace == 1 and self.bottom.currentIndex() == self.compare_tab))
         if hide_upper or self.tabs.currentIndex() != 3:
             self.energy_request.clear()
         if hide_upper:
@@ -1935,7 +2026,7 @@ class MainWindow(QMainWindow):
             current = self.full_snapshot()
         except ValueError:
             self.status.setText("当前参数需要完整计算，完成后将定位最小光斑。")
-            self.compute()
+            self.compute(locate_minimum=True)
         else:
             self.plane_slider.setValue(current.focus_index)
 

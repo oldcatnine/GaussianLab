@@ -13,11 +13,12 @@ INTENSITY_CMAP = LinearSegmentedColormap.from_list(
 
 STYLE = """
 QWidget {color:#20364b;font-family:'Microsoft YaHei UI';font-size:12px;}
-QMainWindow, QWidget#desk, QScrollArea, QScrollArea > QWidget > QWidget {background:#edf2f7;}
-QWidget#workspaceHeader {background:#102d45;border-radius:12px;}
-QLabel#productTitle {font-size:21px;font-weight:700;color:#f6fbff;}
-QPushButton#productCaption {font-size:11px;color:#abe9ef;background:transparent;border:0;padding:1px 0;text-align:left;}
-QPushButton#productCaption:hover, QPushButton#productCaption:focus {color:white;text-decoration:underline;}
+QMainWindow, QWidget#desk, QScrollArea, QScrollArea > QWidget > QWidget {background:#f6f9fa;}
+QWidget#workspaceHeader {background:white;border-bottom:1px solid #d5e2e6;}
+QLabel#productTitle {font-size:21px;font-weight:700;color:#122c39;}
+QLabel#designTitle {font-size:15px;font-weight:600;color:#143545;}
+QPushButton#productCaption {font-size:11px;color:#437180;background:transparent;border:0;padding:1px 0;text-align:left;}
+QPushButton#productCaption:hover, QPushButton#productCaption:focus {color:#006979;text-decoration:underline;}
 QLabel#reading {background:white;border:1px solid #dce6ef;border-radius:9px;padding:5px;}
 QWidget#scenePanel, QWidget#observer, QWidget#scanReview {background:white;border:1px solid #dce6ef;border-radius:9px;}
 QGroupBox {background:white;border:1px solid #dde6ef;border-radius:10px;margin-top:0;padding:32px 10px 9px;}
@@ -55,15 +56,15 @@ QTableWidget {background:#ffffff;gridline-color:#e2e8f0;border:1px solid #cbd5e1
 QHeaderView::section {background:#f1f5f9;color:#334155;padding:6px;border:0;}
 QTabWidget::pane {background:white;border:1px solid #dbe4ed;border-radius:6px;}
 QTabBar::tab {background:#f8fafc;color:#475569;padding:8px 9px;}
-QTabBar::tab:selected {color:#1d4ed8;border-bottom:2px solid #2563eb;background:#eff6ff;}
+QTabBar::tab:selected {color:#006474;border-bottom:2px solid #007786;background:#edf9fa;}
 QTabBar::tab:hover:!selected {background:#f1f5f9;}
-QTabBar#navigation::tab {background:#102d45;color:#c8dce9;padding:9px 13px;border:0;border-radius:6px;font-size:13px;}
-QTabBar#navigation::tab:hover {background:#1d425d;color:white;}
-QTabBar#navigation::tab:selected {background:#275472;color:white;font-weight:bold;border-bottom:3px solid #4fd9c9;}
+QTabBar#navigation::tab {background:white;color:#526c7b;padding:10px 12px;border:0;font-size:14px;}
+QTabBar#navigation::tab:hover {background:#eff8f9;color:#005c65;}
+QTabBar#navigation::tab:selected {color:#006576;font-weight:bold;border-bottom:3px solid #007786;}
 QPushButton#primary:pressed {background:#104e5e;}
-QWidget#workspaceHeader QPushButton#primary {background:#5de0cd;color:#0b3540;border:0;padding:8px 14px;}
-QWidget#workspaceHeader QPushButton#primary:hover {background:#9ef3e0;}
-QWidget#workspaceHeader QPushButton#primary:disabled {background:#496676;color:#d4e5ee;}
+QWidget#workspaceHeader QPushButton#primary {background:#006c7f;color:white;border:0;padding:8px 14px;}
+QWidget#workspaceHeader QPushButton#primary:hover {background:#005868;}
+QWidget#workspaceHeader QPushButton#primary:disabled {background:#dce7eb;color:#536877;}
 QTableWidget {alternate-background-color:#f4f8fb;selection-color:#154566;}
 QScrollArea {border:0;}
 QSplitter::handle {background:#f1f5f9;}

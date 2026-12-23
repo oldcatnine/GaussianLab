@@ -43,6 +43,99 @@ def test_hidden_charts_are_deferred_and_restore_latest_plane(workbench):
     assert w.schematic_plot.ax is not None
 
 
+def test_design_panel_and_schematic_share_ordered_physical_diameters(workbench):
+    """二维点选按已计算顺序定位，改参后不可用过期图索引切换元件。"""
+    from matplotlib.backend_bases import MouseEvent
+    from gaussian_lab.model import Element, element_caption, preset
+
+    w = workbench
+    p = preset("有限口径截光")
+    assert p.probe_z == .225 and p.elements[0].clear_diameter == .0008
+    assert w.workspace.tabText(0) == "光路设计" and "光路设计" in w.scan_probe.toolTip()
+    assert element_caption(Element(clear_diameter=.00000032)) == "L1  口径 Ø0.00032 mm"
+    p.grid, p.samples = 128, 17
+    p.elements.insert(0, Element(label="L2", z=.25, value=-.08))
+    p.elements.append(Element(z=.06, enabled=False))
+    w.fill_project(p)
+    w.job = Job("simulate", p)
+    w.job_done(simulate(p))
+    w.schematic_plot.draw()
+    tags = w.schematic_plot.ax.texts
+    assert [t.get_text() for t in tags] == ["L1\n口径 Ø0.80 mm", "L2\n口径不限"]
+    assert w.result.z[w.plane_slider.value()] == .225
+    revision = w.revision
+    def click_tag(tag):
+        bounds = tag.get_window_extent(w.schematic_plot.get_renderer())
+        event = MouseEvent("button_press_event", w.schematic_plot, *bounds.get_points().mean(axis=0), button=1)
+        w.pick_observer(event)
+    click_tag(tags[0])
+    assert w.table.currentRow() == 1 and w.element_editor.selected_element == 0
+    assert w.revision == revision and not w.dirty
+    w.table.item(1, 1).setText("280")
+    click_tag(tags[1])
+    assert w.dirty and w.table.currentRow() == 1
+    assert "上次结果" in w.status.text()
+
+
+def test_design_expansion_restores_plot_and_does_not_recompute(workbench):
+    w = workbench
+    revision, initial = w.revision, w.result
+    w.expand_scene.click()
+    assert w.tabs.isHidden() and w.scene_frame.isVisible() and w.observer_bar.isVisible()
+    w.plane_slider.setValue(3)
+    w.workspace.setCurrentIndex(1)
+    assert w.tabs.isVisible() and w.beam_plot.isVisible() and not w.scene_frame.isVisible()
+    w.workspace.setCurrentIndex(0)
+    assert w.tabs.isHidden()
+    w.expand_scene.click()
+    assert w.tabs.isVisible() and w.plane_slider.value() == 3
+    assert w.revision == revision and w.result is initial
+
+
+def test_locate_minimum_overrides_preset_screen_only_for_this_request(workbench):
+    """单击一次即可在重算后定位最小值，不删除案例的固定观察面。"""
+    from gaussian_lab.model import preset
+
+    w = workbench
+    p = preset("有限口径截光")
+    p.grid, p.samples = 256, 33
+    w.fill_project(p)
+    w.locate_focus()
+    wait_until(lambda: w._awaiting_delivery is None)
+    r = w.full_snapshot()
+    assert r.z[r.focus_index] != .225 and w.plane_slider.value() == r.focus_index
+    assert w.read_project().probe_z == .225
+    w.locate_probe()
+    assert r.z[w.plane_slider.value()] == .225
+
+
+def test_lens_example_compares_at_fixed_plane_with_physical_aperture(workbench):
+    """共用观察面导出应直接给出两片等口径透镜各自的焦距。"""
+    from gaussian_lab.model import preset
+
+    w = workbench
+    p = preset("有限口径截光")
+    p.grid, p.samples = 128, 17
+    w.fill_project(p)
+    w.job = Job("simulate", p)
+    w.job_done(simulate(p))
+    w.pin_baseline()
+    w.element_editor.value.setText("80")
+    w.element_editor.value.editingFinished.emit()
+    b = w.read_project()
+    w.job = Job("simulate", b)
+    w.job_done(simulate(b))
+    w.compare_results()
+    a, i, b, j, mode = w.comparison
+    assert mode == "共用观察面" and a.z[i] == b.z[j] == .225
+    assert a.z[a.focus_index] > b.z[b.focus_index]
+    assert w.axis_summary.isHidden() and w.metrics_bar.isHidden()
+    for ax, f in zip(w.compare_plot.figure.axes[:2], (120, 80)):
+        assert f"f={f} mm · 口径 Ø0.80 mm" in ax.get_title()
+    w.bottom.setCurrentIndex(0)
+    assert w.axis_summary.isVisible() and w.metrics_bar.isVisible()
+
+
 def test_vortex_phase_and_export(workbench, tmp_path, monkeypatch):
     w = workbench
     w.plane_slider.setValue(0)

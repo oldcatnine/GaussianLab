@@ -16,6 +16,9 @@ class BeamMark(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor("#143244"))
+        painter.drawRoundedRect(0, 0, 40, 40, 9, 9)
         for sign in (1, -1):
             path = QPainterPath()
             path.moveTo(2, 20 + 13*sign)

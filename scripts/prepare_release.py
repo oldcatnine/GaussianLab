@@ -14,6 +14,7 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from gaussian_lab import __version__
+from gaussian_lab.model import preset, save_project
 from scripts.check_docs import application_source_names, audit, stage_source_pages
 TAG = "v" + __version__
 RELEASE = ROOT / "releases" / TAG
@@ -148,6 +149,7 @@ def portable_info():
     return (
         f"GaussianLab {__version__}\nWindows 64 位便携版\n\n"
         "请完整解压，保留 _internal 和 docs 文件夹。双击 GaussianLab.exe 启动，无需安装 Python。\n"
+        "在光路中选择透镜，口径按有效通光直径（mm）标注。未限制口径时，镜框大小仅供示意。\n"
         "按 F1 打开离线手册。需要筛选折线时点图表上的“曲线”，切到 3D 后点“环境”选择实验台。\n"
         "默认使用 CPU。启用 CUDA 需要兼容的 NVIDIA 驱动，首次初始化还需获取官方头文件。\n"
         "可联网自动获取，或把指定的官方 .whl 放在 EXE 旁。离线步骤见 docs/acceleration.md。\n"
@@ -194,6 +196,7 @@ def stage(cache=None):
     examples.mkdir(exist_ok=True)
     for name in ("focus", "expander", "diffraction"):
         shutil.copy2(ROOT / f"docs/assets/{name}.json", examples)
+    save_project(preset("有限口径截光"), examples / "finite-aperture.json")
     (bundle / "版本信息.txt").write_text(portable_info(), encoding="utf-8")
     with zipfile.ZipFile(RELEASE / f"GaussianLab-{TAG}-Windows-x64.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zip_out:
         for path in sorted(bundle.rglob("*")):

@@ -34,7 +34,7 @@ class ProjectDocsTests(unittest.TestCase):
     def test_development_journal_is_linked_and_traceable(self):
         journal = ROOT / "docs/development-log.md"
         text = journal.read_text(encoding="utf-8")
-        for index in range(1, 25):
+        for index in range(1, 26):
             self.assertIn(f"### DEV-{index:03d}｜", text)
         for commit in ("ae68e77", "939530a", "18df815", "0c03199"):
             self.assertIn(commit, text)
@@ -118,6 +118,20 @@ def test_current_guides_match_export_choices_and_resolve_local_links():
     offline = (ROOT / "docs/项目学习手册.html").read_text(encoding="utf-8")
     assert "data:image/png;base64," in offline
     assert 'src="assets/white-theme-desktop.png"' not in offline
+
+
+def test_workbench_concept_is_available_in_offline_handbook():
+    """核对工作台设计稿随离线手册分发，且嵌入的是当前图片。"""
+    from base64 import b64encode
+
+    docs = ROOT / "docs"
+    asset = Path("assets/v32-workbench-concept.png")
+    manual = (docs / "项目学习手册.md").read_text(encoding="utf-8")
+    assert re.search(r"!\[[^\]]*概念图[^\]]*\]\(" + re.escape(asset.as_posix()) + r"\)", manual)
+    image = (docs / asset).read_bytes()
+    assert image.startswith(b"\x89PNG\r\n\x1a\n")
+    offline = (docs / "项目学习手册.html").read_text(encoding="utf-8")
+    assert 'src="data:image/png;base64,' + b64encode(image).decode("ascii") + '"' in offline
 
 
 def test_v3_current_documents_distinguish_release_preview_and_historical_evidence():

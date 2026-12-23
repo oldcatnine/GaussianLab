@@ -4,7 +4,7 @@ import weakref
 from .analysis import longitudinal_data
 from .curve_controls import Curve, CurveControls
 from .optics import grid_radial_energy
-from .model import input_mode_label
+from .model import element_caption, input_mode_label
 from .rendering import (EnergyCurve, comparison_line, comparison_title, layout_key, plane_scale,
                         profile_lines, surface_grid)
 from .scanning import PARAMETERS
@@ -46,6 +46,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         self._layout_key = None
         self._surface_artist = None
         self._cursor = self._background = None
+        self._element_marks = []
+        self._selected_element = -1
         self._section = self._scan_marker = self._comparison_text = None
         self._guide = QLabel(self)
         self._guide.setStyleSheet("color:#49617a; font-size:11px; background:transparent;")
@@ -341,6 +343,8 @@ class PlotCanvas(FigureCanvasQTAgg):
     def clear_data(self):
         """清除画布及旧坐标引用，关闭已失去对应数据的设置窗口。"""
         self._end_inspection()
+        self._element_marks.clear()
+        self._selected_element = -1
         self._cursor = self._background = self._section = self._frame_ref = self._scan_marker = None
         self._layout_key = self._surface_artist = None
         if self._comparison_text and self.isVisible() and self.figure.get_layout_engine() is not None:
@@ -754,8 +758,14 @@ class PlotCanvas(FigureCanvasQTAgg):
                 extent = [(r.x[0] - dx / 2) * 1e3, (r.x[-1] + dx / 2) * 1e3] * 2
                 plot = ax.imshow(image, origin="lower", extent=extent, cmap=INTENSITY_CMAP,
                                  vmin=0, vmax=peak, interpolation="nearest")
-                ax.set(xlim=(-limit, limit), ylim=(-limit, limit), xlabel="x / mm", ylabel="y / mm",
-                       title=f"{name} · z={r.z[k]*1e3:.3f} mm · 透过率 {r.transmission[k]:.1%}")
+                title = f"{name} · z={r.z[k]*1e3:.3f} mm · 透过率 {r.transmission[k]:.1%}"
+                lenses = [e for e in r.project.ordered() if e.kind == "lens"]
+                if len(lenses) == 1:
+                    lens = lenses[0]
+                    diameter = element_caption(lens).rsplit("  ", 1)[1]
+                    title += f"\nf={lens.value*1e3:g} mm · {diameter}"
+                ax.set(xlim=(-limit, limit), ylim=(-limit, limit), xlabel="x / mm", ylabel="y / mm")
+                ax.set_title(title, fontsize=9)
             self.figure.colorbar(plot, ax=axes, label=r"单位入射功率的强度 / $\mathrm{mm}^{-2}$")
         else:
             ax = self.figure.subplots()
@@ -803,6 +813,31 @@ class PlotCanvas(FigureCanvasQTAgg):
         cb.ax.tick_params(colors=TEXT, labelsize=7)
         self.draw_idle()
 
+    def element_at(self, event):
+        """只让可见标注和元件竖线响应点选，画布其他位置继续定位观察面。"""
+        if getattr(event, "x", None) is None or getattr(event, "y", None) is None:
+            return None
+        for part in (1, 0):
+            for i, mark in enumerate(self._element_marks):
+                artist = mark[part]
+                if artist.get_visible() and artist.contains(event)[0]:
+                    return i
+        return None
+
+    def select_element(self, index):
+        if not self._element_marks or self._selected_element == index:
+            return
+        self._selected_element = index
+        for i, (line, label, color) in enumerate(self._element_marks):
+            selected = i == index
+            line.set_color("#007583" if selected else color)
+            line.set_linewidth(1.8 if selected else 1.)
+            label.set_color("#006775" if selected else TEXT)
+            label.set_fontweight("bold" if selected else "normal")
+            label.set_zorder(6 if selected else 4)
+        self._background = None
+        self.draw_idle()
+
     def schematic(self, r, index):
         """轻量二维光路示意，不使用 VTK；轮廓为 r86，不能替代真实光斑。"""
         ax, reused = self._frame(r, "schematic")
@@ -815,9 +850,25 @@ class PlotCanvas(FigureCanvasQTAgg):
         ax.plot(z, -radius, color=BLUE, label="r86 下边界")
         ax.axhline(0, color="#94a3b8", lw=.7)
         marks = []
+        # 错开相邻镜片的读数。同位置元件按传播顺序排列，可从列表逐片确认。
+        lanes = []
         for e in r.project.ordered():
-            marks.append(ax.axvline(e.z*1e3, color=ORANGE if e.kind == "aperture" else "#64748b", ls="--", lw=1))
-            marks.append(ax.text(e.z*1e3, .95, e.label, transform=ax.get_xaxis_transform(), ha="center", va="top"))
+            fraction = e.z / r.project.length
+            lane = next((i for i, end in enumerate(lanes) if fraction-end >= .34), len(lanes))
+            if lane == len(lanes):
+                lanes.append(fraction)
+            else:
+                lanes[lane] = fraction
+            color = ORANGE if e.kind == "aperture" else "#64748b"
+            line = ax.axvline(e.z*1e3, color=color, ls="--", lw=1)
+            align = "left" if fraction < .18 else "right" if fraction > .82 else "center"
+            name, size = element_caption(e).rsplit("  ", 1)
+            label = ax.text(e.z*1e3, .97 - .17*(lane % 5), f"{name}\n{size}",
+                            transform=ax.get_xaxis_transform(), ha=align, va="top", fontsize=8,
+                            bbox=dict(facecolor="white", alpha=.90, edgecolor="none", pad=2),
+                            color=TEXT, parse_math=False, clip_on=True)
+            self._element_marks.append((line, label, color))
+            marks.extend((line, label))
         self._cursor = ax.axvline(z[index], color=ORANGE, lw=1.8, label="观察面", animated=True)
         choices = [Curve("upper",ax.lines[0]),Curve("lower",ax.lines[1]),Curve("fill",fill,"包络填色"),
                    Curve("axis",ax.lines[2],"光轴"),Curve("cursor",self._cursor)]
