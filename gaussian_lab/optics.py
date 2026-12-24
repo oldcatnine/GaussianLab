@@ -28,7 +28,7 @@ from bisect import bisect_right
 from functools import lru_cache, partial
 
 
-ALGORITHM_VERSION = "fresnel-pupil-zernike-d4sigma-v4"
+ALGORITHM_VERSION = "fresnel-pupil-zernike-d4sigma-v5"
 
 
 def source_fingerprint():
@@ -223,8 +223,8 @@ def _projected_sigmas(coordinates, intensity, engine):
                  for axis in (0, 1))
 
 
-def _input_beam_quality(field, coordinates, wavelength, dx, engine, cancel):
-    """由入口复场的位置和近轴角度协方差计算固定投影轴的 M²。"""
+def _beam_quality(field, coordinates, wavelength, dx, engine, cancel):
+    """由给定复场的位置和近轴角度协方差计算固定投影轴的 M²。"""
     xp = engine.xp
     angles = wavelength * engine.fft.fftfreq(len(coordinates), dx)
     intensity = abs(field)**2
@@ -269,6 +269,7 @@ class Propagation:
         self.spectra = [None]
         self.warnings = []
         self.elements = []
+        self.elements_resolved = True
         dx = project.window / project.grid
         f = self.fft.fftfreq(project.grid, dx)
         # 方形等距网格的菲涅耳传递函数可分离，两个方向共用一条频率轴。
@@ -289,6 +290,7 @@ class Propagation:
             ratio = 1.
             if diameter is not None:
                 if diameter / dx < 12:
+                    self.elements_resolved = False
                     self.warnings.append(f"{element.label} 孔径不足 12 像素：请加密网格")
                 incident = float(xp.sum(abs(value)**2))
                 value *= r2 <= (diameter / 2)**2
@@ -320,6 +322,7 @@ class Propagation:
                     slope += 12 * abs(amplitude) / radius
                     self.warnings.append(f"{element.label} 含初级球差，理想高斯及手动 M² 参考未计入像差")
                 if 2 * dx * slope > 1:
+                    self.elements_resolved = False
                     self.warnings.append(f"{element.label} 透镜相位采样偏粗：请加密网格")
                 value *= xp.exp(1j * phase)
                 del phase
@@ -493,7 +496,7 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
     field, amplitude_scale = scaled_entrance(p, r2)
     input_energy = float(xp.sum(abs(field)**2))
     dx = p.window / p.grid
-    input_m2 = _input_beam_quality(field, x, p.wavelength, dx, engine, cancel)
+    input_m2 = _beam_quality(field, x, p.wavelength, dx, engine, cancel)
     zs = np.asarray(p.sampling_positions())
     images = None if summary else allocate_intensity(p)
     volume_peak = 0.
@@ -504,7 +507,7 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
     if None in input_m2.values():
         warnings.append("部分入口 M² 无法可靠计算，请加密网格并扩大窗口复核")
     if any(e.kind == "aperture" or e.clear_diameter is not None for e in p.ordered()):
-        warnings.append("硬边截光时二阶矩对窗口和网格敏感，出射半角可能随加密增大，请结合 θ86 复核")
+        warnings.append("硬边截光时出射 M² 与二阶矩半角对网格和窗口敏感，可能随加密增大，请结合 θ86 复核")
         if p.input_m2_x is not None or p.input_m2_y is not None:
             warnings.append("手动 M² 参考按理想薄透镜传播，忽略光阑和透镜口径造成的截光与衍射")
     if len(p.modes) != 1 or p.modes[0].n or p.modes[0].m:
@@ -513,6 +516,7 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
     border = xp.ones(r2.shape, bool)
     border[8:-8, 8:-8] = False
     last_element_field = propagation.fields[-1]
+    exit_resolved = propagation.elements_resolved
     for i, z in enumerate(zs):
         check_cancel(cancel)
         intensity = abs(propagation.at(float(z)))**2
@@ -529,18 +533,38 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
         total = float(intensity.sum())
         powers.append(total / input_energy)
         if float(intensity[border].sum()) / max(total, 1e-300) > .005:
+            if z <= propagation.starts[-1]:
+                exit_resolved = False
             warnings.append("边界能量超过 0.5%：可能发生窗口截断/周期回绕，请扩大窗口并复核")
         del intensity
         if progress:
             progress(int((i + 1) / len(zs) * 80))
     frequencies = transforms.fftshift(transforms.fftfreq(p.grid, dx)) * p.wavelength
     angular_r = xp.sqrt(frequencies[:, None]**2 + frequencies[None, :]**2)
-    angular_i = abs(transforms.fftshift(transforms.fft2(last_element_field)))**2
+    # 传播到末元件以后的观察面时已缓存出射频谱。元件恰在终点时才需补算。
+    spectrum = propagation.spectra[-1]
+    if spectrum is None:
+        spectrum = transforms.fft2(last_element_field)
+    angular_i = abs(transforms.fftshift(spectrum))**2
+    del spectrum
     theta = encircled_radius(angular_i, angular_r, order=_RadialOrder(angular_r) if xp is np else None)
     angular_sigmas = _projected_sigmas(engine.host(frequencies), angular_i, engine)
     del angular_i, angular_r, frequencies
     if theta > .7 * p.wavelength / (2 * dx):
+        exit_resolved = False
         warnings.append("远场角谱接近采样边界：θ86 可能欠采样")
+    # 定义在末元件刚出射处，不让其后自由传播的截窗误差改变测量面。
+    output_m2 = input_m2
+    if propagation.elements:
+        if exit_resolved:
+            output_m2 = _beam_quality(last_element_field, x, p.wavelength, dx, engine, cancel)
+            for axis in "xy":
+                if input_m2[axis] is None:
+                    output_m2[axis] = None
+        else:
+            output_m2 = dict.fromkeys("xy")
+        if None in output_m2.values():
+            warnings.append("部分出射 M² 无法可靠计算，请加密网格并复核窗口范围")
     reference = output_gaussian(p)
     if not 0 <= reference["waist_z"] <= p.length:
         warnings.append("理想高斯参考束腰位于显示区间之外（可能为回推束腰）")
@@ -593,7 +617,7 @@ def _simulate(project, cancel, progress, engine, *, summary=False):
         index = start + int(np.argmin(diameters[start:]))
         minimum = float(diameters[index])
         result.beam_axes[axis] = {
-            "input_m2": input_m2[axis], "diameter_m": diameters,
+            "input_m2": input_m2[axis], "output_m2": output_m2[axis], "diameter_m": diameters,
             "min_diameter_m": minimum, "min_z_m": float(zs[index]),
             "boundary_minimum": bool(min(diameters[start], diameters[-1]) <= minimum),
             "half_angle_rad": 2 * angular_sigma,
@@ -809,6 +833,9 @@ def _metric_changes(base, other, metrics):
     changes = {}
     for key, absolute_key in metrics:
         baseline = base[key]
+        if baseline is None or other[key] is None:
+            changes[absolute_key] = changes[key + "_relative"] = None
+            continue
         absolute = abs(other[key] - baseline)
         changes[absolute_key] = absolute
         changes[key + "_relative"] = absolute / abs(baseline) if baseline else None
@@ -872,7 +899,8 @@ def convergence(project, cancel=None, backend="cpu", *, progress=None):
     base = summaries["base"]
     metrics = (("area_r86_m", "area_r86_absolute_m"), ("endpoint_r86_m", "endpoint_r86_absolute_m"), ("focus_r86_m", "focus_r86_absolute_m"),
                ("theta86_rad", "theta86_absolute_rad"), ("transmission", "transmission_absolute"))
-    axes_metrics = (("half_angle_rad", "half_angle_absolute_rad"), ("min_diameter_m", "min_diameter_absolute_m"))
+    axes_metrics = (("half_angle_rad", "half_angle_absolute_rad"), ("min_diameter_m", "min_diameter_absolute_m"),
+                    ("output_m2", "output_m2_absolute"))
     for name in ("grid", "window", "axial"):
         other = summaries[name]
         change = changes[name]
@@ -932,6 +960,7 @@ def result_metadata(result, convergence_report=None, *, focus_energy=None):
                             "theta86_rad": "末个启用元件出射角谱的 86% 包围能量半角",
                             "beam_axes": "固定实验室 x/y 投影，全部光斑共同按质心计算，未旋转至主轴",
                             "input_m2": "元件前入口相干复场的投影 M²，按位置与角度协方差计算，不可用时为空",
+                            "output_m2": "末个启用元件刚出射复场的投影 M²，按位置与角度协方差计算。无启用元件时沿用入口值。硬边截光时依赖采样，不可用时为空",
                             "manual_m2_axes": "手动轴用输入腰位、腰半径和 M²λ 做无截光参考传播。直径与传播 CSV 的 z 对齐，末段束腰可回推，半角为该段远场发散半角。相干复场和自动 M² 独立计算",
                             "diameter_m": "沿传播 CSV 的 z 顺序排列，d4sigma_x_m 和 d4sigma_y_m 为各轴 4σ 全直径",
                             "min_diameter_m": "末个启用元件面至终点各轴独立的最小采样直径，无元件时从入口起算",
@@ -974,6 +1003,12 @@ def export_result(result, path, convergence_report=None, *, expected=None, cance
         for row, diameter in zip(rows, values["diameter_m"]):
             row[f"manual_input_m2_{axis}"] = values["input_m2"]
             row[f"manual_d4sigma_{axis}_m"] = diameter
+    # 沿用旧表头顺序，末尾追加整条光路的固定指标，筛选观察面后仍可对照。
+    for axis, values in result.beam_axes.items():
+        for row in rows:
+            row[f"input_m2_{axis}"] = values.get("input_m2")
+            row[f"output_m2_{axis}"] = values.get("output_m2")
+            row[f"half_angle_{axis}_rad"] = values.get("half_angle_rad")
 
     def write_files(csv_path, project_path, meta_path, energy_path):
         export_csv(rows, csv_path)

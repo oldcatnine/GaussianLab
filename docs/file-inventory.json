@@ -31,7 +31,7 @@
   },
   {
     "path": "agents.md",
-    "purpose": "项目协作、中文注释、提交、测试、开发记录及手册维护规则。",
+    "purpose": "项目协作、中文注释、提交、测试、开发记录、额度保持与中断续接及手册维护规则。",
     "optional_local": false
   },
   {
@@ -360,6 +360,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/USER_GUIDE-v5.1.1.md",
+    "purpose": "说明球差对照、入口与出射双轴 M²、收敛复核及窗口启动排查。",
+    "optional_local": false
+  },
+  {
     "path": "docs/USER_GUIDE.md",
     "purpose": "当前 V3 操作说明，区分便携初始化与源码安装，覆盖预览/完整计算、导出、扫描和快照。",
     "optional_local": false
@@ -477,6 +482,11 @@
   {
     "path": "docs/assets/observer-front.png",
     "purpose": "相同 HG11 光路中单独正视一处观察面的实际三维屏幕截图。",
+    "optional_local": false
+  },
+  {
+    "path": "docs/assets/quality-v5.1.1.png",
+    "purpose": "V5.1.1 完整计算的球差示例，显示双轴指标、200 mm 光斑及光束传输曲线。",
     "optional_local": false
   },
   {
@@ -950,6 +960,11 @@
     "optional_local": false
   },
   {
+    "path": "docs/release-notes-v5.1.1.md",
+    "purpose": "说明 V5.1.1 的计算、兼容性、导出和运行环境限制。",
+    "optional_local": false
+  },
+  {
     "path": "docs/release-smoke-v0.1.0.json",
     "purpose": "本地独立发行包的冻结冒烟测试结果。",
     "optional_local": false
@@ -1186,7 +1201,7 @@
   },
   {
     "path": "gaussian_lab/gui.py",
-    "purpose": "组装主窗口，首次显示前应用显示偏好，路由操作、接收后台结果并更新视图。",
+    "purpose": "组装主窗口、恢复显示偏好、路由操作、接收后台结果，更新各视图及双轴品质表。",
     "optional_local": false
   },
   {
@@ -1206,7 +1221,7 @@
   },
   {
     "path": "gaussian_lab/model.py",
-    "purpose": "定义光源相干模式、元件和项目数据，负责采样与模式校验、复制及兼容旧 JSON 的保存加载。 维护统一元件上限及项目暂存替换。",
+    "purpose": "定义相干模式、元件、项目数据和球差等预置光路，校验参数并兼容旧版 JSON。",
     "optional_local": false
   },
   {
@@ -1216,7 +1231,7 @@
   },
   {
     "path": "gaussian_lab/optics.py",
-    "purpose": "实现 HG/LG 相干源场、菲涅耳传播、基模包络参考、焦区细化、收敛与采样证据导出。 为弱场计算记录统一输入振幅尺度。",
+    "purpose": "实现 HG/LG 相干源场、菲涅耳传播、入口及出射 M²、基模参考、焦区细化、收敛与采样证据导出。为弱场记录统一振幅尺度。",
     "optional_local": false
   },
   {
@@ -1241,7 +1256,7 @@
   },
   {
     "path": "gaussian_lab/release_smoke.py",
-    "purpose": "验证冻结程序三维环境、观察面、单曲线导出、双后端传播、共同标尺、反求、扫描、独立核验和扩窗。",
+    "purpose": "验证冻结程序、三维场景、双后端双轴 M²、预置项目、独立导出、反求、扫描与扩窗。",
     "optional_local": false
   },
   {
@@ -1261,7 +1276,7 @@
   },
   {
     "path": "gaussian_lab/scan_view.py",
-    "purpose": "提供扫描条件选点、摘要、说明及与曲线联动的数据表。",
+    "purpose": "提供扫描条件选点、摘要、逐轴出射品质提示及与曲线联动的数据表。",
     "optional_local": false
   },
   {
@@ -1306,7 +1321,7 @@
   },
   {
     "path": "gaussian_lab/workbench.py",
-    "purpose": "工作台标识、相位绘制及收敛对照表。",
+    "purpose": "工作台标识、相位绘制及含出射 M² 相对变化的收敛对照表。",
     "optional_local": false
   },
   {
@@ -1327,6 +1342,11 @@
   {
     "path": "packaging/windows-version-info.txt",
     "purpose": "Windows EXE 中文版本资源，记录 FileVersion/ProductVersion 与程序名称。",
+    "optional_local": false
+  },
+  {
+    "path": "packaging/启动检查.cmd",
+    "purpose": "便携版辅助启动入口，保留异常退出码和图形叠加层冲突排查提示。",
     "optional_local": false
   },
   {
@@ -1441,7 +1461,7 @@
   },
   {
     "path": "tests/Test-Agents.ps1",
-    "purpose": "检查项目规则是否包含提交、测试和持续记录要求。",
+    "purpose": "检查项目规则是否包含提交、测试、持续记录和额度续接要求。",
     "optional_local": false
   },
   {
@@ -1546,7 +1566,7 @@
   },
   {
     "path": "tests/test_optics.py",
-    "purpose": "数值与数据层测试，包括解析基准、衍射、透过率、扫描及配置往返及透镜口径等效性。",
+    "purpose": "核对解析基准、衍射、透过率、球差和硬边对 M² 的影响、扫描、欠采样及数据导出。",
     "optional_local": false
   },
   {

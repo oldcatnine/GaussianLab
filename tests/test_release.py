@@ -48,6 +48,7 @@ def test_portable_guide_links_resolve_from_bundle_root():
     import re
     from scripts.prepare_release import TAG, portable_document, portable_info
     info = portable_info()
+    assert "球差与 M²" in info and "出射 M²" in info
     for label in (TAG[1:], "GaussianLab.exe", "_internal", "F1", "CPU", "CUDA", "NVIDIA", "口径", "mm",
                   "头文件", "离线", "docs/acceleration.md", "LGPLv3"):
         assert label in info
@@ -59,6 +60,32 @@ def test_portable_guide_links_resolve_from_bundle_root():
             if link == official["url"]:
                 continue
             assert link.startswith("docs/") and (ROOT / link).is_file(), link
+
+
+def test_portable_diagnostic_start_keeps_error_code_and_explains_overlay(tmp_path):
+    """便携版启动器在路径含空格、崩溃和未解压完整时都留下可读的提示。"""
+    if sys.platform != "win32":
+        return
+    import shutil
+    folder = tmp_path / "测试 便携版"
+    folder.mkdir()
+    script = folder / "启动检查.cmd"
+    shutil.copyfile(ROOT / "packaging" / script.name, script)
+
+    def launch(data=b" "):
+        return subprocess.run([os.environ["COMSPEC"], "/d", "/c", script.name], cwd=folder,
+                              input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=10)
+
+    missing = launch()
+    assert missing.returncode != 0 and "完整解压" in missing.stdout.decode("utf-8", "replace")
+    # 让测试目录中的控制台程序返回给定状态，启动脚本保持原样。
+    shutil.copyfile(os.environ["COMSPEC"], folder / "GaussianLab.exe")
+    (folder / "_internal").mkdir()
+    for status in (-1073741819, 0):
+        run = launch(f"exit {status}\r\n ".encode("ascii"))
+        message = run.stdout.decode("utf-8", "replace")
+        assert run.returncode == status & 0xffffffff
+        assert ("0xC0000005" in message and "游戏加加" in message) == (status != 0)
 
 
 def test_publisher_requires_explicit_action_and_has_no_hardcoded_token():
@@ -106,7 +133,7 @@ def test_published_private_release_has_verified_frozen_evidence():
 
 def test_current_versions_and_export_backends_are_consistent():
     from gaussian_lab import __version__
-    assert __version__ == "5.1.0"
+    assert __version__ == "5.1.1"
     text = (ROOT / "packaging/windows-version-info.txt").read_text(encoding="utf-8")
     windows_version = tuple(map(int, __version__.split("."))) + (0,)
     for field in ("filevers", "prodvers"):

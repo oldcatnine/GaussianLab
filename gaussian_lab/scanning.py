@@ -82,6 +82,7 @@ def _scan_beam_axes(axes, project, manual_axes):
     for name in "xy":
         values = axes.get(name, {})
         columns[f"input_m2_{name}"] = values.get("input_m2")
+        columns[f"output_m2_{name}"] = values.get("output_m2")
         columns[f"min_d4sigma_{name}_m"] = values.get("min_diameter_m")
         columns[f"min_d4sigma_{name}_z_m"] = values.get("min_z_m")
         columns[f"d4sigma_{name}_boundary_minimum"] = values.get("boundary_minimum")

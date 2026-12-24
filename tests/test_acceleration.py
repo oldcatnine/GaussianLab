@@ -162,6 +162,12 @@ def test_real_cuda_matches_cpu(name):
     np.testing.assert_allclose(gpu.r86, cpu.r86, atol=1e-14, rtol=1e-10)
     np.testing.assert_allclose(gpu.transmission, cpu.transmission, atol=1e-12)
     assert gpu.theta86 == pytest.approx(cpu.theta86, rel=1e-10)
+    for axis in "xy":
+        estimate = cpu.beam_axes[axis]["output_m2"]
+        if estimate is None:
+            assert gpu.beam_axes[axis]["output_m2"] is None
+        else:
+            assert gpu.beam_axes[axis]["output_m2"] == pytest.approx(estimate, rel=1e-9)
     assert gpu.focus == cpu.focus
     assert gpu.warnings == cpu.warnings
 

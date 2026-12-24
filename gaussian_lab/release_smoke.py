@@ -341,6 +341,31 @@ def run(output: Path, stage=lambda message: None):
         report["startup"] = check_startup(window, app, stage)
         stage("检查透镜口径标注与有限口径截光案例")
         report["lens_labels"] = check_lens_labels(window, app, output, requested)
+        stage("对照相同口径下的初级球差和双轴出射 M²")
+        p = preset("球差与 M²")
+        if report["frozen"]:
+            assert load_project(Path(sys.executable).parent / "examples/spherical-m2.json") == p
+        actual = simulate(p, backend=requested)
+        p.elements[0].spherical_waves = 0.
+        ideal = simulate(p, backend=requested)
+        assert all(r.provenance["backend"]["used"] == requested for r in (ideal, actual))
+        window.fill_project(actual.project)
+        window.job = Job("simulate", window.read_project())
+        window.job_done(actual)
+        window.workspace.setCurrentIndex(1)
+        app.processEvents()
+        assert window.axis_summary.isVisible()
+        report["spherical_m2"] = {}
+        for axis in "xy":
+            entry = actual.beam_axes[axis]["input_m2"]
+            baseline = ideal.beam_axes[axis]["output_m2"]
+            measured = actual.beam_axes[axis]["output_m2"]
+            assert abs(entry - 1) < 1e-6 and abs(baseline - 1) < 1e-5
+            assert abs(measured - 1.39013) < 1e-4
+            assert abs(float(window.axis_values[axis][1].text()) - measured) < 1e-4
+            report["spherical_m2"][axis] = {"input": entry, "ideal": baseline, "aberrated": measured}
+        assert window.grab().save(str(output / "spherical-m2.png"))
+        window.workspace.setCurrentIndex(0)
         for name, slug in (("单透镜聚焦", "focus"), ("双透镜扩束", "expander"), ("光阑衍射", "diffraction")):
             stage(f"{requested} 计算并显示{name}")
             p = preset(name)
@@ -443,6 +468,12 @@ def run(output: Path, stage=lambda message: None):
         assert window.export_task is None and not errors and window.export_csv_button.isEnabled(), errors
         assert all(path.is_file() and path.stat().st_size > 20 for path in csv_export_paths(target))
         assert load_project(target.with_suffix(".project.json")) == original
+        import csv
+        with target.open(encoding="utf-8-sig") as stream:
+            first = next(csv.DictReader(stream))
+        for axis in "xy":
+            quality = window.result.beam_axes[axis]["output_m2"]
+            assert quality > 1. and float(first[f"output_m2_{axis}"]) == quality
         report["async_data_export"] = target.name
         stage("异步导出成功，检查改参与模式切换")
         window.tabs.setCurrentIndex(3)

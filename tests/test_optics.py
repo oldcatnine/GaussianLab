@@ -112,6 +112,7 @@ def test_projected_beam_axes_match_free_modes_away_from_waist(modes, factors):
     for axis, factor in zip("xy", factors):
         values = result.beam_axes[axis]
         assert values["input_m2"] == pytest.approx(factor, rel=1e-9)
+        assert values["output_m2"] == values["input_m2"]
         assert values["half_angle_rad"] == pytest.approx(np.sqrt(factor) * p.wavelength / (np.pi * p.waist))
         np.testing.assert_allclose(values["diameter_m"], 2 * np.sqrt(factor) * result.gaussian_w, rtol=1e-9)
         assert values["min_diameter_m"] == pytest.approx(2 * np.sqrt(factor) * p.waist)
@@ -151,14 +152,60 @@ def test_input_quality_precedes_entrance_lens_and_output_angle_includes_it():
     for axis in result.beam_axes.values():
         assert axis["input_m2"] == pytest.approx(1)
         assert axis["half_angle_rad"] == pytest.approx(result.reference["divergence"])
+        assert axis["output_m2"] == pytest.approx(1., abs=1e-9)
         assert len(axis["diameter_m"]) == len(result.z)
     assert len(result.z) > p.samples
+
+
+def test_output_m2_of_clipped_waist_uses_exit_field_not_manual_input():
+    # 腰面实振幅关于两轴对称，位置与角度的协方差为零，可从直径和远场半角独立核对。
+    p = small(grid=128, input_m2_x=8., elements=[Element("aperture", 0, .001),
+                                                Element("lens", .1, .05, enabled=False)])
+    result = simulate(p)
+    for axis in result.beam_axes.values():
+        expected = np.pi * axis["diameter_m"][0] * axis["half_angle_rad"] / (2 * p.wavelength)
+        assert expected > 1.5
+        assert axis["output_m2"] == pytest.approx(expected, rel=1e-10)
+        assert axis["input_m2"] == pytest.approx(1.)
+    assert any("出射 M²" in w and "硬边" in w for w in result.warnings)
+
+
+def test_output_m2_accounts_for_spherical_aberration_after_the_last_lens():
+    # 入射高斯的坐标方差 σ²=w₀²/4。去掉线性倾角后，球差梯度仅余 x(r²−4σ²) 项，
+    # 其二阶矩为 8σ⁶。大口径使边缘强度不到峰值的 3e-10。
+    lens = Element("lens", 0, 1., clear_diameter=.003, spherical_waves=.5)
+    p = small(grid=512, elements=[lens], focus_refinement=0)
+    expected = np.hypot(1., 96 * np.pi * np.sqrt(40) * .5 * (p.waist / .003)**4)
+    result = simulate(p)
+    assert expected > 1.1
+    for axis in result.beam_axes.values():
+        assert axis["output_m2"] == pytest.approx(expected, rel=1e-5)
+
+
+@pytest.mark.parametrize("element", [Element("aperture", 0, .0004), Element("lens", 0, .035)])
+def test_output_m2_rejects_unresolved_optics_without_losing_entrance(element):
+    result = simulate(small(grid=128, elements=[element]))
+    assert any("出射 M²" in w and "无法" in w for w in result.warnings)
+    for axis in result.beam_axes.values():
+        assert axis["input_m2"] == pytest.approx(1.)
+        assert axis["output_m2"] is None
+
+
+def test_output_m2_unavailable_at_grid_baseline_does_not_break_convergence():
+    report = convergence(small(grid=128, elements=[Element("aperture", 0, .0004)]))
+    for axis in "xy":
+        assert report["variants"]["base"]["beam_axes"][axis]["output_m2"] is None
+        assert report["variants"]["grid"]["beam_axes"][axis]["output_m2"] > 1
+        values = report["changes"]["grid"]["beam_axes"][axis]
+        assert values["output_m2_relative"] is None
+        assert values["output_m2_absolute"] is None
 
 
 def test_unresolved_input_quality_is_json_null_and_blocked_beam_still_fails():
     result = simulate(small(grid=128, waist=1e-7, focus_refinement=0))
     metadata = json.loads(json.dumps(result_metadata(result), allow_nan=False))
     assert metadata["metrics"]["beam_axes"]["x"]["input_m2"] is None
+    assert metadata["metrics"]["beam_axes"]["x"]["output_m2"] is None
     assert any("M²" in warning for warning in result.warnings)
     blocked = small(grid=128, modes=[Mode("HG", 1, 0)], elements=[Element("aperture", 0, 1e-7)])
     with pytest.raises(ValueError, match="光场能量"):
@@ -184,6 +231,41 @@ def test_beam_axis_exports_include_curves_and_failed_scan_columns(tmp_path):
     assert rows[1]["min_d4sigma_y_m"] == result.beam_axes["y"]["min_diameter_m"]
     assert rows[1]["min_d4sigma_x_z_m"] == result.beam_axes["x"]["min_z_m"]
     assert rows[1]["half_angle_y_rad"] == result.beam_axes["y"]["half_angle_rad"]
+
+
+def test_output_m2_export_and_scan_preserve_values_and_empty_cells(tmp_path):
+    p = small(grid=128, elements=[Element("lens", 0, .3)])
+    export_result(simulate(p), tmp_path / "beam.csv")
+    metadata = json.loads((tmp_path / "beam.csv.meta.json").read_text(encoding="utf-8"))
+    assert "output_m2" in metadata["definitions"]
+    export_csv(scan(p, 0, 0, .6, count=3), tmp_path / "scan.csv")
+    with (tmp_path / "scan.csv").open(encoding="utf-8-sig") as stream:
+        failed, valid, _ = list(csv.DictReader(stream))
+    for axis in "xy":
+        assert metadata["metrics"]["beam_axes"][axis]["output_m2"] == pytest.approx(1.)
+        assert failed[f"output_m2_{axis}"] == ""
+        assert float(valid[f"output_m2_{axis}"]) == pytest.approx(1.)
+
+
+def test_propagation_csv_keeps_exit_metrics_distinct_from_manual_and_waist(tmp_path):
+    """主表任意一行都能区分自动入口、出射与手动参考，缺值不得补零。"""
+    for diameter in (.001, .0004):
+        p = small(grid=128, input_m2_x=8., elements=[Element("aperture", 0, diameter)])
+        result = simulate(p)
+        path = tmp_path / f"beam-{diameter}.csv"
+        export_result(result, path)
+        with path.open(encoding="utf-8-sig") as stream:
+            rows = list(csv.DictReader(stream))
+        assert len(rows) == len(result.z)
+        for row in rows:
+            assert float(row["manual_input_m2_x"]) == 8.
+            for axis in "xy":
+                assert float(row[f"input_m2_{axis}"]) == pytest.approx(1.)
+                assert float(row[f"half_angle_{axis}_rad"]) == result.beam_axes[axis]["half_angle_rad"]
+                if diameter == .001:
+                    assert float(row[f"output_m2_{axis}"]) > 1.5
+                else:
+                    assert row[f"output_m2_{axis}"] == ""
 
 
 def test_propagation_uses_only_one_axis_of_phase_exponentials_per_plane(monkeypatch):
@@ -578,7 +660,9 @@ def test_convergence_reports_hard_aperture_second_moment_sensitivity():
     for axis in "xy":
         values = change["beam_axes"][axis]
         assert values["half_angle_rad_relative"] > .3
-        for metric, absolute in (("half_angle_rad", "half_angle_absolute_rad"),
+        assert values["output_m2_relative"] > .25
+        for metric, absolute in (("output_m2", "output_m2_absolute"),
+                                 ("half_angle_rad", "half_angle_absolute_rad"),
                                  ("min_diameter_m", "min_diameter_absolute_m")):
             a, b = (report["variants"][name]["beam_axes"][axis][metric] for name in ("base", "grid"))
             assert values[absolute] == pytest.approx(abs(a - b))

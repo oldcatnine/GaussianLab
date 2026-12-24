@@ -76,6 +76,17 @@ def test_diameter_plot_probe_and_apply_exact_selection(desk):
     assert desk.result.project.elements[0].clear_diameter == .0015
 
 
+def test_scan_tip_distinguishes_exit_quality_from_missing_measurement():
+    """扫描行不应用入口值或零代替无效的出射值。"""
+    from gaussian_lab.scan_view import _spot_tip
+    item = {"input_m2_x": 1., "input_m2_y": 1., "output_m2_x": 2.75, "output_m2_y": None}
+    for axis in "xy":
+        item[f"min_d4sigma_{axis}_m"] = .0002
+        item[f"min_d4sigma_{axis}_z_m"] = .11
+    tip = _spot_tip(item)
+    assert "出射 M² 2.75" in tip and "出射 M² —" in tip
+
+
 def test_filters_and_stale_scan_never_override_edit(desk):
     diameter_scan(desk)
     review = desk.scan_review

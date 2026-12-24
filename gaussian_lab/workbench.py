@@ -58,6 +58,9 @@ def difference_rows(change):
     for axis, metrics in change.get("beam_axes", {}).items():
         for key, title in (("half_angle_rad_relative", "二阶矩半角"), ("min_diameter_m_relative", "最小 D4σ")):
             values.append((f"{axis} 轴{title}", percent(metrics[key])))
+        if "output_m2_relative" in metrics:
+            change_m2 = metrics["output_m2_relative"]
+            values.append((f"{axis} 轴出射 M²", "无法比较" if change_m2 is None else percent(change_m2)))
     values.append(("水平中心剖面", "暗纹，请看二维差" if change.get("dark_profile") else "参见 RMS"))
     return values
 

@@ -149,6 +149,8 @@ def portable_info():
     return (
         f"GaussianLab {__version__}\nWindows 64 位便携版\n\n"
         "请完整解压，保留 _internal 和 docs 文件夹。双击 GaussianLab.exe 启动，无需安装 Python。\n"
+        "选择“球差与 M²”并加载案例，在“结果分析”中比较两轴的入口与出射 M²。\n"
+        "窗口意外关闭时，可用同目录的“启动检查.cmd”查看退出码和排查提示。\n"
         "在光路中选择透镜，口径按有效通光直径（mm）标注。未限制口径时，镜框大小仅供示意。\n"
         "按 F1 打开离线手册。需要筛选折线时点图表上的“曲线”，切到 3D 后点“环境”选择实验台。\n"
         "默认使用 CPU。启用 CUDA 需要兼容的 NVIDIA 驱动，首次初始化还需获取官方头文件。\n"
@@ -187,6 +189,7 @@ def stage(cache=None):
     (bundle / "使用说明.md").write_text(portable_document(f"USER_GUIDE-{TAG}.md"), encoding="utf-8")
     (bundle / "版本说明.md").write_text(portable_document(f"release-notes-{TAG}.md"), encoding="utf-8")
     shutil.copy2(ROOT / "README.md", bundle / "README.md")
+    shutil.copy2(ROOT / "packaging/启动检查.cmd", bundle / "启动检查.cmd")
     shutil.copy2(ROOT / "LICENSE", bundle / "LICENSE")
     shutil.copy2(ROOT / "docs/THIRD-PARTY-NOTICES.md", bundle / "THIRD-PARTY-NOTICES.md")
     shutil.copytree(ROOT / "docs", bundle / "docs", dirs_exist_ok=True)
@@ -197,6 +200,7 @@ def stage(cache=None):
     for name in ("focus", "expander", "diffraction"):
         shutil.copy2(ROOT / f"docs/assets/{name}.json", examples)
     save_project(preset("有限口径截光"), examples / "finite-aperture.json")
+    save_project(preset("球差与 M²"), examples / "spherical-m2.json")
     (bundle / "版本信息.txt").write_text(portable_info(), encoding="utf-8")
     with zipfile.ZipFile(RELEASE / f"GaussianLab-{TAG}-Windows-x64.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zip_out:
         for path in sorted(bundle.rglob("*")):

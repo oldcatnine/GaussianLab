@@ -193,6 +193,40 @@ def test_convergence_table_distinguishes_dark_lines(workbench):
     dialog.close()
 
 
+def test_exit_quality_changes_do_not_report_missing_estimate_as_zero():
+    """收敛表必须区分不变、变化以及因欠采样无法对照的出射品质。"""
+    from gaussian_lab.workbench import difference_rows
+    metrics = dict(half_angle_rad_relative=.1, min_diameter_m_relative=.2)
+    change = {"beam_axes": {"x": dict(metrics, output_m2_relative=.0125),
+                            "y": dict(metrics, output_m2_relative=None)}}
+    rows = dict(difference_rows(change))
+    assert rows["x 轴出射 M²"] == "1.250%"
+    assert rows["y 轴出射 M²"] == "无法比较"
+    change["beam_axes"]["y"]["output_m2_relative"] = 0.
+    assert dict(difference_rows(change))["y 轴出射 M²"] == "0.000%"
+
+
+def test_spherical_case_shows_quality_change_when_only_aberration_changes(workbench):
+    """用同一孔径、焦距和入射束复现球差引起的双轴品质变化。"""
+    w = workbench
+    assert "光束质量分析" in w.windowTitle()
+    assert w.presets.findText("球差与 M²") >= 0
+    w.presets.setCurrentText("球差与 M²")
+    w.confirm_project_replacement = lambda: True
+    w.load_preset()
+    wait_until(lambda: w._awaiting_delivery is None)
+    result = w.full_snapshot()
+    assert result.project.name == "球差与 M²"
+    assert result.transmission[-1] > .99999
+    baseline = result.project.clone()
+    baseline.elements[0].spherical_waves = 0.
+    ideal = simulate(baseline)
+    for axis in "xy":
+        assert float(w.axis_values[axis][0].text()) == pytest.approx(1., abs=1e-5)
+        assert 1.35 < float(w.axis_values[axis][1].text()) < 1.45
+        assert ideal.beam_axes[axis]["output_m2"] == pytest.approx(1., abs=1e-5)
+
+
 def test_phase_refresh_does_not_evict_integral(workbench):
     """主事件循环还没处理首个任务时，相位更新不能挤掉待处理的积分投影。"""
     w = workbench

@@ -233,9 +233,9 @@ def test_projected_metrics_show_full_width_and_plot_radius_in_micrometres(window
     """用非对称读数区分直径、半径、边界最小值和不可用的输入品质。"""
     result = simulate(window.result.project)
     result.beam_axes = {
-        "x": dict(input_m2=3., diameter_m=np.full(len(result.z), 120e-6),
+        "x": dict(input_m2=3., output_m2=4.25, diameter_m=np.full(len(result.z), 120e-6),
                   min_diameter_m=120e-6, min_z_m=.125, boundary_minimum=False, half_angle_rad=.003),
-        "y": dict(input_m2=None, diameter_m=np.full(len(result.z), 80e-6),
+        "y": dict(input_m2=None, output_m2=None, diameter_m=np.full(len(result.z), 80e-6),
                   min_diameter_m=80e-6, min_z_m=.4, boundary_minimum=True, half_angle_rad=.002),
     }
     window.job = Job("simulate", result.project)
@@ -244,8 +244,8 @@ def test_projected_metrics_show_full_width_and_plot_radius_in_micrometres(window
     window.workspace.setCurrentIndex(1)
     assert window.axis_summary.isVisible()
     x, y = ([label.text() for label in window.axis_values[axis]] for axis in ("x", "y"))
-    assert list(map(float, x)) == pytest.approx([3, 120, 125, 3])
-    assert y[0] == "—" and "边界" in y[2] and "400" in y[2]
+    assert list(map(float, x)) == pytest.approx([3, 4.25, 120, 125, 3])
+    assert y[:2] == ["—", "—"] and "边界" in y[3] and "400" in y[3]
     curves = {line.get_label(): line.get_ydata() for line in window.beam_plot.ax.lines}
     np.testing.assert_allclose(curves["x · D4σ/2"], 60)
     np.testing.assert_allclose(curves["y · D4σ/2"], 40)
@@ -255,6 +255,40 @@ def test_projected_metrics_show_full_width_and_plot_radius_in_micrometres(window
     window.job_done(legacy)
     assert all(label.text() == "—" for row in window.axis_values.values() for label in row)
     assert len(window.beam_plot.ax.get_legend().get_texts()) == 2
+
+
+@pytest.mark.parametrize("case", ["光阑衍射", "有限口径截光"])
+def test_output_m2_distinguishes_manual_reference_and_sampling(app, case):
+    """硬边提示和出射值随计算快照更新，窄窗口也能同时读取两轴指标。"""
+    w = MainWindow(auto_compute=False, display_mode="2d")
+    try:
+        w.resize(1060, 700)
+        w.workspace.setCurrentIndex(1)
+        w.show()
+        project = preset(case)
+        project.grid, project.samples = 256, 17
+        project.input_m2_x = 2.75
+        for enabled in (True, False):
+            project.elements[0].enabled = enabled
+            w.fill_project(project)
+            result = simulate(project)
+            w.job = Job("simulate", project)
+            w.job_done(result)
+            app.processEvents()
+            assert ("采样" in w.axis_summary.title()) == enabled
+            assert w.axis_summary.isVisible() and w.width() <= 1060
+            assert w.manual_m2_summary.isVisible() and "x M²=2.75" in w.manual_m2_summary.text()
+            for axis, row in w.axis_values.items():
+                assert row[0].text() == "1"
+                output = float(row[1].text())
+                assert output == pytest.approx(result.beam_axes[axis]["output_m2"], rel=5e-5)
+                assert (output > 2) == enabled
+                assert all(label.isVisible() and label.width() >= label.sizeHint().width() for label in row)
+    finally:
+        w.confirm_project_replacement = lambda: True
+        w.close()
+        w.deleteLater()
+        app.processEvents()
 
 
 def test_scan_rows_explain_projected_widths_without_hiding_status(window):

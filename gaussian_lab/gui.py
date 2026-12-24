@@ -42,6 +42,16 @@ from .scene_loader import SceneLoader, import_scene
 from .storage import csv_export_paths, export_destination_state, stage_image, write_export_bundle
 from .memory import estimate_memory, system_memory, format_memory
 
+_AXIS_TITLE = "双轴光束指标 · 固定 x/y 投影"
+_AXIS_COLUMNS = (
+    ("入口 M²", "input_m2", 1),
+    ("出射 M²", "output_m2", 1),
+    ("最小 D4σ / μm", "min_diameter_m", 1e6),
+    ("最小值 z / mm", "min_z_m", 1e3),
+    ("出射半角 / mrad", "half_angle_rad", 1e3),
+)
+
+
 def startup_size(width, height):
     """根据工作区的逻辑像素给系统边框和任务栏留出空间。"""
     return min(1520, max(960, width-32)), min(980, max(560, height-50))
@@ -85,7 +95,7 @@ class MainWindow(QMainWindow):
         self.phase_timer.setSingleShot(True)
         self.phase_timer.setInterval(110)
         self.phase_timer.timeout.connect(self.request_phase)
-        self.setWindowTitle(f"GaussianLab · 高斯光束传输与光斑分析 V{__version__}")
+        self.setWindowTitle(f"GaussianLab · 高斯光束传输与光束质量分析 V{__version__}")
         area = self.screen().availableGeometry()
         width, height = startup_size(area.width(), area.height())
         self.resize(width, height)
@@ -229,7 +239,7 @@ class MainWindow(QMainWindow):
         toolbar.addWidget(self.workspace)
         toolbar.addStretch()
         self.presets = RefinedComboBox()
-        self.presets.addItems(["单透镜聚焦", "双透镜扩束", "光阑衍射", "有限口径截光"])
+        self.presets.addItems(["单透镜聚焦", "双透镜扩束", "光阑衍射", "有限口径截光", "球差与 M²"])
         self.presets.setAccessibleName("预置案例")
         toolbar.addWidget(self.presets)
         toolbar.addWidget(button("加载案例", self.load_preset))
@@ -618,25 +628,30 @@ class MainWindow(QMainWindow):
         strip.addWidget(self.probe_button)
         header_layout.addLayout(strip)
         rv.addWidget(self.field_header)
-        self.axis_summary = QGroupBox("双轴光束指标 · 固定 x/y 投影")
+        self.axis_summary = QGroupBox(_AXIS_TITLE)
         self.axis_summary.setStyleSheet("QGroupBox {padding:24px 8px 4px;} QGroupBox::title {top:5px;}")
-        self.axis_summary.setToolTip("表中复场 M² 由相干输入光场计算；最小直径取最后启用元件后的已计算观察面。")
+        self.axis_summary.setToolTip(
+            "入口 M² 由输入复光场计算，出射 M² 由最后一个启用元件后的复光场计算。"
+            "两列都独立于手动参考值，— 表示无可靠读数。\n"
+            "最小直径取最后启用元件后的已计算观察面。硬边截光时请改变网格与窗口复核二阶矩。"
+        )
         axis_layout = QGridLayout(self.axis_summary)
         axis_layout.setVerticalSpacing(2)
         axis_layout.setContentsMargins(5, 3, 5, 4)
-        for col, title in enumerate(("方向", "复场入射 M²", "最小 D4σ / μm", "最小值 z / mm", "出射半角 / mrad")):
+        axis_layout.addWidget(QLabel("方向"), 0, 0)
+        for col, (title, _, _) in enumerate(_AXIS_COLUMNS, 1):
             axis_layout.addWidget(QLabel(title), 0, col)
         self.axis_values = {}
         for row, axis in enumerate("xy", 1):
             axis_layout.addWidget(QLabel(axis), row, 0)
-            values = [QLabel("—") for _ in range(4)]
+            values = [QLabel("—") for _ in _AXIS_COLUMNS]
             for col, label in enumerate(values, 1):
                 axis_layout.addWidget(label, row, col)
             self.axis_values[axis] = values
         self.manual_m2_summary = WrappingLabel()
         self.manual_m2_summary.setToolTip("等效二阶矩传播沿用输入束腰参数，并忽略口径截光。")
         self.manual_m2_summary.hide()
-        axis_layout.addWidget(self.manual_m2_summary, 3, 0, 1, 5)
+        axis_layout.addWidget(self.manual_m2_summary, 3, 0, 1, -1)
         rv.addWidget(self.axis_summary)
 
     def _build_main_views(self):
@@ -1791,11 +1806,11 @@ class MainWindow(QMainWindow):
                                   f'<b style="font-size:15px;color:{color}">{value}</b>')
             self.cards[j].setToolTip(f"{quality} · {title} · {value}")
         self.cards[1].setToolTip(f"焦区细化 {result.focus['levels']} 级；括区宽 {result.focus['axial_bracket_width_m']*1e3:.4f} mm。横向分位平台仍需复核。")
+        hard_edge = any(element.get("diameter_m") is not None for element in result.elements)
+        self.axis_summary.setTitle(_AXIS_TITLE + (" · 硬边截光时出射 M² 依赖采样" if hard_edge else ""))
         for axis, labels in self.axis_values.items():
             measurements = result.beam_axes.get(axis, {})
-            columns = (("input_m2", 1), ("min_diameter_m", 1e6),
-                       ("min_z_m", 1e3), ("half_angle_rad", 1e3))
-            for label, (key, scale) in zip(labels, columns):
+            for label, (_, key, scale) in zip(labels, _AXIS_COLUMNS):
                 value = measurements.get(key)
                 display = "—" if value is None else f"{value*scale:.5g}"
                 if key == "min_z_m" and value is not None and measurements.get("boundary_minimum"):

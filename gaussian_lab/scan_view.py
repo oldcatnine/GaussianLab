@@ -161,6 +161,9 @@ def _spot_tip(item):
             text = f"{axis}：最小 D4σ {diameter*1e6:.2f} μm，z={position*1e3:.2f} mm{boundary}"
             if angle is not None:
                 text += f"，出射半角 {angle*1e3:.3g} mrad"
+            if f"output_m2_{axis}" in item:
+                quality = item[f"output_m2_{axis}"]
+                text += "，出射 M² " + ("—" if quality is None else f"{quality:.5g}")
             lines.append(text)
     return "\n".join(lines)
 

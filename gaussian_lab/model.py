@@ -225,6 +225,10 @@ def load_project(path):
 
 
 def preset(name):
+    if name == "球差与 M²":
+        # 宽口径透镜放在入射束腰处，减小瞳边截光对二阶矩对照的影响。
+        return Project(name=name, grid=512, waist_z=.05, probe_z=.20,
+                       elements=[Element(z=.05, value=.25, clear_diameter=.003, spherical_waves=1.)])
     if name == "有限口径截光":
         return Project(name=name, grid=512, probe_z=.225, elements=[Element(clear_diameter=.8e-3)])
     if name == "双透镜扩束":
